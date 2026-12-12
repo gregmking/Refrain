@@ -1,0 +1,78 @@
+package com.gregmking.tune.library.db
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.Fts4
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+/** A top-level source folder the user can switch on or off (Settings › Music folders). */
+@Entity(tableName = "folder")
+data class FolderEntity(
+    @PrimaryKey val path: String,   // e.g. "Music", or a deeper path under Android/
+    val enabled: Boolean,
+    val audioCount: Int,
+)
+
+@Entity(
+    tableName = "song",
+    indices = [Index("albumId"), Index("artistId"), Index("sortTitle"), Index("folderKey")],
+)
+data class SongEntity(
+    @PrimaryKey val id: Long,          // MediaStore _ID
+    val uri: String,
+    val folderKey: String,
+    val relativePath: String,
+    val fileName: String,
+    val dateModified: Long,
+    val size: Long,
+    val mime: String?,
+    val title: String,
+    val sortTitle: String,
+    val artist: String,                // track artist
+    val album: String,                 // album title used for grouping
+    val albumArtistTag: String?,
+    val trackNo: Int?,
+    val discNo: Int?,
+    val year: Int?,
+    val durationMs: Long,
+    val albumId: Long = 0,             // filled by grouping
+    val artistId: Long = 0,            // the album's artist
+)
+
+@Entity(tableName = "album", indices = [Index("artistId"), Index("sortTitle")])
+data class AlbumEntity(
+    @PrimaryKey val id: Long,
+    val title: String,
+    val sortTitle: String,
+    val artistId: Long,
+    val artistName: String,
+    val year: Int?,
+    val songCount: Int,
+    val durationMs: Long,
+    val artKey: String?,     // file name stem under files/art, null until extracted
+    val seedColor: Int?,     // album color seed, computed in M4
+)
+
+@Entity(tableName = "artist", indices = [Index("sortName")])
+data class ArtistEntity(
+    @PrimaryKey val id: Long,
+    val name: String,
+    val sortName: String,
+    val albumCount: Int,
+    val songCount: Int,
+    val artKey: String?,
+)
+
+/** Full-text search over artists, albums and songs. */
+@Fts4(notIndexed = ["kind", "refId"])
+@Entity(tableName = "search")
+data class SearchEntry(
+    @PrimaryKey @ColumnInfo(name = "rowid") val rowId: Int,
+    val text: String,
+    val kind: String,   // "artist" | "album" | "song"
+    val refId: Long,
+)
+
+/** Just enough of a song row to decide whether it changed. */
+data class SongFingerprint(val id: Long, val dateModified: Long, val size: Long)

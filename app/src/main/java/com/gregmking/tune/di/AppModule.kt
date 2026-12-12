@@ -1,0 +1,47 @@
+package com.gregmking.tune.di
+
+import android.content.ContentResolver
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.preferencesDataStoreFile
+import androidx.room.Room
+import com.gregmking.tune.library.db.TuneDatabase
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import javax.inject.Qualifier
+import javax.inject.Singleton
+
+/** A scope that lives as long as the app process, for work that must outlive any screen. */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class ApplicationScope
+
+@Module
+@InstallIn(SingletonComponent::class)
+object AppModule {
+
+    @Provides @Singleton @ApplicationScope
+    fun applicationScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @Provides
+    fun contentResolver(@ApplicationContext context: Context): ContentResolver = context.contentResolver
+
+    @Provides @Singleton
+    fun database(@ApplicationContext context: Context): TuneDatabase =
+        Room.databaseBuilder(context, TuneDatabase::class.java, "tune.db")
+            // The library is a cache of what's on the device: if the schema changes, rebuild it by rescanning.
+            .fallbackToDestructiveMigration(dropAllTables = true)
+            .build()
+
+    @Provides @Singleton
+    fun dataStore(@ApplicationContext context: Context): DataStore<Preferences> =
+        PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("settings") }
+}
