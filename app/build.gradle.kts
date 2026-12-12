@@ -94,6 +94,7 @@ dependencies {
     implementation(libs.androidx.media3.session)
     implementation(libs.androidx.media3.ui.compose)
     implementation(libs.kotlinx.coroutines.guava)
+    implementation(libs.material.color.utilities)
 
     implementation(libs.androidx.profileinstaller)
 

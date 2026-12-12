@@ -108,6 +108,7 @@ private fun LibraryShell() {
     val library: LibraryViewModel = hiltViewModel()
     val playerVm: PlayerViewModel = hiltViewModel()
     val player by playerVm.player.collectAsStateWithLifecycle()
+    val seeds by playerVm.seeds.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { playerVm.connect() }
     var nowPlaying by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = nowPlaying) { nowPlaying = false }
@@ -133,7 +134,7 @@ private fun LibraryShell() {
                 exit = shrinkVertically(Motion.surface()),
             ) {
               Column {
-                player?.let { MiniPlayer(it, onOpen = { nowPlaying = true }) }
+                player?.let { MiniPlayer(it, seeds, onOpen = { nowPlaying = true }) }
                 ShortNavigationBar {
                     Tab.entries.forEach { tab ->
                         val selected = tab == currentTab
@@ -187,6 +188,7 @@ private fun LibraryShell() {
         current?.let {
             NowPlayingScreen(
                 it,
+                seeds,
                 onCollapse = { nowPlaying = false },
                 onAlbum = { id -> nowPlaying = false; if (backStack.lastOrNull() != AlbumRoute(id)) push(AlbumRoute(id)) },
                 onArtist = { id -> nowPlaying = false; if (backStack.lastOrNull() != ArtistRoute(id)) push(ArtistRoute(id)) },

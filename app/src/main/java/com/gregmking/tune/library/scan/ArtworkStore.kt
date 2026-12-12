@@ -3,6 +3,8 @@ package com.gregmking.tune.library.scan
 import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import com.gregmking.tune.core.design.AlbumColors
 import android.net.Uri
 import android.util.Log
 import android.util.Size
@@ -28,6 +30,13 @@ class ArtworkStore @Inject constructor(
 
     fun large(artKey: String) = File(dir, "${artKey}_l.webp")
     fun small(artKey: String) = File(dir, "${artKey}_m.webp")
+
+    /** The cover's album-color seed, read from the cached medium image. */
+    fun seed(artKey: String): Int? {
+        val options = BitmapFactory.Options().apply { inSampleSize = 4 } // 512 → 128 px
+        val bitmap = BitmapFactory.decodeFile(small(artKey).path, options) ?: return null
+        return try { AlbumColors.seed(bitmap) } finally { bitmap.recycle() }
+    }
 
     /**
      * Extracts art for one song. MediaStore's audio thumbnail covers both embedded pictures

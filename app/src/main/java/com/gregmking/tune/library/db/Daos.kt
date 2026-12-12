@@ -86,8 +86,12 @@ interface AlbumDao {
     )
     suspend fun search(match: String, limit: Int): List<AlbumEntity>
 
-    @Query("UPDATE album SET artKey = :artKey WHERE id = :id")
+    /** New art invalidates the seed color; the scanner recomputes it. */
+    @Query("UPDATE album SET artKey = :artKey, seedColor = NULL WHERE id = :id")
     suspend fun setArt(id: Long, artKey: String?)
+
+    @Query("UPDATE album SET seedColor = :seed WHERE id = :id")
+    suspend fun setSeed(id: Long, seed: Int?)
 }
 
 @Dao

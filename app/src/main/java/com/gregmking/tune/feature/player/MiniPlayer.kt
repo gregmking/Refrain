@@ -30,19 +30,21 @@ import androidx.media3.common.Player
 import androidx.media3.ui.compose.state.rememberCurrentMediaItemState
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.media3.ui.compose.state.rememberProgressStateWithTickCount
+import com.gregmking.tune.core.design.AlbumTheme
 import com.gregmking.tune.core.haptics.rememberHaptics
 import com.gregmking.tune.core.ui.AppIcons
 import com.gregmking.tune.core.ui.CoverArt
 
 /** Mini player above the nav bar (mockup: Main). Tap opens Now Playing. Hidden while nothing is loaded. */
 @Composable
-fun MiniPlayer(player: Player, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun MiniPlayer(player: Player, seeds: Map<Long, Int>, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val item = rememberCurrentMediaItemState(player)
     val metadata = item.mediaMetadata
     if (item.mediaItem == null) return
     val playPause = rememberPlayPauseButtonState(player)
     val progress = rememberProgressStateWithTickCount(player, totalTickCount = 300)
     val haptics = rememberHaptics()
+    AlbumTheme(metadata.albumId?.let(seeds::get)) {
     val c = MaterialTheme.colorScheme
 
     Surface(
@@ -95,5 +97,6 @@ fun MiniPlayer(player: Player, onOpen: () -> Unit, modifier: Modifier = Modifier
                 Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(c.primary))
             }
         }
+    }
     }
 }

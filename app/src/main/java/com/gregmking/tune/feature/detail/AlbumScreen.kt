@@ -16,6 +16,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
+import androidx.compose.material3.Surface
+import com.gregmking.tune.core.design.AlbumTheme
+import com.gregmking.tune.core.design.page
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.style.TextAlign
@@ -43,6 +46,8 @@ fun AlbumScreen(
     val discs = songs.groupBy { it.discNo ?: 1 }.toSortedMap()
     val multiDisc = discs.size > 1
 
+    AlbumTheme(album?.seedColor) {
+    Surface(color = MaterialTheme.colorScheme.page) {
     DetailScaffold(onBack, contentPadding) {
         item(contentType = "header") {
             val a = album ?: return@item
@@ -106,5 +111,7 @@ fun AlbumScreen(
                 )
             }
         }
+    }
+    }
     }
 }

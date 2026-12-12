@@ -149,7 +149,7 @@ class LibraryScanner @Inject constructor(
 
     private suspend fun rebuildAggregates() {
         val songs = db.songs().getAll()
-        val previousArt = db.albums().getAll().associate { it.id to it.artKey }
+        val previous = db.albums().getAll().associateBy { it.id }
         val byId = songs.associateBy { it.id }
         val groups = AlbumGrouping.group(
             songs.map { GroupingInput(it.id, it.relativePath, it.album, it.albumArtistTag, it.artist) },
@@ -168,8 +168,8 @@ class LibraryScanner @Inject constructor(
                 year = members.mapNotNull { it.year }.maxOrNull(),
                 songCount = members.size,
                 durationMs = members.sumOf { it.durationMs },
-                artKey = previousArt[g.albumId],
-                seedColor = null,
+                artKey = previous[g.albumId]?.artKey,
+                seedColor = previous[g.albumId]?.seedColor,
             )
         }
         val artists = albums.groupBy { it.artistId }.map { (id, list) ->
@@ -228,7 +228,29 @@ class LibraryScanner @Inject constructor(
             }
         }
         art.prune(db.albums().getAll().mapNotNull { it.artKey }.toSet())
+        computeSeeds()
     }
+
+    /**
+     * Album color seeds for covers that don't have one yet. Covers without a usable color keep
+     * null and are retried only when their art changes. Each distinct cover is read once.
+     */
+    private suspend fun computeSeeds() = coroutineScope {
+        val pending = db.albums().getAll().filter { it.artKey != null && it.seedColor == null && it.artKey !in greyCovers }
+        if (pending.isEmpty()) return@coroutineScope
+        val started = System.currentTimeMillis()
+        val seeds = pending.mapNotNull { it.artKey }.distinct().map { key ->
+            async(artDispatcher) { key to art.seed(key) }
+        }.awaitAll().toMap()
+        greyCovers += seeds.filterValues { it == null }.keys
+        db.withTransaction {
+            pending.forEach { album -> seeds[album.artKey]?.let { db.albums().setSeed(album.id, it) } }
+        }
+        Log.i(TAG, "Seed colors: ${seeds.size} covers in ${System.currentTimeMillis() - started}ms")
+    }
+
+    /** Covers with no usable color, so they aren't re-read on every scan of this process. */
+    private val greyCovers = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     private val artDispatcher = Dispatchers.IO.limitedParallelism(4)
 

@@ -45,6 +45,7 @@ import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.media3.ui.compose.state.rememberPreviousButtonState
 import androidx.media3.ui.compose.state.rememberProgressStateWithTickInterval
 import androidx.media3.ui.compose.state.rememberShuffleButtonState
+import com.gregmking.tune.core.design.AlbumTheme
 import com.gregmking.tune.core.haptics.rememberHaptics
 import com.gregmking.tune.core.motion.Motion
 import com.gregmking.tune.core.ui.AppIcons
@@ -60,6 +61,7 @@ import com.gregmking.tune.playback.PlaybackExtras
 @Composable
 fun NowPlayingScreen(
     player: Player,
+    seeds: Map<Long, Int>,
     onCollapse: () -> Unit,
     onAlbum: (Long) -> Unit,
     onArtist: (Long) -> Unit,
@@ -73,6 +75,7 @@ fun NowPlayingScreen(
     val shuffle = rememberShuffleButtonState(player)
     val progress = rememberProgressStateWithTickInterval(player, tickIntervalMs = 100)
     val haptics = rememberHaptics()
+    AlbumTheme(metadata.albumId?.let(seeds::get)) {
     val c = MaterialTheme.colorScheme
 
     val sourceKind = source.extras?.getString(PlaybackExtras.CONTEXT_KIND)
@@ -201,6 +204,7 @@ fun NowPlayingScreen(
         Box(Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 20.dp), contentAlignment = Alignment.Center) {
             OutputChip()
         }
+    }
     }
 }
 

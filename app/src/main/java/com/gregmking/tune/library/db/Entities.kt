@@ -52,7 +52,7 @@ data class AlbumEntity(
     val songCount: Int,
     val durationMs: Long,
     val artKey: String?,     // file name stem under files/art, null until extracted
-    val seedColor: Int?,     // album color seed, computed in M4
+    val seedColor: Int?,     // album color seed (ARGB) from the cover; null until computed or if grey
 )
 
 @Entity(tableName = "artist", indices = [Index("sortName")])
