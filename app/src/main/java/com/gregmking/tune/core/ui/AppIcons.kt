@@ -15,4 +15,10 @@ object AppIcons {
     @DrawableRes val AlbumFilled = R.drawable.ic_album_fill
     @DrawableRes val MusicNote = R.drawable.ic_music_note
     @DrawableRes val MusicNoteFilled = R.drawable.ic_music_note_fill
+    @DrawableRes val GridView = R.drawable.ic_grid_view
+    @DrawableRes val ViewList = R.drawable.ic_view_list
+    @DrawableRes val Folder = R.drawable.ic_folder
+    @DrawableRes val Refresh = R.drawable.ic_refresh
+    @DrawableRes val ChevronRight = R.drawable.ic_chevron_right
+    @DrawableRes val LibraryMusic = R.drawable.ic_library_music
 }

@@ -7,7 +7,8 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface FolderDao {
-    @Query("SELECT * FROM folder ORDER BY enabled DESC, audioCount DESC, path")
+    // Order must not depend on the switch, or rows jump under the finger when toggled.
+    @Query("SELECT * FROM folder ORDER BY audioCount DESC, path")
     fun observeAll(): Flow<List<FolderEntity>>
 
     @Query("SELECT * FROM folder")

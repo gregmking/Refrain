@@ -7,6 +7,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
@@ -18,7 +19,27 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.gregmking.tune.core.motion.Motion
-import com.gregmking.tune.feature.library.LibraryScreen
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.getValue
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import com.gregmking.tune.core.design.page
+import com.gregmking.tune.feature.library.AlbumsTab
+import com.gregmking.tune.feature.library.ArtistsTab
+import com.gregmking.tune.feature.library.LibraryViewModel
+import com.gregmking.tune.feature.library.SongsTab
+import com.gregmking.tune.feature.onboarding.OnboardingScreen
+import com.gregmking.tune.feature.settings.FoldersScreen
+import com.gregmking.tune.library.LibraryRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import com.gregmking.tune.feature.search.SearchScreen
 import com.gregmking.tune.feature.settings.SettingsScreen
 
@@ -26,15 +47,45 @@ import com.gregmking.tune.feature.settings.SettingsScreen
  * App frame: one back stack (Navigation 3), the bottom nav on library screens,
  * and edge-to-edge content. The mini player and Now Playing sheet join this in M3.
  */
+@HiltViewModel
+class ShellViewModel @Inject constructor(val library: LibraryRepository) : ViewModel()
+
+/** Shows onboarding until audio access is granted, then the library. Re-checks on every resume. */
+@Composable
+fun AppShell(shell: ShellViewModel = hiltViewModel()) {
+    val granted by shell.library.hasPermission.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(Unit) {
+        shell.library.refreshPermission()
+        onPauseOrDispose { }
+    }
+    val fade = Motion.fade<Float>()
+    // Surface provides the page color and the matching content color for everything below.
+    Surface(color = MaterialTheme.colorScheme.page) {
+        AnimatedContent(
+            targetState = granted,
+            transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
+            label = "permission-gate",
+        ) { ok ->
+            if (ok) LibraryShell() else OnboardingScreen(onPermissionResult = shell.library::refreshPermission)
+        }
+    }
+}
+
+/**
+ * App frame: one back stack (Navigation 3), the bottom nav on library screens,
+ * and edge-to-edge content. The mini player and Now Playing sheet join this in M3.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun AppShell() {
+private fun LibraryShell() {
     val backStack = rememberNavBackStack(ArtistsRoute)
     val current = backStack.lastOrNull()
     // The newest tab root in the stack is the selected tab.
     val currentTab = backStack.asReversed().firstNotNullOfOrNull { key -> Tab.entries.firstOrNull { it.route == key } }
         ?: Tab.Artists
-    val showNav = current !is SearchRoute && current !is SettingsRoute
+    val showNav = current is ArtistsRoute || current is AlbumsRoute || current is SongsRoute
+    // One library view model shared by the three tabs.
+    val library: LibraryViewModel = hiltViewModel()
 
     // Like Google's own apps: Artists is the start destination, so back from another
     // tab returns to Artists before leaving the app.
@@ -45,9 +96,10 @@ fun AppShell() {
         if (tab != Tab.Artists) backStack.add(tab.route)
     }
     fun push(route: NavKey) = backStack.add(route)
+    fun pop() { backStack.removeLastOrNull() }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.page,
         bottomBar = {
             AnimatedVisibility(
                 visible = showNav,
@@ -75,38 +127,19 @@ fun AppShell() {
     ) { padding ->
         NavDisplay(
             backStack = backStack,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { pop() },
+            entryDecorators = listOf(
+                rememberSaveableStateHolderNavEntryDecorator(),
+                rememberViewModelStoreNavEntryDecorator(),
+            ),
             modifier = Modifier,
             entryProvider = entryProvider {
-                entry<ArtistsRoute> {
-                    LibraryScreen(
-                        title = "Artists",
-                        emptyMessage = "Your artists will show up here once your music folders are scanned.",
-                        contentPadding = padding,
-                        onSearch = { push(SearchRoute) },
-                        onSettings = { push(SettingsRoute) },
-                    )
-                }
-                entry<AlbumsRoute> {
-                    LibraryScreen(
-                        title = "Albums",
-                        emptyMessage = "Your albums will show up here once your music folders are scanned.",
-                        contentPadding = padding,
-                        onSearch = { push(SearchRoute) },
-                        onSettings = { push(SettingsRoute) },
-                    )
-                }
-                entry<SongsRoute> {
-                    LibraryScreen(
-                        title = "Songs",
-                        emptyMessage = "Your songs will show up here once your music folders are scanned.",
-                        contentPadding = padding,
-                        onSearch = { push(SearchRoute) },
-                        onSettings = { push(SettingsRoute) },
-                    )
-                }
-                entry<SearchRoute> { SearchScreen(onBack = { backStack.removeLastOrNull() }) }
-                entry<SettingsRoute> { SettingsScreen(onBack = { backStack.removeLastOrNull() }) }
+                entry<ArtistsRoute> { ArtistsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }) }
+                entry<AlbumsRoute> { AlbumsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }) }
+                entry<SongsRoute> { SongsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }) }
+                entry<SearchRoute> { SearchScreen(onBack = ::pop) }
+                entry<SettingsRoute> { SettingsScreen(onBack = ::pop, onFolders = { push(FoldersRoute) }) }
+                entry<FoldersRoute> { FoldersScreen(onBack = ::pop) }
             },
         )
     }
