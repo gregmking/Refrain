@@ -187,6 +187,8 @@ Baseline Profile, R8 full mode, macrobenchmark targets met, accessibility pass, 
 Real name, icon (adaptive and themed/monochrome), a release signing key (backed up somewhere safe: losing it means you can never update the installed app without uninstalling), versioning, `adb install` / direct APK install. Write a `README` covering how to build, install and update.
 **Done when:** the release APK is installed as your daily music player.
 
+**Status (2026-12-12):** the release build (1.0.0, R8-optimized, 6.7 MB, no internet permission) is signed with your own key and installed on the Pixel as Tune; it cold-starts in about 100 ms. The icon is a music note on the cookie shape from the Welcome screen, with a themed (monochrome) layer. Debug builds now install beside it as Tune Debug. The README covers the key, installing and updating.
+
 ## 9. Decisions still needed (none block M0)
 
 | # | Decision | Needed by |
