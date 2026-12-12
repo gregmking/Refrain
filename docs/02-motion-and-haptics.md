@@ -4,6 +4,8 @@ _Phase 2 of planning · 2026-12-12 · companion to [01-research-and-proposal.md]
 
 The goal is that every touch feels physical: things follow your finger, resist when pushed past a limit, settle with a spring, and give a small, well-placed tap in your hand. That is what makes Pixel's own UI feel premium (notification swipe resistance, recents bouncing at the end of the list, the volume slider ticking). We reuse the same building blocks Google uses instead of inventing our own feel.
 
+> **Revised 2026-12-12 after hand testing.** Speed and smoothness come first; motion follows Google's standard components and APIs rather than custom effects. Dropped: the theme circular reveal (it re-drew the whole app every frame), the custom tile ⇄ list reflow (it broke fast scrolling; Albums now uses the standard `animateItem()`), the shared element on the artist page's album carousel (its items resize while scrolling), and haptics on Play, Shuffle, play/pause, skip and seek scrubbing. Haptics stay on switches and toggles, segmented buttons, fast-scroll letters, gesture thresholds, reject and scan complete. Where a table below disagrees, this note wins.
+
 ## 1. Principles
 
 1. **Springs, not durations.** All motion uses physics springs from Material 3 Expressive's `MotionScheme` (`MaterialTheme.motionScheme`), not fixed-time easing curves. Springs keep their velocity when interrupted, so a gesture can be reversed mid-animation and never "jumps".

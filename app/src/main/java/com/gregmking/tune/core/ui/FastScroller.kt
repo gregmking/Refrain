@@ -1,9 +1,5 @@
 package com.gregmking.tune.core.ui
 
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
@@ -81,16 +77,11 @@ fun FastScroller(
 
     LaunchedEffect(target, dragging) { if (dragging) state.scrollToItem(target) }
     LaunchedEffect(currentLabel) { if (currentLabel != null) haptics.tick() }
-    // The bubble keeps its last letter while it shrinks away, and letters roll in the
-    // direction you're dragging.
-    var shownLabel by remember { mutableStateOf("") }
-    var lastTarget by remember { mutableStateOf(0) }
-    var rollingDown by remember { mutableStateOf(true) }
-    if (currentLabel != null && currentLabel != shownLabel) {
-        rollingDown = target >= lastTarget
-        shownLabel = currentLabel
-    }
-    lastTarget = target
+    // The bubble keeps its last letter while it shrinks away (a plain holder, not state, so
+    // composition never writes state it reads).
+    val kept = remember { arrayOf("") }
+    if (currentLabel != null) kept[0] = currentLabel
+    val shownLabel = kept[0]
 
     BoxWithConstraints(
         modifier
@@ -119,7 +110,7 @@ fun FastScroller(
                         val half = with(density) { (thumbHeight / 2).toPx() }
                         fun toFraction(y: Float) = ((y - half) / trackPx).coerceIn(0f, 1f)
                         detectVerticalDragGestures(
-                            onDragStart = { dragging = true; dragFraction = toFraction(it.y); haptics.threshold() },
+                            onDragStart = { dragging = true; dragFraction = toFraction(it.y) },
                             onDragEnd = { dragging = false },
                             onDragCancel = { dragging = false },
                         ) { change, _ -> dragFraction = toFraction(change.position.y) }
@@ -137,8 +128,7 @@ fun FastScroller(
 
         AnimatedVisibility(
             visible = currentLabel != null,
-            // Pops in with a slight overshoot.
-            enter = fadeIn(Motion.fade()) + scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec(), initialScale = 0.4f),
+            enter = fadeIn(Motion.fade()) + scaleIn(Motion.component(), initialScale = 0.6f),
             exit = fadeOut(Motion.fade()) + scaleOut(Motion.component(), targetScale = 0.6f),
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -152,19 +142,7 @@ fun FastScroller(
                 modifier = Modifier.size(64.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    val roll = Motion.component<androidx.compose.ui.unit.IntOffset>()
-                    val fade = Motion.fade<Float>()
-                    AnimatedContent(
-                        targetState = shownLabel,
-                        transitionSpec = {
-                            val dir = if (rollingDown) 1 else -1
-                            (slideInVertically(roll) { it * dir } + fadeIn(fade)) togetherWith
-                                (slideOutVertically(roll) { -it * dir } + fadeOut(fade))
-                        },
-                        label = "letter",
-                    ) { letter ->
-                        Text(letter, style = MaterialTheme.typography.headlineMedium)
-                    }
+                    Text(shownLabel, style = MaterialTheme.typography.headlineMedium)
                 }
             }
         }

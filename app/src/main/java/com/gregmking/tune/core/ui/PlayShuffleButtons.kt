@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import com.gregmking.tune.core.haptics.rememberHaptics
 
 /**
  * Connected button pair (mockups: Artist and Album detail). Outer corners are fully round, the
@@ -28,11 +27,10 @@ import com.gregmking.tune.core.haptics.rememberHaptics
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PlayShuffleButtons(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifier = Modifier) {
-    val haptics = rememberHaptics()
     val pressed = RoundedCornerShape(16.dp)
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Button(
-            onClick = { haptics.confirm(); onPlay() },
+            onClick = onPlay,
             shapes = ButtonShapes(RoundedCornerShape(28.dp, 8.dp, 8.dp, 28.dp), pressed),
             modifier = Modifier.weight(1f).height(56.dp),
         ) {
@@ -41,7 +39,7 @@ fun PlayShuffleButtons(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modi
             Text("Play", style = MaterialTheme.typography.titleMedium)
         }
         FilledTonalButton(
-            onClick = { haptics.confirm(); onShuffle() },
+            onClick = onShuffle,
             shapes = ButtonShapes(RoundedCornerShape(8.dp, 28.dp, 28.dp, 8.dp), pressed),
             modifier = Modifier.weight(1f).height(56.dp),
         ) {

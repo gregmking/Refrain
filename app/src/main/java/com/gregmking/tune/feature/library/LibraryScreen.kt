@@ -40,7 +40,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.gregmking.tune.core.haptics.rememberHaptics
 import com.gregmking.tune.core.motion.Motion
 import com.gregmking.tune.core.ui.AppIcons
 import com.gregmking.tune.core.ui.FastScroller
@@ -71,7 +70,6 @@ fun LibraryScaffold(
     sectionLabel: ((Int) -> String?)? = null,
     content: LazyGridScope.() -> Unit,
 ) {
-    val haptics = rememberHaptics()
     val layoutDirection = LocalLayoutDirection.current
     Column(
         Modifier
@@ -122,7 +120,7 @@ fun LibraryScaffold(
                             if (subtitleActions == null) countText()
                         }
                         Button(
-                            onClick = { haptics.confirm(); onShuffle() },
+                            onClick = onShuffle,
                             shapes = ButtonDefaults.shapes(),
                             enabled = empty == false,
                             modifier = Modifier.heightIn(min = 48.dp),

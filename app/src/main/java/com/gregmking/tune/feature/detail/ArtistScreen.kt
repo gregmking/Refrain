@@ -95,7 +95,9 @@ fun ArtistScreen(
                             .maskClip(MaterialTheme.shapes.extraLarge)
                             .clickable { onAlbum(album.id) },
                     ) {
-                        CoverArt(vm.smallArt(album.artKey), MaterialTheme.shapes.extraLarge, 210.dp, Modifier.sharedElement(SharedKeys.albumArt(album.id)).fillMaxSize())
+                        // No shared element here: carousel items resize as the carousel scrolls, so a cover
+                        // flying back has no stable target and would snap into place.
+                        CoverArt(vm.smallArt(album.artKey), MaterialTheme.shapes.extraLarge, 210.dp, Modifier.fillMaxSize())
                         // Caption only on the large item: it fades in over the last 15% of growth.
                         val shown = ((info.size / info.maxSize - 0.85f) / 0.15f).coerceIn(0f, 1f)
                         Column(

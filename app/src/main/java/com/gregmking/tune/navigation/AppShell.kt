@@ -148,19 +148,6 @@ private fun LibraryShell() {
     LaunchedEffect(nowPlaying) {
         if (nowPlaying) { sheetDrag.snapTo(0f); backProgress.snapTo(0f); collapseLatch.reset() }
     }
-    PredictiveBackHandler(enabled = nowPlaying) { events ->
-        try {
-            events.collect {
-                backProgress.snapTo(it.progress)
-                collapseLatch.update(it.progress > COLLAPSE_AT)
-            }
-            nowPlaying = false
-        } catch (e: CancellationException) {
-            collapseLatch.reset()
-            scope.launch { backProgress.animateTo(0f, settleSpec) }
-            throw e
-        }
-    }
     var rawDrag by remember { mutableFloatStateOf(0f) }
     val sheetDragState = rememberDraggableState { delta ->
         rawDrag += delta
@@ -172,7 +159,7 @@ private fun LibraryShell() {
 
     // Page transitions (02 §3): forward pages fade and grow in, back pages shrink away; during
     // a predictive back swipe the page follows the gesture.
-    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    // Effects springs only: a page scaling with overshoot reads as a bounce, not a fade-through.
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val fastEffects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
 
@@ -225,10 +212,10 @@ private fun LibraryShell() {
             onBack = { pop() },
             sharedTransitionScope = this@SharedTransitionLayout,
             transitionSpec = {
-                (fadeIn(effects) + scaleIn(spatial, initialScale = 0.94f)) togetherWith fadeOut(fastEffects)
+                (fadeIn(effects) + scaleIn(effects, initialScale = 0.96f)) togetherWith fadeOut(fastEffects)
             },
             popTransitionSpec = {
-                fadeIn(effects) togetherWith (fadeOut(fastEffects) + scaleOut(spatial, targetScale = 0.94f))
+                fadeIn(effects) togetherWith (fadeOut(fastEffects) + scaleOut(effects, targetScale = 0.96f))
             },
             predictivePopTransitionSpec = { _ ->
                 fadeIn(tween(PREDICTIVE_MS)) togetherWith
@@ -262,6 +249,21 @@ private fun LibraryShell() {
         exit = fadeOut(effects),
     ) {
         current?.let {
+            // Registered here, when Now Playing opens, so it outranks the page navigation's own
+            // back handler; otherwise the swipe would pop the page hidden underneath instead.
+            PredictiveBackHandler(enabled = nowPlaying) { events ->
+                try {
+                    events.collect {
+                        backProgress.snapTo(it.progress)
+                        collapseLatch.update(it.progress > COLLAPSE_AT)
+                    }
+                    nowPlaying = false
+                } catch (e: CancellationException) {
+                    collapseLatch.reset()
+                    scope.launch { backProgress.animateTo(0f, settleSpec) }
+                    throw e
+                }
+            }
             NowPlayingScreen(
                 it,
                 seeds,

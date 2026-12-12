@@ -221,7 +221,7 @@ private fun FoldersStep(vm: OnboardingViewModel) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Button(
-                onClick = { haptics.confirm(); vm.continueWithFolders() },
+                onClick = { vm.continueWithFolders() },
                 enabled = selected > 0,
                 shapes = ButtonDefaults.shapes(),
                 contentPadding = PaddingValues(horizontal = 28.dp),

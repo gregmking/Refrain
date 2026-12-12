@@ -177,7 +177,6 @@ fun NowPlayingScreen(
                 progress = if (duration > 0) progress.currentPositionMs.toFloat() / duration else 0f,
                 playing = !playPause.showPlay,
                 onSeek = { player.seekTo((it * duration).toLong()) },
-                durationMs = duration,
                 onScrub = { scrub = it },
                 valueText = "${trackLength(position)} of ${trackLength(duration)}",
             )
@@ -203,7 +202,7 @@ fun NowPlayingScreen(
             val prevWidth by animateDpAsState(76.dp + when { prevDown -> SQUISH; playDown -> -SQUISH / 2; else -> 0.dp }, Motion.component(), label = "prev-width")
             val nextWidth by animateDpAsState(76.dp + when { nextDown -> SQUISH; playDown -> -SQUISH / 2; else -> 0.dp }, Motion.component(), label = "next-width")
             SkipButton(AppIcons.SkipPreviousFilled, "Previous", previous.isEnabled, prevWidth, prevDown, prevSource) {
-                haptics.lightTick(); swipe.announce(next = false); previous.onClick()
+                swipe.announce(next = false); previous.onClick()
             }
             val playing = !playPause.showPlay
             val width by animateDpAsState(
@@ -214,7 +213,7 @@ fun NowPlayingScreen(
                 when { playDown -> 20.dp; playing -> 28.dp; else -> 44.dp }, Motion.component(), label = "play-radius",
             )
             Surface(
-                onClick = { haptics.click(); playPause.onClick() },
+                onClick = { playPause.onClick() },
                 enabled = playPause.isEnabled,
                 shape = RoundedCornerShape(radius),
                 color = c.primary,
@@ -227,7 +226,7 @@ fun NowPlayingScreen(
                 }
             }
             SkipButton(AppIcons.SkipNextFilled, "Next", next.isEnabled, nextWidth, nextDown, nextSource) {
-                haptics.lightTick(); swipe.announce(next = true); next.onClick()
+                swipe.announce(next = true); next.onClick()
             }
         }
 
