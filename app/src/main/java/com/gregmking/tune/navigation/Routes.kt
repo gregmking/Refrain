@@ -13,6 +13,9 @@ sealed interface Route : NavKey
 @Serializable data object SearchRoute : Route
 @Serializable data object SettingsRoute : Route
 @Serializable data object FoldersRoute : Route
+@Serializable data object LicensesRoute : Route
+@Serializable data class ArtistRoute(val id: Long) : Route
+@Serializable data class AlbumRoute(val id: Long) : Route
 
 /** The three bottom-nav tabs, in order. Artists is where the app opens. */
 enum class Tab(

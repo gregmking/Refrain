@@ -53,20 +53,13 @@ class LibraryScanner @Inject constructor(
      * @param full manual Rescan: re-read every file's tags and re-extract every cover, for files
      *   that were retagged without their modified date changing.
      */
-    suspend fun scan(full: Boolean = false): ScanResult = withContext(Dispatchers.IO) {
+    suspend fun scan(full: Boolean = false, onIndexed: suspend () -> Unit = {}): ScanResult = withContext(Dispatchers.IO) {
         val started = System.currentTimeMillis()
         try {
             val rows = source.queryAll()
 
             // 1. Folders: keep the user's choices, add newly seen folders with the default.
-            val counts = rows.groupingBy { FolderRules.folderKey(it.relativePath) }.eachCount()
-            val known = db.folders().getAll().associateBy { it.path }
-            val folders = counts.map { (path, count) ->
-                FolderEntity(path, known[path]?.enabled ?: FolderRules.enabledByDefault(path), count)
-            }
-            db.folders().upsertAll(folders)
-            db.folders().deleteAllExcept(folders.map { it.path })
-            val enabled = folders.filter { it.enabled }.map { it.path }.toSet()
+            val enabled = updateFolders(rows)
 
             // 2. Diff against what's stored.
             val wanted = rows.filter { FolderRules.folderKey(it.relativePath) in enabled }
@@ -92,6 +85,8 @@ class LibraryScanner @Inject constructor(
             }
 
             val t2 = System.currentTimeMillis()
+            // Songs, albums and artists are browsable now; artwork fills in from here.
+            onIndexed()
             // 5. Artwork for albums that need it.
             extractArtwork(full)
             Log.i(TAG, "Timing: query+diff=${t0 - started}ms tags=${t1 - t0}ms db=${t2 - t1}ms art=${System.currentTimeMillis() - t2}ms")
@@ -101,6 +96,22 @@ class LibraryScanner @Inject constructor(
         } finally {
             _state.value = ScanState.Idle
         }
+    }
+
+    /** First run: find the folders that contain audio, without reading any files yet. */
+    suspend fun discoverFolders() = withContext(Dispatchers.IO) {
+        updateFolders(source.queryAll())
+    }
+
+    private suspend fun updateFolders(rows: List<AudioRow>): Set<String> {
+        val counts = rows.groupingBy { FolderRules.folderKey(it.relativePath) }.eachCount()
+        val known = db.folders().getAll().associateBy { it.path }
+        val folders = counts.map { (path, count) ->
+            FolderEntity(path, known[path]?.enabled ?: FolderRules.enabledByDefault(path), count)
+        }
+        db.folders().upsertAll(folders)
+        db.folders().deleteAllExcept(folders.map { it.path })
+        return folders.filter { it.enabled }.mapTo(HashSet()) { it.path }
     }
 
     private suspend fun readTags(rows: List<AudioRow>): List<SongEntity> = coroutineScope {

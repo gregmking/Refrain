@@ -1,108 +1,142 @@
 package com.gregmking.tune.feature.library
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.gregmking.tune.core.design.listItem
 import com.gregmking.tune.core.haptics.rememberHaptics
 import com.gregmking.tune.core.ui.AppIcons
 import com.gregmking.tune.core.ui.CoverArt
-import com.gregmking.tune.core.ui.SegmentGap
+import com.gregmking.tune.core.ui.MediaRow
 import com.gregmking.tune.core.ui.count
-import com.gregmking.tune.core.ui.segmentShape
+import com.gregmking.tune.core.ui.sectionLetter
+import com.gregmking.tune.library.db.SongEntity
 import java.io.File
 
+private const val EMPTY = "No music found yet. Turn on a folder in Settings › Music folders."
+
 @Composable
-fun ArtistsTab(vm: LibraryViewModel, padding: PaddingValues, onSearch: () -> Unit, onSettings: () -> Unit) {
+fun ArtistsTab(
+    vm: LibraryViewModel,
+    padding: PaddingValues,
+    onSearch: () -> Unit,
+    onSettings: () -> Unit,
+    onArtist: (Long) -> Unit,
+) {
     val artists by vm.artists.collectAsStateWithLifecycle()
     val scan by vm.scan.collectAsStateWithLifecycle()
+    val list = artists.orEmpty()
     LibraryScaffold(
         title = "Artists",
+        subtitle = artists?.let { count(it.size, "artist") },
         isEmpty = artists?.isEmpty(),
         scan = scan,
-        emptyMessage = "No music found yet. Turn on a folder in Settings › Music folders.",
+        emptyMessage = EMPTY,
         contentPadding = padding,
         onSearch = onSearch,
         onSettings = onSettings,
+        sectionLabel = { i -> list.getOrNull(i)?.let { sectionLetter(it.sortName) } },
     ) {
-        val list = artists.orEmpty()
         itemsIndexed(list, key = { _, a -> a.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }, contentType = { _, _ -> "row" }) { i, a ->
-            ListRow(
-                art = vm.smallArt(a.artKey),
-                circleArt = true,
+            MediaRow(
                 title = a.name,
                 subtitle = "${count(a.albumCount, "album")} · ${count(a.songCount, "song")}",
                 index = i,
                 count = list.size,
+                onClick = { onArtist(a.id) },
+                art = vm.smallArt(a.artKey),
+                circleArt = true,
             )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun AlbumsTab(vm: LibraryViewModel, padding: PaddingValues, onSearch: () -> Unit, onSettings: () -> Unit) {
+fun AlbumsTab(
+    vm: LibraryViewModel,
+    padding: PaddingValues,
+    onSearch: () -> Unit,
+    onSettings: () -> Unit,
+    onAlbum: (Long) -> Unit,
+) {
     val albums by vm.albums.collectAsStateWithLifecycle()
     val scan by vm.scan.collectAsStateWithLifecycle()
     val grid by vm.albumsAsGrid.collectAsStateWithLifecycle()
     val haptics = rememberHaptics()
+    val list = albums.orEmpty()
     LibraryScaffold(
         title = "Albums",
+        subtitle = albums?.let { count(it.size, "album") },
         isEmpty = albums?.isEmpty(),
         scan = scan,
-        emptyMessage = "No music found yet. Turn on a folder in Settings › Music folders.",
+        emptyMessage = EMPTY,
         contentPadding = padding,
         onSearch = onSearch,
         onSettings = onSettings,
-        titleActions = {
-            IconButton(onClick = { haptics.toggle(!grid); vm.setAlbumsAsGrid(!grid) }) {
-                Icon(
-                    painterResource(if (grid) AppIcons.ViewList else AppIcons.GridView),
-                    contentDescription = if (grid) "Show as list" else "Show as grid",
-                )
+        sectionLabel = { i -> list.getOrNull(i)?.let { sectionLetter(it.sortTitle) } },
+        subtitleActions = {
+            // Connected tiles/list toggle (mockup: Albums). The selected one rounds fully.
+            Row {
+                listOf(true to AppIcons.GridView, false to AppIcons.ViewList).forEachIndexed { i, (isGrid, icon) ->
+                    ToggleButton(
+                        checked = grid == isGrid,
+                        onCheckedChange = { if (grid != isGrid) { haptics.tick(); vm.setAlbumsAsGrid(isGrid) } },
+                        shapes = if (i == 0) ButtonGroupDefaults.connectedLeadingButtonShapes() else ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.padding(start = if (i == 0) 0.dp else 2.dp).size(48.dp, 36.dp),
+                    ) {
+                        Icon(painterResource(icon), contentDescription = if (isGrid) "Tiles" else "List", modifier = Modifier.size(20.dp))
+                    }
+                }
             }
         },
     ) {
-        val list = albums.orEmpty()
         if (grid) {
             itemsIndexed(list, key = { _, a -> a.id }, contentType = { _, _ -> "tile" }) { _, a ->
-                AlbumTile(vm.smallArt(a.artKey), a.title, a.artistName)
+                AlbumTile(vm.smallArt(a.artKey), a.title, a.artistName) { onAlbum(a.id) }
             }
         } else {
             itemsIndexed(list, key = { _, a -> a.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }, contentType = { _, _ -> "row" }) { i, a ->
-                ListRow(
-                    art = vm.smallArt(a.artKey),
-                    circleArt = false,
+                MediaRow(
                     title = a.title,
                     subtitle = listOfNotNull(a.artistName, a.year?.toString()).joinToString(" · "),
                     index = i,
                     count = list.size,
+                    onClick = { onAlbum(a.id) },
+                    art = vm.smallArt(a.artKey),
                 )
             }
         }
     }
+}
+
+/** Songs list items: letter headers between alphabetical groups (mockup: Songs). */
+private sealed interface SongItem {
+    data class Header(val letter: String) : SongItem
+    data class Row(val song: SongEntity, val index: Int, val count: Int, val letter: String) : SongItem
 }
 
 @Composable
@@ -110,63 +144,53 @@ fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSearch: () -> Unit,
     val songs by vm.songs.collectAsStateWithLifecycle()
     val albums by vm.albums.collectAsStateWithLifecycle()
     val scan by vm.scan.collectAsStateWithLifecycle()
-    val artByAlbum = albums.orEmpty().associate { it.id to it.artKey }
+    val artByAlbum = remember(albums) { albums.orEmpty().associate { it.id to it.artKey } }
+    val items = remember(songs) {
+        buildList {
+            songs.orEmpty().groupBy { sectionLetter(it.sortTitle) }.forEach { (letter, group) ->
+                add(SongItem.Header(letter))
+                group.forEachIndexed { i, s -> add(SongItem.Row(s, i, group.size, letter)) }
+            }
+        }
+    }
     LibraryScaffold(
         title = "Songs",
+        subtitle = songs?.let { count(it.size, "song") },
         isEmpty = songs?.isEmpty(),
         scan = scan,
-        emptyMessage = "No music found yet. Turn on a folder in Settings › Music folders.",
+        emptyMessage = EMPTY,
         contentPadding = padding,
         onSearch = onSearch,
         onSettings = onSettings,
+        sectionLabel = { i ->
+            when (val item = items.getOrNull(i)) {
+                is SongItem.Header -> item.letter
+                is SongItem.Row -> item.letter
+                null -> null
+            }
+        },
     ) {
-        val list = songs.orEmpty()
-        itemsIndexed(list, key = { _, s -> s.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }, contentType = { _, _ -> "row" }) { i, s ->
-            ListRow(
-                art = vm.smallArt(artByAlbum[s.albumId]),
-                circleArt = false,
-                title = s.title,
-                subtitle = "${s.artist} · ${s.album}",
-                index = i,
-                count = list.size,
-            )
-        }
-    }
-}
-
-/** One row of an M3 Expressive segmented list (mockups: Artists, Songs, Albums list view). */
-@Composable
-private fun ListRow(
-    art: File?,
-    circleArt: Boolean,
-    title: String,
-    subtitle: String,
-    index: Int,
-    count: Int,
-) {
-    Surface(
-        shape = segmentShape(index, count),
-        color = MaterialTheme.colorScheme.listItem,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = SegmentGap),
-    ) {
-        Row(
-            modifier = Modifier
-                .heightIn(min = 72.dp)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            CoverArt(art, if (circleArt) CircleShape else RoundedCornerShape(12.dp), 56.dp)
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+        itemsIndexed(
+            items,
+            key = { _, item -> if (item is SongItem.Row) item.song.id else "h-" + (item as SongItem.Header).letter },
+            span = { _, _ -> GridItemSpan(maxLineSpan) },
+            contentType = { _, item -> if (item is SongItem.Row) "row" else "header" },
+        ) { _, item ->
+            when (item) {
+                is SongItem.Header -> Text(
+                    item.letter,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 8.dp),
+                )
+                is SongItem.Row -> MediaRow(
+                    title = item.song.title,
+                    subtitle = "${item.song.artist} · ${item.song.album}",
+                    index = item.index,
+                    count = item.count,
+                    onClick = {},
+                    art = vm.smallArt(artByAlbum[item.song.albumId]),
+                    artSize = 44.dp,
                 )
             }
         }
@@ -175,30 +199,27 @@ private fun ListRow(
 
 /** Album grid tile (mockup: Albums, grid view). */
 @Composable
-private fun AlbumTile(art: File?, title: String, artist: String) {
-    Column(Modifier.padding(bottom = 20.dp)) {
-        CoverArtFill(art)
-        Text(
-            title,
-            style = MaterialTheme.typography.titleSmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 4.dp, top = 10.dp),
-        )
-        Text(
-            artist,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 4.dp),
-        )
-    }
-}
-
-@Composable
-private fun CoverArtFill(art: File?) {
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f)) {
-        CoverArt(art, RoundedCornerShape(20.dp), maxWidth)
+private fun AlbumTile(art: File?, title: String, artist: String, onClick: () -> Unit) {
+    Surface(onClick = onClick, color = androidx.compose.ui.graphics.Color.Transparent, shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(bottom = 20.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f)) {
+                CoverArt(art, RoundedCornerShape(20.dp), maxWidth)
+            }
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 4.dp, top = 10.dp),
+            )
+            Text(
+                artist,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+        }
     }
 }

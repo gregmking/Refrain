@@ -3,6 +3,7 @@ package com.gregmking.tune.library.db
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Fts4
+import androidx.room.FtsOptions
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
@@ -65,7 +66,12 @@ data class ArtistEntity(
 )
 
 /** Full-text search over artists, albums and songs. */
-@Fts4(notIndexed = ["kind", "refId"])
+// unicode61 with diacritics removed, so "olafur" finds "Ólafur" and "ca plane" finds "Ça plane".
+@Fts4(
+    tokenizer = FtsOptions.TOKENIZER_UNICODE61,
+    tokenizerArgs = ["remove_diacritics=2"],
+    notIndexed = ["kind", "refId"],
+)
 @Entity(tableName = "search")
 data class SearchEntry(
     @PrimaryKey @ColumnInfo(name = "rowid") val rowId: Int,

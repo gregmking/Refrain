@@ -31,6 +31,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import com.gregmking.tune.core.design.page
+import com.gregmking.tune.feature.detail.AlbumScreen
+import com.gregmking.tune.feature.detail.ArtistScreen
 import com.gregmking.tune.feature.library.AlbumsTab
 import com.gregmking.tune.feature.library.ArtistsTab
 import com.gregmking.tune.feature.library.LibraryViewModel
@@ -83,7 +85,8 @@ private fun LibraryShell() {
     // The newest tab root in the stack is the selected tab.
     val currentTab = backStack.asReversed().firstNotNullOfOrNull { key -> Tab.entries.firstOrNull { it.route == key } }
         ?: Tab.Artists
-    val showNav = current is ArtistsRoute || current is AlbumsRoute || current is SongsRoute
+    // The bar stays on library pages and their detail pages; full-screen pages hide it.
+    val showNav = current !is SearchRoute && current !is SettingsRoute && current !is FoldersRoute && current !is LicensesRoute
     // One library view model shared by the three tabs.
     val library: LibraryViewModel = hiltViewModel()
 
@@ -134,12 +137,14 @@ private fun LibraryShell() {
             ),
             modifier = Modifier,
             entryProvider = entryProvider {
-                entry<ArtistsRoute> { ArtistsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }) }
-                entry<AlbumsRoute> { AlbumsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }) }
+                entry<ArtistsRoute> { ArtistsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }, { push(ArtistRoute(it)) }) }
+                entry<AlbumsRoute> { AlbumsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }, { push(AlbumRoute(it)) }) }
                 entry<SongsRoute> { SongsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }) }
-                entry<SearchRoute> { SearchScreen(onBack = ::pop) }
+                entry<SearchRoute> { SearchScreen(onBack = ::pop, onArtist = { push(ArtistRoute(it)) }, onAlbum = { push(AlbumRoute(it)) }) }
                 entry<SettingsRoute> { SettingsScreen(onBack = ::pop, onFolders = { push(FoldersRoute) }) }
                 entry<FoldersRoute> { FoldersScreen(onBack = ::pop) }
+                entry<ArtistRoute> { key -> ArtistScreen(key.id, padding, onBack = ::pop, onAlbum = { push(AlbumRoute(it)) }) }
+                entry<AlbumRoute> { key -> AlbumScreen(key.id, padding, onBack = ::pop, onArtist = { push(ArtistRoute(it)) }) }
             },
         )
     }

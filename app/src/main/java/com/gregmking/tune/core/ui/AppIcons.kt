@@ -21,4 +21,14 @@ object AppIcons {
     @DrawableRes val Refresh = R.drawable.ic_refresh
     @DrawableRes val ChevronRight = R.drawable.ic_chevron_right
     @DrawableRes val LibraryMusic = R.drawable.ic_library_music
+    @DrawableRes val PlayArrowFilled = R.drawable.ic_play_arrow_fill
+    @DrawableRes val Close = R.drawable.ic_close
+    @DrawableRes val Contrast = R.drawable.ic_contrast
+    @DrawableRes val Palette = R.drawable.ic_palette
+    @DrawableRes val Info = R.drawable.ic_info
+    @DrawableRes val Description = R.drawable.ic_description
+    @DrawableRes val Sync = R.drawable.ic_sync
+    @DrawableRes val FolderOpen = R.drawable.ic_folder_open
+    @DrawableRes val Check = R.drawable.ic_check
+    @DrawableRes val GraphicEqFilled = R.drawable.ic_graphic_eq_fill
 }

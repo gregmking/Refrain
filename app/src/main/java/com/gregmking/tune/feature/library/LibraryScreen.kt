@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.gregmking.tune.core.haptics.rememberHaptics
 import com.gregmking.tune.core.motion.Motion
 import com.gregmking.tune.core.ui.AppIcons
+import com.gregmking.tune.core.ui.FastScroller
 import com.gregmking.tune.core.ui.LibraryTopBar
 import com.gregmking.tune.library.scan.ScanState
 import java.text.NumberFormat
@@ -56,13 +57,17 @@ import java.text.NumberFormat
 @Composable
 fun LibraryScaffold(
     title: String,
+    subtitle: String?,
     isEmpty: Boolean?,
     scan: ScanState,
     emptyMessage: String,
     contentPadding: PaddingValues,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
-    titleActions: @Composable () -> Unit = {},
+    /** Controls on a second line beside the count (Albums: tiles/list). Without them the count sits under the title. */
+    subtitleActions: (@Composable () -> Unit)? = null,
+    /** Fast-scroller letter for a content item (index excludes the header). */
+    sectionLabel: ((Int) -> String?)? = null,
     content: LazyGridScope.() -> Unit,
 ) {
     val haptics = rememberHaptics()
@@ -84,9 +89,11 @@ fun LibraryScaffold(
             transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
             label = "library-body",
         ) { empty ->
+          val gridState = rememberLazyGridState()
+          Box(Modifier.fillMaxSize()) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                state = rememberLazyGridState(),
+                state = gridState,
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
@@ -96,15 +103,23 @@ fun LibraryScaffold(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }, contentType = "title") {
+                  Column(Modifier.padding(start = 8.dp, end = 4.dp, top = 20.dp, bottom = 12.dp)) {
+                    val countText: @Composable () -> Unit = {
+                        Text(
+                            subtitle.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 8.dp, end = 4.dp, top = 20.dp, bottom = 16.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalAlignment = Alignment.Bottom,
                     ) {
-                        Text(title, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-                        titleActions()
+                        Column(Modifier.weight(1f)) {
+                            Text(title, style = MaterialTheme.typography.headlineLarge)
+                            if (subtitleActions == null) countText()
+                        }
                         Button(
                             onClick = { haptics.confirm() },
                             shapes = ButtonDefaults.shapes(),
@@ -116,6 +131,16 @@ fun LibraryScaffold(
                             Text("Shuffle")
                         }
                     }
+                    if (subtitleActions != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 40.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.weight(1f)) { countText() }
+                            if (empty == false) subtitleActions()
+                        }
+                    }
+                  }
                 }
                 when (empty) {
                     null -> Unit
@@ -125,6 +150,15 @@ fun LibraryScaffold(
                     false -> content()
                 }
             }
+            if (empty == false && sectionLabel != null) {
+                FastScroller(
+                    state = gridState,
+                    label = { i -> if (i == 0) null else sectionLabel(i - 1) },
+                    bottomInset = contentPadding.calculateBottomPadding(),
+                    modifier = Modifier.align(Alignment.TopEnd),
+                )
+            }
+          }
         }
     }
 }

@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
 import javax.inject.Inject
@@ -61,6 +62,35 @@ class LibraryRepository @Inject constructor(
     val scanState: StateFlow<ScanState> = scanner.state
     val lastSyncedAt: Flow<Long?> = settings.lastSyncedAt
 
+    fun artist(id: Long): Flow<ArtistEntity?> = db.artists().observe(id)
+    fun album(id: Long): Flow<AlbumEntity?> = db.albums().observe(id)
+    fun albumsBy(artistId: Long): Flow<List<AlbumEntity>> = db.albums().observeForArtist(artistId)
+    fun songsBy(artistId: Long): Flow<List<SongEntity>> = db.songs().observeForArtist(artistId)
+    fun songsOn(albumId: Long): Flow<List<SongEntity>> = db.songs().observeForAlbum(albumId)
+
+    /** Full-text search: every word must match the start of a word ("dark sid" finds "Dark Side"). */
+    suspend fun search(query: String): SearchResults {
+        val words = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }
+        if (words.isEmpty()) return SearchResults.Empty
+        val match = words.joinToString(" ") { "$it*" }
+        return SearchResults(
+            artists = db.artists().search(match, 5),
+            albums = db.albums().search(match, 20),
+            songs = db.songs().search(match, 50),
+        )
+    }
+
+    /** First run: until the user has chosen folders and the first scan has indexed them. */
+    val onboarded: Flow<Boolean> = settings.onboarded
+    private val _setupScanStarted = MutableStateFlow(false)
+    val setupScanStarted: StateFlow<Boolean> = _setupScanStarted.asStateFlow()
+
+    /** Called from the first-run folder step: index the chosen folders. */
+    fun finishFolderSetup() {
+        _setupScanStarted.value = true
+        requests.trySend(false)
+    }
+
     private val _hasPermission = MutableStateFlow(checkPermission())
     val hasPermission: StateFlow<Boolean> = _hasPermission.asStateFlow()
 
@@ -77,10 +107,19 @@ class LibraryRepository @Inject constructor(
         started = true
         scope.launch {
             // Process requests one at a time, so scans never overlap.
+            // Installs from before onboarding existed have synced before: count them as set up.
+            if (!settings.onboarded.first() && settings.lastSyncedAt.first() != null) settings.setOnboarded()
             for (full in requests) {
                 if (!checkPermission()) continue
-                runCatching { scanner.scan(full) }
-                    .onSuccess { settings.setLastSyncedAt(System.currentTimeMillis()) }
+                val ready = settings.onboarded.first() || _setupScanStarted.value
+                runCatching {
+                    if (ready) {
+                        scanner.scan(full, onIndexed = { if (!settings.onboarded.first()) settings.setOnboarded() })
+                    } else {
+                        scanner.discoverFolders() // first run: just list folders for the user to choose
+                    }
+                }
+                    .onSuccess { if (ready) settings.setLastSyncedAt(System.currentTimeMillis()) }
                     .onFailure { Log.e("LibraryRepository", "Scan failed", it) }
             }
         }
@@ -129,4 +168,16 @@ class LibraryRepository @Inject constructor(
 
     private fun checkPermission() =
         context.checkSelfPermission(Manifest.permission.READ_MEDIA_AUDIO) == PackageManager.PERMISSION_GRANTED
+}
+
+data class SearchResults(
+    val artists: List<ArtistEntity>,
+    val albums: List<AlbumEntity>,
+    val songs: List<SongEntity>,
+) {
+    val isEmpty get() = artists.isEmpty() && albums.isEmpty() && songs.isEmpty()
+
+    companion object {
+        val Empty = SearchResults(emptyList(), emptyList(), emptyList())
+    }
 }

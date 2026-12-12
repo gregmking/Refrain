@@ -44,6 +44,23 @@ interface SongDao {
 
     @Query("SELECT COUNT(*) FROM song")
     fun observeCount(): Flow<Int>
+
+    @Query("SELECT * FROM song WHERE albumId = :albumId ORDER BY discNo, trackNo, sortTitle")
+    fun observeForAlbum(albumId: Long): Flow<List<SongEntity>>
+
+    /** An artist's songs in discography order: newest album first, then disc and track. */
+    @Query(
+        """SELECT song.* FROM song JOIN album ON album.id = song.albumId
+           WHERE song.artistId = :artistId
+           ORDER BY album.year IS NULL, album.year DESC, album.sortTitle, song.discNo, song.trackNo""",
+    )
+    fun observeForArtist(artistId: Long): Flow<List<SongEntity>>
+
+    @Query(
+        """SELECT song.* FROM song JOIN search ON search.refId = song.id
+           WHERE search MATCH :match AND search.kind = 'song' ORDER BY song.sortTitle LIMIT :limit""",
+    )
+    suspend fun search(match: String, limit: Int): List<SongEntity>
 }
 
 @Dao
@@ -57,6 +74,18 @@ interface AlbumDao {
     @Query("DELETE FROM album") suspend fun deleteAll()
     @Upsert suspend fun upsertAll(albums: List<AlbumEntity>)
 
+    @Query("SELECT * FROM album WHERE id = :id")
+    fun observe(id: Long): Flow<AlbumEntity?>
+
+    @Query("SELECT * FROM album WHERE artistId = :artistId ORDER BY year IS NULL, year DESC, sortTitle")
+    fun observeForArtist(artistId: Long): Flow<List<AlbumEntity>>
+
+    @Query(
+        """SELECT album.* FROM album JOIN search ON search.refId = album.id
+           WHERE search MATCH :match AND search.kind = 'album' ORDER BY album.sortTitle LIMIT :limit""",
+    )
+    suspend fun search(match: String, limit: Int): List<AlbumEntity>
+
     @Query("UPDATE album SET artKey = :artKey WHERE id = :id")
     suspend fun setArt(id: Long, artKey: String?)
 }
@@ -65,6 +94,15 @@ interface AlbumDao {
 interface ArtistDao {
     @Query("SELECT * FROM artist ORDER BY sortName")
     fun observeAll(): Flow<List<ArtistEntity>>
+
+    @Query("SELECT * FROM artist WHERE id = :id")
+    fun observe(id: Long): Flow<ArtistEntity?>
+
+    @Query(
+        """SELECT artist.* FROM artist JOIN search ON search.refId = artist.id
+           WHERE search MATCH :match AND search.kind = 'artist' ORDER BY artist.sortName LIMIT :limit""",
+    )
+    suspend fun search(match: String, limit: Int): List<ArtistEntity>
 
     @Query("DELETE FROM artist") suspend fun deleteAll()
     @Upsert suspend fun upsertAll(artists: List<ArtistEntity>)
