@@ -143,13 +143,15 @@ The fixture library comes from a small script in `tools/` that uses `ffmpeg` (in
 
 Each milestone ends with a signed debug build installed on your Pixel and a sign-off checklist.
 
-### M0 · Skeleton
+### M0 · Skeleton ✅ Done
 Repo, version catalog, Hilt, single Activity, edge-to-edge, `MaterialExpressiveTheme` with wallpaper colors, bundled fonts and icons, `core/motion` and `core/haptics` stubs, Navigation 3 with three empty tabs and the bottom nav.
 **Done when:** the app launches on your Pixel with the right font, wallpaper colors and a working nav bar, in both light and dark.
 
 ### M1 · Library engine
 Permission flow, folder discovery, scanner, tag reader, artwork pipeline, Room and FTS, ContentObserver sync, Settings › Music folders and Rescan. A plain debug screen lists what was found.
 **Done when:** your real library indexes correctly (spot-check 20 albums), fixtures pass, and a file copied onto the phone appears by itself.
+
+**Status (2026-12-12):** built and verified on the Pixel 11 Pro. 5,826 MP3s → 92 artists, 636 albums, all with art and years, no split or duplicate albums. First scan 33 s, full rescan 16 s, sync with no changes under 0.4 s; files added or removed appear by themselves within a few seconds; 19 unit tests pass. The lists are real (not a debug screen) since they were cheap to build here; M2 adds detail screens, Search and the mockup polish. **Still open:** your 20-album spot check, and the multi-format fixture library (needs `ffmpeg`), since your library is all MP3.
 
 ### M2 · Library UI
 Onboarding (Welcome → Folders → Scanning), Artists, Artist detail, Albums with tile/list toggle, Album detail, Songs with fast scroller, Search, Settings (theme, album colors, about). All of it is static, with no playback yet. Every screen matches its mockup.
