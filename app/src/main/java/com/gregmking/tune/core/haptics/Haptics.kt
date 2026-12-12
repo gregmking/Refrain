@@ -29,6 +29,15 @@ class Haptics(private val feedback: HapticFeedback) {
     /** Something started or finished successfully (Shuffle, scan complete). */
     fun confirm() = feedback.performHapticFeedback(HapticFeedbackType.Confirm)
 
+    /** Play/pause: a crisp click (VIRTUAL_KEY maps to the CLICK effect on Pixel). */
+    fun click() = feedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
+
+    /** Next/previous: a light tick (CONTEXT_CLICK maps to the TICK effect). */
+    fun lightTick() = feedback.performHapticFeedback(HapticFeedbackType.ContextClick)
+
+    /** A drag ended (seek bar released). */
+    fun gestureEnd() = feedback.performHapticFeedback(HapticFeedbackType.GestureEnd)
+
     /** The action can't happen (no next song). */
     fun reject() = feedback.performHapticFeedback(HapticFeedbackType.Reject)
 }

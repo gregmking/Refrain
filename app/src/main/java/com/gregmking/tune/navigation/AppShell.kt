@@ -1,5 +1,17 @@
 package com.gregmking.tune.navigation
 
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.launch
+import com.gregmking.tune.core.motion.rubberBand
+import com.gregmking.tune.core.motion.ThresholdLatch
+import com.gregmking.tune.core.haptics.rememberHaptics
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.animation.core.Animatable
 import com.gregmking.tune.core.motion.LocalSharedTransitionScope
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.graphicsLayer
@@ -122,16 +134,40 @@ private fun LibraryShell() {
     val seeds by playerVm.seeds.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { playerVm.connect() }
     var nowPlaying by rememberSaveable { mutableStateOf(false) }
-    // Predictive back on Now Playing: the sheet shrinks and rounds as the back swipe progresses,
-    // then collapses into the mini player on release.
-    var backProgress by remember { mutableFloatStateOf(0f) }
+    // Closing Now Playing by gesture (02 §3): drag the sheet down, or the predictive back swipe.
+    // Both shrink and round the sheet with the finger, tick once at the collapse point, and on
+    // release either collapse into the mini player or spring back. The transform stays put while
+    // the sheet collapses, so the container transform starts from where the finger left it.
+    val scope = rememberCoroutineScope()
+    val haptics = rememberHaptics()
+    val sheetDrag = remember { Animatable(0f) }
+    val backProgress = remember { Animatable(0f) }
+    var sheetHeight by remember { mutableFloatStateOf(1f) }
+    val collapseLatch = remember(haptics) { ThresholdLatch { haptics.threshold() } }
+    val settleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    LaunchedEffect(nowPlaying) {
+        if (nowPlaying) { sheetDrag.snapTo(0f); backProgress.snapTo(0f); collapseLatch.reset() }
+    }
     PredictiveBackHandler(enabled = nowPlaying) { events ->
         try {
-            events.collect { backProgress = it.progress }
+            events.collect {
+                backProgress.snapTo(it.progress)
+                collapseLatch.update(it.progress > COLLAPSE_AT)
+            }
             nowPlaying = false
-        } finally {
-            backProgress = 0f
+        } catch (e: CancellationException) {
+            collapseLatch.reset()
+            scope.launch { backProgress.animateTo(0f, settleSpec) }
+            throw e
         }
+    }
+    var rawDrag by remember { mutableFloatStateOf(0f) }
+    val sheetDragState = rememberDraggableState { delta ->
+        rawDrag += delta
+        // Down follows the finger 1:1; up resists, since there's nowhere to go.
+        val shown = if (rawDrag >= 0f) rawDrag else rubberBand(rawDrag, sheetHeight * 0.04f)
+        scope.launch { sheetDrag.snapTo(shown) }
+        collapseLatch.update(rawDrag > sheetHeight * COLLAPSE_AT)
     }
 
     // Page transitions (02 §3): forward pages fade and grow in, back pages shrink away; during
@@ -217,27 +253,48 @@ private fun LibraryShell() {
         )
     }
 
-    // Now Playing covers the whole app, nav bar included. M4 replaces this slide with a
-    // shared-element expansion from the mini player.
+    // Now Playing covers the whole app, nav bar included, and grows out of the mini player.
     val current = player
+    val density = LocalDensity.current
     AnimatedVisibility(
         visible = nowPlaying && current != null,
         enter = fadeIn(effects),
         exit = fadeOut(effects),
     ) {
         current?.let {
-            val p = backProgress
             NowPlayingScreen(
                 it,
                 seeds,
                 visibility = this,
-                modifier = Modifier.graphicsLayer {
-                    scaleX = 1f - 0.1f * p
-                    scaleY = 1f - 0.1f * p
-                    translationY = 48.dp.toPx() * p
-                    shape = RoundedCornerShape(32.dp * p)
-                    clip = p > 0f
-                },
+                modifier = Modifier
+                    .onSizeChanged { size -> sheetHeight = size.height.toFloat().coerceAtLeast(1f) }
+                    .draggable(
+                        sheetDragState,
+                        Orientation.Vertical,
+                        enabled = nowPlaying,
+                        onDragStarted = { sheetDrag.stop(); rawDrag = sheetDrag.value },
+                        onDragStopped = { velocity ->
+                            val fling = velocity > with(density) { 1200.dp.toPx() }
+                            if (rawDrag > sheetHeight * COLLAPSE_AT || fling) {
+                                nowPlaying = false
+                            } else {
+                                collapseLatch.reset()
+                                sheetDrag.animateTo(0f, settleSpec, initialVelocity = velocity)
+                            }
+                        },
+                    )
+                    .graphicsLayer {
+                        val drag = sheetDrag.value
+                        val back = backProgress.value
+                        val p = maxOf(back, drag / sheetHeight).coerceIn(0f, 1f)
+                        val s = 1f - 0.1f * p
+                        scaleX = s
+                        scaleY = s
+                        translationY = drag + 48.dp.toPx() * back
+                        // Corners round quickly, so the sheet reads as a card as soon as it moves.
+                        shape = RoundedCornerShape(32.dp * (p * 4f).coerceAtMost(1f))
+                        clip = p > 0f
+                    },
                 onCollapse = { nowPlaying = false },
                 onAlbum = { id -> nowPlaying = false; if (backStack.lastOrNull() != AlbumRoute(id)) push(AlbumRoute(id)) },
                 onArtist = { id -> nowPlaying = false; if (backStack.lastOrNull() != ArtistRoute(id)) push(ArtistRoute(id)) },
@@ -250,3 +307,6 @@ private fun LibraryShell() {
 }
 
 private const val PREDICTIVE_MS = 300
+
+/** How far (fraction of the screen) Now Playing must be pulled down before release closes it. */
+private const val COLLAPSE_AT = 0.22f
