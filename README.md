@@ -13,13 +13,50 @@ A local-files music player for Pixel phones, designed to feel first-party: Mater
 
 ## Build & install
 
-Open this folder in Android Studio and press Run, or from a terminal:
+There are two builds, and they install side by side with separate libraries and settings:
+
+| Build | App name | Package | Use |
+|---|---|---|---|
+| Release | Tune | `com.gregmking.tune` | Your everyday player. Optimized with R8, signed with your own key. |
+| Debug | Tune Debug | `com.gregmking.tune.debug` | Development. Android Studio's Run button installs this one. |
+
+Phone over Wi-Fi: on the phone, open **Settings › System › Developer options › Wireless debugging**, then use **Pair device with pairing code** and run `adb pair <ip:port>` followed by `adb connect <ip:port>`.
+
+### Release signing (one time)
+
+Android only installs an update over an app signed with the same key. **Back the key file and its password up somewhere safe** (a password manager holds both well): if you lose either, the next release can't update the installed app, and you'd have to uninstall it, which wipes its settings.
+
+1. Create the key, outside this folder. `keytool` asks for a password and a name; use the same password for the store and the key.
+
+   ```powershell
+   New-Item -ItemType Directory -Force "$env:USERPROFILE\.android-signing"
+   & "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -v -keystore "$env:USERPROFILE\.android-signing\tune-release.jks" -alias tune -keyalg RSA -keysize 4096 -validity 36500
+   ```
+
+2. Create `keystore.properties` in this folder (git ignores it):
+
+   ```properties
+   storeFile=C:/Users/<you>/.android-signing/tune-release.jks
+   storePassword=<password>
+   keyAlias=tune
+   keyPassword=<password>
+   ```
+
+### Install or update the release build
+
+```powershell
+.\gradlew.bat installRelease
+```
+
+Updates install over the previous version and keep your library and settings. Before building a new release, bump `versionName` in `app/build.gradle.kts` (the version code follows it). Without `keystore.properties` the release build is unsigned and won't install.
+
+### Debug build
 
 ```powershell
 .\gradlew.bat installDebug
 ```
 
-Phone over Wi-Fi: on the phone, open **Settings › System › Developer options › Wireless debugging**, then use **Pair device with pairing code** and run `adb pair <ip:port>` followed by `adb connect <ip:port>`.
+`.\gradlew.bat installDebug -PfirstRunTest` installs a third copy (`com.gregmking.tune.firstrun`) for testing first run without touching the others.
 
 ## Layout
 
@@ -32,6 +69,10 @@ app/src/main/java/com/gregmking/tune/
   navigation     routes, app shell (Navigation 3)
   feature/…      one package per screen
 ```
+
+## App icon
+
+A music note on Material's 12-sided cookie shape, the one on the Welcome screen. The launcher icon is an adaptive icon with a monochrome layer, so it follows the themed-icons setting. Sources: `app/src/main/res/drawable/ic_launcher_*.xml`.
 
 ## Bundled assets & licenses
 

@@ -192,7 +192,7 @@ Real name, icon (adaptive and themed/monochrome), a release signing key (backed 
 | # | Decision | Needed by |
 |---|---|---|
 | A | ~~App name and package id~~ Decided: Tune, `com.gregmking.tune` | Done |
-| B | App icon concept | M7 |
+| B | ~~App icon concept~~ Music note on the 12-sided cookie shape from the Welcome screen | Done |
 | C | Swipe-to-skip gestures on mini player and Now Playing artwork (proposed in 02) | M5 |
 | D | ~~Audio output chip~~ Built as in the mockup: shows the current output, opens Android's output switcher | Done |
 | E | ~~Repo~~ Decided: public `gregmking/Tune` on GitHub, with regular commits | Done |

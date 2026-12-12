@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -22,17 +23,35 @@ android {
         applicationId = "com.gregmking.tune"
         minSdk = 36
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        // Bump versionName for each release; versionCode follows it (1.2.3 -> 10203), so an
+        // update always installs over the previous one.
+        versionName = "1.0.0"
+        versionCode = versionName!!.split(".").map(String::toInt).let { (a, b, c) -> a * 10000 + b * 100 + c }
+    }
+
+    // Release signing. The key and its passwords live outside the repo: keystore.properties
+    // (git-ignored) in the project root names them. See README › Release signing.
+    val signingProps = rootProject.file("keystore.properties").takeIf { it.exists() }?.let { file ->
+        Properties().apply { file.inputStream().use(::load) }
+    }
+    signingConfigs {
+        if (signingProps != null) create("release") {
+            storeFile = file(signingProps.getProperty("storeFile"))
+            storePassword = signingProps.getProperty("storePassword")
+            keyAlias = signingProps.getProperty("keyAlias")
+            keyPassword = signingProps.getProperty("keyPassword")
+        }
     }
 
     buildTypes {
         debug {
-            // ./gradlew installDebug -PfirstRunTest installs a separate copy with its own data,
-            // for testing the first-run flow without resetting the main install.
-            if (project.hasProperty("firstRunTest")) applicationIdSuffix = ".firstrun"
+            // Debug builds install beside the release build as "Tune Debug", with their own data.
+            // ./gradlew installDebug -PfirstRunTest installs another separate copy, for testing
+            // the first-run flow without resetting either.
+            applicationIdSuffix = if (project.hasProperty("firstRunTest")) ".firstrun" else ".debug"
         }
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
