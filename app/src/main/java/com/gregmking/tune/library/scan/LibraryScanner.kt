@@ -1,5 +1,6 @@
 package com.gregmking.tune.library.scan
 
+import android.net.Uri
 import android.util.Log
 import androidx.room.withTransaction
 import com.gregmking.tune.library.db.AlbumEntity
@@ -48,8 +49,11 @@ class LibraryScanner @Inject constructor(
     private val _state = MutableStateFlow<ScanState>(ScanState.Idle)
     val state: StateFlow<ScanState> = _state.asStateFlow()
 
-    /** @param refreshArt re-extract every album's art (manual Rescan), not just missing ones. */
-    suspend fun scan(refreshArt: Boolean = false): ScanResult = withContext(Dispatchers.IO) {
+    /**
+     * @param full manual Rescan: re-read every file's tags and re-extract every cover, for files
+     *   that were retagged without their modified date changing.
+     */
+    suspend fun scan(full: Boolean = false): ScanResult = withContext(Dispatchers.IO) {
         val started = System.currentTimeMillis()
         try {
             val rows = source.queryAll()
@@ -67,7 +71,7 @@ class LibraryScanner @Inject constructor(
             // 2. Diff against what's stored.
             val wanted = rows.filter { FolderRules.folderKey(it.relativePath) in enabled }
             val stored = db.songs().fingerprints().associateBy { it.id }
-            val toRead = wanted.filter { row ->
+            val toRead = if (full) wanted else wanted.filter { row ->
                 val old = stored[row.id]
                 old == null || old.dateModified != row.dateModified || old.size != row.size
             }
@@ -76,17 +80,21 @@ class LibraryScanner @Inject constructor(
             val added = toRead.count { it.id !in stored }
 
             // 3. Read tags for new and changed files, 4 at a time.
+            val t0 = System.currentTimeMillis()
             val read = readTags(toRead)
+            val t1 = System.currentTimeMillis()
 
             // 4. Write songs, then rebuild albums / artists / search from the full song table.
             db.withTransaction {
                 removed.chunked(900).forEach { db.songs().deleteByIds(it) }
                 read.chunked(500).forEach { db.songs().upsertAll(it) }
-                if (read.isNotEmpty() || removed.isNotEmpty() || refreshArt) rebuildAggregates()
+                if (read.isNotEmpty() || removed.isNotEmpty()) rebuildAggregates()
             }
 
+            val t2 = System.currentTimeMillis()
             // 5. Artwork for albums that need it.
-            extractArtwork(refreshArt)
+            extractArtwork(full)
+            Log.i(TAG, "Timing: query+diff=${t0 - started}ms tags=${t1 - t0}ms db=${t2 - t1}ms art=${System.currentTimeMillis() - t2}ms")
 
             ScanResult(added, toRead.size - added, removed.size, wanted.size, System.currentTimeMillis() - started)
                 .also { Log.i(TAG, "Scan done: $it") }
@@ -99,7 +107,7 @@ class LibraryScanner @Inject constructor(
         if (rows.isEmpty()) return@coroutineScope emptyList()
         val done = AtomicInteger(0)
         _state.value = ScanState.ReadingTags(0, rows.size)
-        val io = Dispatchers.IO.limitedParallelism(4)
+        val io = Dispatchers.IO.limitedParallelism(6)
         rows.chunked(50).map { chunk ->
             async(io) {
                 chunk.map { row ->
@@ -181,23 +189,37 @@ class LibraryScanner @Inject constructor(
         entries.chunked(500).forEach { db.search().insertAll(it) }
     }
 
-    private suspend fun extractArtwork(refreshAll: Boolean) {
+    private suspend fun extractArtwork(refreshAll: Boolean) = coroutineScope {
         val albums = db.albums().getAll()
         val pending = if (refreshAll) albums else albums.filter { it.artKey == null }
         if (pending.isNotEmpty()) {
             val songsByAlbum = db.songs().getAll().groupBy { it.albumId }
-            pending.forEachIndexed { i, album ->
-                _state.value = ScanState.Artwork(i, pending.size)
-                val first = songsByAlbum[album.id]
-                    ?.sortedWith(compareBy({ it.discNo ?: 0 }, { it.trackNo ?: 0 }))
-                    ?.firstOrNull() ?: return@forEachIndexed
-                val key = art.extract(android.net.Uri.parse(first.uri))
-                if (key != album.artKey) db.albums().setArt(album.id, key)
+            val done = AtomicInteger(0)
+            _state.value = ScanState.Artwork(0, pending.size)
+            // Batches, so lists update in visible steps instead of re-querying after every album.
+            pending.chunked(48).forEach { batch ->
+                val results = batch.map { album ->
+                    async(artDispatcher) {
+                        val first = songsByAlbum[album.id]
+                            ?.minWithOrNull(compareBy({ it.discNo ?: 0 }, { it.trackNo ?: 0 }))
+                        val key = first?.let { art.extract(Uri.parse(it.uri)) }
+                        _state.value = ScanState.Artwork(done.incrementAndGet(), pending.size)
+                        album to key
+                    }
+                }.awaitAll()
+                val changed = results.filter { (album, key) -> key != album.artKey }
+                if (changed.isNotEmpty()) {
+                    db.withTransaction {
+                        changed.forEach { (album, key) -> db.albums().setArt(album.id, key) }
+                        db.artists().refreshArt()
+                    }
+                }
             }
-            db.artists().refreshArt()
         }
         art.prune(db.albums().getAll().mapNotNull { it.artKey }.toSet())
     }
+
+    private val artDispatcher = Dispatchers.IO.limitedParallelism(4)
 
     private companion object { const val TAG = "LibraryScanner" }
 }

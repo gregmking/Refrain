@@ -7,6 +7,9 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ProcessLifecycleOwner
 import com.gregmking.tune.di.ApplicationScope
 import com.gregmking.tune.library.db.AlbumEntity
 import com.gregmking.tune.library.db.ArtistEntity
@@ -20,13 +23,16 @@ import com.gregmking.tune.library.scan.ScanState
 import com.gregmking.tune.settings.SettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.consumeAsFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import java.io.File
@@ -71,19 +77,31 @@ class LibraryRepository @Inject constructor(
         started = true
         scope.launch {
             // Process requests one at a time, so scans never overlap.
-            for (refreshArt in requests) {
+            for (full in requests) {
                 if (!checkPermission()) continue
-                runCatching { scanner.scan(refreshArt) }
+                runCatching { scanner.scan(full) }
                     .onSuccess { settings.setLastSyncedAt(System.currentTimeMillis()) }
                     .onFailure { Log.e("LibraryRepository", "Scan failed", it) }
             }
         }
         scope.launch {
             // Media changes arrive in bursts (a copied album is dozens of events): wait for quiet.
-            observerEvents.consumeAsFlow().debounce(2_000).collect { requests.trySend(false) }
+            // MediaStore can notify before a new file's row is visible to queries, so check once
+            // more shortly after. An unchanged library costs a single query, so this is cheap.
+            observerEvents.consumeAsFlow().debounce(2_000).collectLatest {
+                requests.trySend(false)
+                delay(6_000)
+                requests.trySend(false)
+            }
         }
         context.contentResolver.registerContentObserver(source.collection, true, observer)
-        requests.trySend(false)
+        // Catch changes made while Tune wasn't running: check whenever the app comes to the foreground
+        // (this also runs the first scan at launch).
+        scope.launch(Dispatchers.Main) {
+            ProcessLifecycleOwner.get().lifecycle.addObserver(
+                LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_START) requests.trySend(false) },
+            )
+        }
     }
 
     /** Re-check after the permission dialog or returning from system settings. */
@@ -94,7 +112,7 @@ class LibraryRepository @Inject constructor(
         if (granted && !was) requests.trySend(false)
     }
 
-    /** Manual Rescan in Settings: also re-extracts every cover. */
+    /** Manual Rescan in Settings: re-reads every file and cover. */
     fun rescan() { requests.trySend(true) }
 
     fun setFolderEnabled(path: String, enabled: Boolean) {
