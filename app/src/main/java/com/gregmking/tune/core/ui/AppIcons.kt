@@ -1,0 +1,18 @@
+package com.gregmking.tune.core.ui
+
+import androidx.annotation.DrawableRes
+import com.gregmking.tune.R
+
+/** Material Symbols Rounded, bundled as vector drawables. Outline + filled where a selected state needs it. */
+object AppIcons {
+    @DrawableRes val Search = R.drawable.ic_search
+    @DrawableRes val Settings = R.drawable.ic_settings
+    @DrawableRes val ArrowBack = R.drawable.ic_arrow_back
+    @DrawableRes val Shuffle = R.drawable.ic_shuffle
+    @DrawableRes val Person = R.drawable.ic_person
+    @DrawableRes val PersonFilled = R.drawable.ic_person_fill
+    @DrawableRes val Album = R.drawable.ic_album
+    @DrawableRes val AlbumFilled = R.drawable.ic_album_fill
+    @DrawableRes val MusicNote = R.drawable.ic_music_note
+    @DrawableRes val MusicNoteFilled = R.drawable.ic_music_note_fill
+}
