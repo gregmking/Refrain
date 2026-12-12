@@ -1,6 +1,19 @@
 package com.gregmking.tune.navigation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import com.gregmking.tune.feature.player.MiniPlayer
+import com.gregmking.tune.feature.player.NowPlayingScreen
+import com.gregmking.tune.feature.player.PlayerViewModel
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -79,7 +92,7 @@ fun AppShell(shell: ShellViewModel = hiltViewModel()) {
 
 /**
  * App frame: one back stack (Navigation 3), the bottom nav on library screens,
- * and edge-to-edge content. The mini player and Now Playing sheet join this in M3.
+ * the mini player, Now Playing over everything, and edge-to-edge content.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -93,6 +106,11 @@ private fun LibraryShell() {
     val showNav = current !is SearchRoute && current !is SettingsRoute && current !is FoldersRoute && current !is LicensesRoute
     // One library view model shared by the three tabs.
     val library: LibraryViewModel = hiltViewModel()
+    val playerVm: PlayerViewModel = hiltViewModel()
+    val player by playerVm.player.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { playerVm.connect() }
+    var nowPlaying by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = nowPlaying) { nowPlaying = false }
 
     // Like Google's own apps: Artists is the start destination, so back from another
     // tab returns to Artists before leaving the app.
@@ -105,6 +123,7 @@ private fun LibraryShell() {
     fun push(route: NavKey) = backStack.add(route)
     fun pop() { backStack.removeLastOrNull() }
 
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.page,
         bottomBar = {
@@ -113,6 +132,8 @@ private fun LibraryShell() {
                 enter = expandVertically(Motion.surface()),
                 exit = shrinkVertically(Motion.surface()),
             ) {
+              Column {
+                player?.let { MiniPlayer(it, onOpen = { nowPlaying = true }) }
                 ShortNavigationBar {
                     Tab.entries.forEach { tab ->
                         val selected = tab == currentTab
@@ -129,6 +150,7 @@ private fun LibraryShell() {
                         )
                     }
                 }
+              }
             }
         },
     ) { padding ->
@@ -152,5 +174,24 @@ private fun LibraryShell() {
                 entry<AlbumRoute> { key -> AlbumScreen(key.id, padding, onBack = ::pop, onArtist = { push(ArtistRoute(it)) }) }
             },
         )
+    }
+
+    // Now Playing covers the whole app, nav bar included. M4 replaces this slide with a
+    // shared-element expansion from the mini player.
+    val current = player
+    AnimatedVisibility(
+        visible = nowPlaying && current != null,
+        enter = slideInVertically(Motion.surface()) { it },
+        exit = slideOutVertically(Motion.surface()) { it },
+    ) {
+        current?.let {
+            NowPlayingScreen(
+                it,
+                onCollapse = { nowPlaying = false },
+                onAlbum = { id -> nowPlaying = false; if (backStack.lastOrNull() != AlbumRoute(id)) push(AlbumRoute(id)) },
+                onArtist = { id -> nowPlaying = false; if (backStack.lastOrNull() != ArtistRoute(id)) push(ArtistRoute(id)) },
+            )
+        }
+    }
     }
 }

@@ -57,6 +57,7 @@ fun ArtistsTab(
         contentPadding = padding,
         onSearch = onSearch,
         onSettings = onSettings,
+        onShuffle = vm::shuffleAll,
         sectionLabel = { i -> list.getOrNull(i)?.let { sectionLetter(it.sortName) } },
     ) {
         itemsIndexed(list, key = { _, a -> a.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }, contentType = { _, _ -> "row" }) { i, a ->
@@ -96,6 +97,7 @@ fun AlbumsTab(
         contentPadding = padding,
         onSearch = onSearch,
         onSettings = onSettings,
+        onShuffle = vm::shuffleAll,
         sectionLabel = { i -> list.getOrNull(i)?.let { sectionLetter(it.sortTitle) } },
         subtitleActions = {
             // Connected tiles/list toggle (mockup: Albums). The selected one rounds fully.
@@ -162,6 +164,7 @@ fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSearch: () -> Unit,
         contentPadding = padding,
         onSearch = onSearch,
         onSettings = onSettings,
+        onShuffle = vm::shuffleAll,
         sectionLabel = { i ->
             when (val item = items.getOrNull(i)) {
                 is SongItem.Header -> item.letter
@@ -188,7 +191,7 @@ fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSearch: () -> Unit,
                     subtitle = "${item.song.artist} · ${item.song.album}",
                     index = item.index,
                     count = item.count,
-                    onClick = {},
+                    onClick = { vm.playSong(item.song.id) },
                     art = vm.smallArt(artByAlbum[item.song.albumId]),
                     artSize = 44.dp,
                 )

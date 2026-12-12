@@ -70,7 +70,7 @@ fun AlbumScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                PlayShuffleButtons(onPlay = {}, onShuffle = {}, modifier = Modifier.padding(top = 18.dp, bottom = 16.dp))
+                PlayShuffleButtons(onPlay = vm::play, onShuffle = vm::shuffle, modifier = Modifier.padding(top = 18.dp, bottom = 16.dp))
             }
         }
         discs.forEach { (disc, tracks) ->
@@ -90,7 +90,7 @@ fun AlbumScreen(
                     subtitle = if (s.artist != album?.artistName) s.artist else null,
                     index = i,
                     count = tracks.size,
-                    onClick = {},
+                    onClick = { vm.playSong(s.id) },
                     showArt = false,
                     leading = {
                         Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {

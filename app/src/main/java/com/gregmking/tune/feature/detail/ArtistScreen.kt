@@ -71,7 +71,7 @@ fun ArtistScreen(
                     )
                 }
             }
-            PlayShuffleButtons(onPlay = {}, onShuffle = {}, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp))
+            PlayShuffleButtons(onPlay = vm::play, onShuffle = vm::shuffle, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp))
         }
 
         if (albums.isNotEmpty()) {
@@ -120,7 +120,7 @@ fun ArtistScreen(
                     subtitle = albumTitle[s.albumId] ?: s.album,
                     index = i,
                     count = songs.size,
-                    onClick = {},
+                    onClick = { vm.playSong(s.id) },
                     art = vm.smallArt(albumArt[s.albumId]),
                     artSize = 44.dp,
                     trailing = trackLength(s.durationMs),

@@ -31,4 +31,10 @@ object AppIcons {
     @DrawableRes val FolderOpen = R.drawable.ic_folder_open
     @DrawableRes val Check = R.drawable.ic_check
     @DrawableRes val GraphicEqFilled = R.drawable.ic_graphic_eq_fill
+    @DrawableRes val PauseFilled = R.drawable.ic_pause_fill
+    @DrawableRes val SkipPreviousFilled = R.drawable.ic_skip_previous_fill
+    @DrawableRes val SkipNextFilled = R.drawable.ic_skip_next_fill
+    @DrawableRes val KeyboardArrowDown = R.drawable.ic_keyboard_arrow_down
+    @DrawableRes val Headphones = R.drawable.ic_headphones
+    @DrawableRes val MobileSpeaker = R.drawable.ic_mobile_speaker
 }

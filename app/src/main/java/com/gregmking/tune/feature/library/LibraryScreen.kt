@@ -64,6 +64,7 @@ fun LibraryScaffold(
     contentPadding: PaddingValues,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
+    onShuffle: () -> Unit,
     /** Controls on a second line beside the count (Albums: tiles/list). Without them the count sits under the title. */
     subtitleActions: (@Composable () -> Unit)? = null,
     /** Fast-scroller letter for a content item (index excludes the header). */
@@ -121,7 +122,7 @@ fun LibraryScaffold(
                             if (subtitleActions == null) countText()
                         }
                         Button(
-                            onClick = { haptics.confirm() },
+                            onClick = { haptics.confirm(); onShuffle() },
                             shapes = ButtonDefaults.shapes(),
                             enabled = empty == false,
                             modifier = Modifier.heightIn(min = 48.dp),

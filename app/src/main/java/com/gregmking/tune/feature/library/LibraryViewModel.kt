@@ -7,6 +7,8 @@ import com.gregmking.tune.library.db.AlbumEntity
 import com.gregmking.tune.library.db.ArtistEntity
 import com.gregmking.tune.library.db.SongEntity
 import com.gregmking.tune.library.scan.ScanState
+import com.gregmking.tune.playback.PlayContext
+import com.gregmking.tune.playback.PlayerConnection
 import com.gregmking.tune.settings.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -21,6 +23,7 @@ import javax.inject.Inject
 class LibraryViewModel @Inject constructor(
     private val library: LibraryRepository,
     private val settings: SettingsRepository,
+    private val playback: PlayerConnection,
 ) : ViewModel() {
     val artists: StateFlow<List<ArtistEntity>?> = library.artists.state(null)
     val albums: StateFlow<List<AlbumEntity>?> = library.albums.state(null)
@@ -31,6 +34,10 @@ class LibraryViewModel @Inject constructor(
     fun setAlbumsAsGrid(grid: Boolean) = viewModelScope.launch { settings.setAlbumsAsGrid(grid) }
 
     fun smallArt(artKey: String?): File? = library.smallArt(artKey)
+
+    /** Every tab's Shuffle shuffles the whole library. */
+    fun shuffleAll() = playback.play(PlayContext.AllSongs, shuffle = true)
+    fun playSong(id: Long) = playback.play(PlayContext.AllSongs, startSongId = id)
 
     private fun <T> kotlinx.coroutines.flow.Flow<T>.state(initial: T) =
         stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)

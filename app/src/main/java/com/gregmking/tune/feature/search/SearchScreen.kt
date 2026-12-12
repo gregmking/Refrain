@@ -152,7 +152,7 @@ fun SearchScreen(
                         title = highlight(s.title, words, hit),
                         subtitle = highlight("${s.artist} · ${s.album}", words, hit),
                         index = i, count = r.songs.size,
-                        onClick = { keyboard?.hide() }, // plays in M3
+                        onClick = { keyboard?.hide(); vm.playSong(s) },
                         art = vm.smallArt(albumArt[s.albumId]), artSize = 44.dp,
                     )
                 }

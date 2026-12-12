@@ -51,11 +51,46 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
         store.edit { it[ONBOARDED] = true }
     }
 
+    /** Where playback was, so it can resume after the app or phone restarts. */
+    val lastSession: Flow<LastSession?> = store.data.map { prefs ->
+        val kind = prefs[LAST_KIND] ?: return@map null
+        LastSession(
+            contextKind = kind,
+            contextId = prefs[LAST_CONTEXT_ID] ?: 0,
+            songId = prefs[LAST_SONG] ?: return@map null,
+            positionMs = prefs[LAST_POSITION] ?: 0,
+            shuffle = prefs[LAST_SHUFFLE] ?: false,
+        )
+    }
+
+    suspend fun setLastSession(session: LastSession) {
+        store.edit {
+            it[LAST_KIND] = session.contextKind
+            it[LAST_CONTEXT_ID] = session.contextId
+            it[LAST_SONG] = session.songId
+            it[LAST_POSITION] = session.positionMs
+            it[LAST_SHUFFLE] = session.shuffle
+        }
+    }
+
     private companion object {
         val THEME = stringPreferencesKey("theme")
         val ALBUM_COLORS = booleanPreferencesKey("album_colors")
         val ONBOARDED = booleanPreferencesKey("onboarded")
         val LAST_SYNCED = longPreferencesKey("last_synced_at")
         val ALBUMS_GRID = booleanPreferencesKey("albums_grid")
+        val LAST_KIND = stringPreferencesKey("last_context_kind")
+        val LAST_CONTEXT_ID = longPreferencesKey("last_context_id")
+        val LAST_SONG = longPreferencesKey("last_song")
+        val LAST_POSITION = longPreferencesKey("last_position")
+        val LAST_SHUFFLE = booleanPreferencesKey("last_shuffle")
     }
 }
+
+data class LastSession(
+    val contextKind: String,
+    val contextId: Long,
+    val songId: Long,
+    val positionMs: Long,
+    val shuffle: Boolean,
+)

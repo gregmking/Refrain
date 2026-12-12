@@ -163,6 +163,8 @@ Onboarding (Welcome → Folders → Scanning), Artists, Artist detail, Albums wi
 `PlaybackService`, `PlayerConnection`, tapping songs and Play/Shuffle everywhere, mini player, a functional Now Playing (no fancy motion yet), system media controls with the shuffle button, playback resumption.
 **Done when:** you can listen to a whole album with the screen off, control it from the lock screen and earbuds, reboot, and resume from the shade.
 
+**Status (2026-12-12):** built on Media3 1.11.1 (1.12 is still at release candidate) and checked on the Pixel: song taps, Play and Shuffle on every page, mini player, Now Playing (playing-from label, wavy seek bar that flattens on pause, shuffle toggle, previous / play-pause / next, audio output chip), system media card with a shuffle button, the last session restored paused when the app reopens, and a headset play press resuming it with the app not running. A song found by Search plays within its album. Shuffling starts at the chosen song (or a random one) and still reaches every song. **Still open, for you:** a whole album with the screen off, lock screen and earbud controls, and resuming from the shade after a reboot.
+
 ### M4 · Album colors & transitions
 Album-art color schemes (Now Playing, album page, mini player) with animated color changes; shared-element transitions (art → album page, mini player ⇄ Now Playing, search pill → search); predictive back everywhere.
 **Done when:** navigating feels continuous, with no hard cuts anywhere in the app.
@@ -186,7 +188,7 @@ Real name, icon (adaptive and themed/monochrome), a release signing key (backed 
 | A | ~~App name and package id~~ Decided: Tune, `com.gregmking.tune` | Done |
 | B | App icon concept | M7 |
 | C | Swipe-to-skip gestures on mini player and Now Playing artwork (proposed in 02) | M5 |
-| D | Audio output chip on Now Playing (opens Android's output switcher) | M3 |
+| D | ~~Audio output chip~~ Built as in the mockup: shows the current output, opens Android's output switcher | Done |
 | E | ~~Repo~~ Decided: public `gregmking/Tune` on GitHub, with regular commits | Done |
 
 ## 10. Later list (explicitly out of scope)

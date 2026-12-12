@@ -17,12 +17,21 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import java.io.File
 import javax.inject.Inject
+import com.gregmking.tune.library.db.SongEntity
+import com.gregmking.tune.playback.PlayContext
+import com.gregmking.tune.playback.PlayerConnection
 
 data class SearchUi(val query: String, val results: SearchResults)
 
 @OptIn(FlowPreview::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class SearchViewModel @Inject constructor(private val library: LibraryRepository) : ViewModel() {
+class SearchViewModel @Inject constructor(
+    private val library: LibraryRepository,
+    private val playback: PlayerConnection,
+) : ViewModel() {
+    /** A song found by search plays within its album, from that song. */
+    fun playSong(song: SongEntity) = playback.play(PlayContext.Album(song.albumId), startSongId = song.id)
+
     val field = TextFieldState()
 
     val ui: StateFlow<SearchUi> = snapshotFlow { field.text.toString().trim() }
