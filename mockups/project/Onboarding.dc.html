@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Welcome</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400..700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,300..600,0..1,0&display=block" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:inherit;text-decoration:none}
+.ms{font-family:'Material Symbols Rounded';font-weight:normal;font-style:normal;font-size:24px;line-height:1;display:inline-block;white-space:nowrap;font-feature-settings:'liga';-webkit-font-smoothing:antialiased;font-variation-settings:'FILL' 1,'wght' 400,'opsz' 48}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F9F9FF; color: #191C20; font-family: 'Google Sans Flex','Google Sans',Roboto,system-ui,sans-serif; display: flex; flex-direction: column; padding: 0 28px 40px">
+
+  <div style="position: relative; height: 420px; margin: 0 -28px">
+    <svg aria-hidden="true" viewBox="0 0 260 260" style="position: absolute; left: 65px; top: 110px; width: 260px; height: 260px; animation: spin 40s linear infinite">
+      <g fill="#D6E3FF">
+        <circle cx="130" cy="130" r="100"></circle>
+        <circle cx="226" cy="130" r="30"></circle><circle cx="213.1" cy="178" r="30"></circle><circle cx="178" cy="213.1" r="30"></circle>
+        <circle cx="130" cy="226" r="30"></circle><circle cx="82" cy="213.1" r="30"></circle><circle cx="46.9" cy="178" r="30"></circle>
+        <circle cx="34" cy="130" r="30"></circle><circle cx="46.9" cy="82" r="30"></circle><circle cx="82" cy="46.9" r="30"></circle>
+        <circle cx="130" cy="34" r="30"></circle><circle cx="178" cy="46.9" r="30"></circle><circle cx="213.1" cy="82" r="30"></circle>
+      </g>
+    </svg>
+    <span class="ms" aria-hidden="true" style="position: absolute; left: 147px; top: 192px; font-size: 96px; color: #284777">music_note</span>
+    <svg aria-hidden="true" viewBox="0 0 100 100" style="position: absolute; left: 270px; top: 70px; width: 92px; height: 92px">
+      <g fill="#FAD8FD"><circle cx="50" cy="27" r="25"></circle><circle cx="73" cy="50" r="25"></circle><circle cx="50" cy="73" r="25"></circle><circle cx="27" cy="50" r="25"></circle><circle cx="50" cy="50" r="24"></circle></g>
+    </svg>
+    <span aria-hidden="true" style="position: absolute; left: 22px; top: 330px; width: 104px; height: 52px; border-radius: 26px; background: #DAE2F9; transform: rotate(-24deg)"></span>
+    <span aria-hidden="true" style="position: absolute; left: 40px; top: 96px; width: 40px; height: 40px; border-radius: 12px; background: #415F91; transform: rotate(18deg)"></span>
+  </div>
+
+  <h1 style="margin: 24px 0 0; font-size: 44px; line-height: 50px; font-weight: 600; letter-spacing: -1px">Your music,<br>right here.</h1>
+  <p style="margin: 16px 0 0; font-size: 17px; line-height: 26px; color: #44474E">Plays the songs already on your phone. No accounts, no streaming, no ads.</p>
+
+  <div style="flex: 1"></div>
+  <a href="Folders.dc.html" style="height: 56px; border-radius: 28px; background: #415F91; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 17px; font-weight: 500">Get started</a>
+  <p style="margin: 14px 0 0; text-align: center; font-size: 13px; color: #44474E">Next, Android will ask to let the app read music and audio.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

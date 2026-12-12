@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Now Playing (light)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400..700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,300..600,0..1,0&display=block" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+button{font:inherit;border:0;background:none;color:inherit;cursor:pointer;padding:0}
+a{color:inherit;text-decoration:none}
+.ms{font-family:'Material Symbols Rounded';font-weight:normal;font-style:normal;font-size:24px;line-height:1;display:inline-block;white-space:nowrap;font-feature-settings:'liga';-webkit-font-smoothing:antialiased;font-variation-settings:'FILL' 1,'wght' 400,'opsz' 24}
+.morph{transition:border-radius .45s cubic-bezier(.34,1.56,.64,1),width .45s cubic-bezier(.34,1.56,.64,1)}
+@keyframes wave{to{transform:translateX(-24px)}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F4FBF9; color: #161D1C; font-family: 'Google Sans Flex','Google Sans',Roboto,system-ui,sans-serif; display: flex; flex-direction: column">
+
+  <div style="padding: 36px 12px 0; display: flex; align-items: center">
+    <a href="Main.dc.html" aria-label="Collapse" style="width: 48px; height: 48px; border-radius: 24px; display: flex; align-items: center; justify-content: center"><span class="ms" aria-hidden="true" style="font-size: 28px">keyboard_arrow_down</span></a>
+    <a href="AlbumDetail.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center">
+      <span style="font-size: 11px; font-weight: 500; letter-spacing: 1px; color: #3F4947">PLAYING FROM ALBUM</span>
+      <span style="font-size: 14px; font-weight: 600">Low Tide</span>
+    </a>
+    <span style="width: 48px"></span>
+  </div>
+
+  <div aria-hidden="true" style="margin: 28px 24px 0; height: 342px; border-radius: 32px; background: radial-gradient(circle at 70% 70%, #9EE6D6 0 18%, transparent 19%), #0F4C5C; box-shadow: 0 16px 40px rgba(0,106,96,0.22)"></div>
+
+  <div style="margin: 32px 24px 0; display: flex; align-items: center; gap: 12px">
+    <div style="flex: 1; min-width: 0">
+      <h1 style="margin: 0; font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.3px">After the Rain</h1>
+      <a href="ArtistDetail.dc.html" style="font-size: 17px; line-height: 24px; color: #006A60">Nightswim</a>
+    </div>
+    <sc-if value="{{shuffle}}" hint-placeholder-val="{{true}}">
+      <button aria-label="Shuffle on" aria-pressed="true" onClick="{{toggleShuffle}}" style="width: 52px; height: 52px; border-radius: 18px; background: #CCE8E2; color: #051F1C; display: flex; align-items: center; justify-content: center"><span class="ms" aria-hidden="true">shuffle</span></button>
+    </sc-if>
+    <sc-if value="{{noShuffle}}" hint-placeholder-val="{{false}}">
+      <button aria-label="Shuffle off" aria-pressed="false" onClick="{{toggleShuffle}}" style="width: 52px; height: 52px; border-radius: 26px; color: #3F4947; display: flex; align-items: center; justify-content: center"><span class="ms" aria-hidden="true" style="font-variation-settings: 'FILL' 0">shuffle</span></button>
+    </sc-if>
+  </div>
+
+  <div style="margin: 24px 24px 0">
+    <div style="height: 24px; display: flex; align-items: center" role="slider" aria-label="Seek" aria-valuenow="52" aria-valuemin="0" aria-valuemax="245" aria-valuetext="0:52 of 4:05">
+      <div style="width: 72px; height: 24px; overflow: hidden; flex: none">
+        <sc-if value="{{playing}}" hint-placeholder-val="{{true}}">
+          <svg aria-hidden="true" width="154" height="24" viewBox="0 0 154 24" style="display: block; animation: wave 1.2s linear infinite">
+            <path d="M2 12 q6 -8 12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0" fill="none" stroke="#006A60" stroke-width="4" stroke-linecap="round"></path>
+          </svg>
+        </sc-if>
+        <sc-if value="{{paused}}" hint-placeholder-val="{{false}}">
+          <span style="display: block; margin-top: 10px; height: 4px; border-radius: 2px; background: #006A60"></span>
+        </sc-if>
+      </div>
+      <span style="width: 4px; height: 28px; border-radius: 2px; background: #006A60; margin: 0 6px; flex: none"></span>
+      <span style="flex: 1; height: 4px; border-radius: 2px; background: #CCE8E2"></span>
+    </div>
+    <div style="margin-top: 6px; display: flex; justify-content: space-between; font-size: 13px; color: #3F4947">
+      <span>0:52</span><span>4:05</span>
+    </div>
+  </div>
+
+  <div style="margin: 24px 24px 0; display: flex; align-items: center; justify-content: center; gap: 8px">
+    <button aria-label="Previous" style="width: 76px; height: 76px; border-radius: 26px; background: #E3EAE8; color: #161D1C; display: flex; align-items: center; justify-content: center"><span class="ms" aria-hidden="true" style="font-size: 32px">skip_previous</span></button>
+    <button class="morph" aria-label="{{playLabel}}" onClick="{{togglePlay}}" style="width: {{playW}}; height: 88px; border-radius: {{playR}}; background: #006A60; color: #FFFFFF; display: flex; align-items: center; justify-content: center"><span class="ms" aria-hidden="true" style="font-size: 40px">{{playIcon}}</span></button>
+    <button aria-label="Next" style="width: 76px; height: 76px; border-radius: 26px; background: #E3EAE8; color: #161D1C; display: flex; align-items: center; justify-content: center"><span class="ms" aria-hidden="true" style="font-size: 32px">skip_next</span></button>
+  </div>
+
+  <div style="flex: 1"></div>
+  <div style="padding: 0 0 36px; display: flex; justify-content: center">
+    <button style="height: 40px; border-radius: 20px; background: #E9EFED; color: #3F4947; display: flex; align-items: center; gap: 8px; padding: 0 16px 0 12px; font-size: 14px; font-weight: 500"><span class="ms" aria-hidden="true" style="font-size: 20px">headphones</span>Pixel Buds Pro 2</button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { playing: false, shuffle: false };
+  }
+  renderVals() {
+    const p = this.state.playing;
+    return {
+      playing: p, paused: !p,
+      playIcon: p ? 'pause' : 'play_arrow',
+      playLabel: p ? 'Pause' : 'Play',
+      playW: p ? '128px' : '112px',
+      playR: p ? '28px' : '44px',
+      togglePlay: () => this.setState({ playing: !p }),
+      shuffle: this.state.shuffle, noShuffle: !this.state.shuffle,
+      toggleShuffle: () => this.setState({ shuffle: !this.state.shuffle })
+    };
+  }
+}
+</script>
+</body>
+</html>
