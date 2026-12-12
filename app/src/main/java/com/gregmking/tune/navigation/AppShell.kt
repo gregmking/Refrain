@@ -31,13 +31,18 @@ import com.gregmking.tune.feature.settings.SettingsScreen
 fun AppShell() {
     val backStack = rememberNavBackStack(ArtistsRoute)
     val current = backStack.lastOrNull()
-    val currentTab = Tab.entries.firstOrNull { tab -> backStack.any { it == tab.route } } ?: Tab.Artists
+    // The newest tab root in the stack is the selected tab.
+    val currentTab = backStack.asReversed().firstNotNullOfOrNull { key -> Tab.entries.firstOrNull { it.route == key } }
+        ?: Tab.Artists
     val showNav = current !is SearchRoute && current !is SettingsRoute
 
+    // Like Google's own apps: Artists is the start destination, so back from another
+    // tab returns to Artists before leaving the app.
     fun selectTab(tab: Tab) {
-        if (backStack.size == 1 && backStack.first() == tab.route) return
+        if (backStack.lastOrNull() == tab.route) return
         backStack.clear()
-        backStack.add(tab.route)
+        backStack.add(ArtistsRoute)
+        if (tab != Tab.Artists) backStack.add(tab.route)
     }
     fun push(route: NavKey) = backStack.add(route)
 
