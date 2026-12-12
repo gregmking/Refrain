@@ -1,5 +1,8 @@
 package com.gregmking.tune.feature.player
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.gregmking.tune.core.motion.sharedElement
 import com.gregmking.tune.core.motion.sharedContainer
 import com.gregmking.tune.core.motion.SharedKeys
@@ -174,6 +177,7 @@ fun NowPlayingScreen(
                 progress = if (duration > 0) progress.currentPositionMs.toFloat() / duration else 0f,
                 playing = !playPause.showPlay,
                 onSeek = { player.seekTo((it * duration).toLong()) },
+                durationMs = duration,
                 onScrub = { scrub = it },
                 valueText = "${trackLength(position)} of ${trackLength(duration)}",
             )
@@ -188,27 +192,43 @@ fun NowPlayingScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SkipButton(AppIcons.SkipPreviousFilled, "Previous", previous.isEnabled) { haptics.lightTick(); swipe.announce(next = false); previous.onClick() }
+            // A connected group (M3E ButtonGroup feel): the pressed button widens and its
+            // neighbours give way, and its corners tighten; everything springs back on release.
+            val prevSource = remember { MutableInteractionSource() }
+            val playSource = remember { MutableInteractionSource() }
+            val nextSource = remember { MutableInteractionSource() }
+            val prevDown by prevSource.collectIsPressedAsState()
+            val playDown by playSource.collectIsPressedAsState()
+            val nextDown by nextSource.collectIsPressedAsState()
+            val prevWidth by animateDpAsState(76.dp + when { prevDown -> SQUISH; playDown -> -SQUISH / 2; else -> 0.dp }, Motion.component(), label = "prev-width")
+            val nextWidth by animateDpAsState(76.dp + when { nextDown -> SQUISH; playDown -> -SQUISH / 2; else -> 0.dp }, Motion.component(), label = "next-width")
+            SkipButton(AppIcons.SkipPreviousFilled, "Previous", previous.isEnabled, prevWidth, prevDown, prevSource) {
+                haptics.lightTick(); swipe.announce(next = false); previous.onClick()
+            }
             val playing = !playPause.showPlay
-            val width by animateDpAsState(if (playing) 128.dp else 112.dp, Motion.component(), label = "play-width")
-            val radius by animateDpAsState(if (playing) 28.dp else 44.dp, Motion.component(), label = "play-radius")
+            val width by animateDpAsState(
+                (if (playing) 128.dp else 112.dp) + when { playDown -> SQUISH; prevDown || nextDown -> -SQUISH; else -> 0.dp },
+                Motion.component(), label = "play-width",
+            )
+            val radius by animateDpAsState(
+                when { playDown -> 20.dp; playing -> 28.dp; else -> 44.dp }, Motion.component(), label = "play-radius",
+            )
             Surface(
-                onClick = { haptics.tick(); playPause.onClick() },
+                onClick = { haptics.click(); playPause.onClick() },
                 enabled = playPause.isEnabled,
                 shape = RoundedCornerShape(radius),
                 color = c.primary,
                 contentColor = c.onPrimary,
+                interactionSource = playSource,
                 modifier = Modifier.size(width, 88.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        painterResource(if (playing) AppIcons.PauseFilled else AppIcons.PlayArrowFilled),
-                        contentDescription = if (playing) "Pause" else "Play",
-                        modifier = Modifier.size(40.dp),
-                    )
+                    PlayPauseIcon(playing, Modifier.size(40.dp))
                 }
             }
-            SkipButton(AppIcons.SkipNextFilled, "Next", next.isEnabled) { haptics.lightTick(); swipe.announce(next = true); next.onClick() }
+            SkipButton(AppIcons.SkipNextFilled, "Next", next.isEnabled, nextWidth, nextDown, nextSource) {
+                haptics.lightTick(); swipe.announce(next = true); next.onClick()
+            }
         }
 
         Box(Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 20.dp), contentAlignment = Alignment.Center) {
@@ -218,15 +238,27 @@ fun NowPlayingScreen(
     }
 }
 
+private val SQUISH = 12.dp
+
 @Composable
-private fun SkipButton(icon: Int, label: String, enabled: Boolean, onClick: () -> Unit) {
+private fun SkipButton(
+    icon: Int,
+    label: String,
+    enabled: Boolean,
+    width: Dp,
+    pressed: Boolean,
+    source: MutableInteractionSource,
+    onClick: () -> Unit,
+) {
+    val corner by animateDpAsState(if (pressed) 16.dp else 26.dp, Motion.component(), label = "skip-corner")
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(corner),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.size(76.dp),
+        interactionSource = source,
+        modifier = Modifier.size(width, 76.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(painterResource(icon), contentDescription = label, modifier = Modifier.size(32.dp))

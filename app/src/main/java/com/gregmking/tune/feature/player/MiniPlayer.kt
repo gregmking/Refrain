@@ -1,5 +1,13 @@
 package com.gregmking.tune.feature.player
 
+import com.gregmking.tune.core.motion.Motion
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
 import kotlinx.coroutines.launch
 import com.gregmking.tune.core.motion.rubberBand
 import com.gregmking.tune.core.motion.ThresholdLatch
@@ -64,8 +72,10 @@ import com.gregmking.tune.core.ui.CoverArt
 @Composable
 fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val item = rememberCurrentMediaItemState(player)
-    val metadata = item.mediaMetadata
-    if (item.mediaItem == null) return
+    // Keep showing the last song while the card leaves, so it doesn't blank on the way out.
+    val kept = remember { arrayOf(item.mediaMetadata) }
+    if (item.mediaItem != null) kept[0] = item.mediaMetadata
+    val metadata = kept[0]
     val playPause = rememberPlayPauseButtonState(player)
     val progress = rememberProgressStateWithTickCount(player, totalTickCount = 300)
     val haptics = rememberHaptics()
@@ -84,6 +94,12 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
         scope.launch { lift.snapTo(rubberBand(rawLift, openAt * 1.6f)) }
         openLatch.update(-rawLift > openAt)
     }
+    // The card rises in from below when playback first starts, and sinks away when it ends.
+    AnimatedVisibility(
+        visible = item.mediaItem != null,
+        enter = expandVertically(Motion.surface(), expandFrom = Alignment.Top) + slideInVertically(Motion.surface()) { it } + fadeIn(Motion.fade()),
+        exit = shrinkVertically(Motion.surface(), shrinkTowards = Alignment.Top) + slideOutVertically(Motion.surface()) { it } + fadeOut(Motion.fade()),
+    ) {
     Box(
         modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp).height(68.dp)
             .draggable(
@@ -134,17 +150,21 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
+                // Rounded square while playing, pill while paused, tighter while pressed.
+                val playSource = remember { MutableInteractionSource() }
+                val down by playSource.collectIsPressedAsState()
+                val corner by animateDpAsState(
+                    when { down -> 10.dp; playPause.showPlay -> 24.dp; else -> 16.dp }, Motion.component(), label = "mini-play",
+                )
                 FilledIconButton(
-                    onClick = { haptics.tick(); playPause.onClick() },
+                    onClick = { haptics.click(); playPause.onClick() },
                     enabled = playPause.isEnabled,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(corner),
+                    interactionSource = playSource,
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = c.primary, contentColor = c.onPrimary),
                     modifier = Modifier.size(52.dp, 48.dp),
                 ) {
-                    Icon(
-                        painterResource(if (playPause.showPlay) AppIcons.PlayArrowFilled else AppIcons.PauseFilled),
-                        contentDescription = if (playPause.showPlay) "Play" else "Pause",
-                    )
+                    PlayPauseIcon(!playPause.showPlay)
                 }
             }
             // Thin progress line along the bottom edge.
@@ -156,6 +176,7 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
                 Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(c.primary))
             }
         }
+    }
     }
     }
     }

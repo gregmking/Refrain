@@ -1,5 +1,9 @@
 package com.gregmking.tune.feature.player
 
+import com.gregmking.tune.core.motion.Motion
+import com.gregmking.tune.core.haptics.rememberHaptics
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -47,9 +51,21 @@ fun WavySeekBar(
     onSeek: (Float) -> Unit,
     valueText: String,
     modifier: Modifier = Modifier,
+    durationMs: Long = 0L,
     onScrub: (Float?) -> Unit = {},
 ) {
     var dragging by remember { mutableStateOf<Float?>(null) }
+    val haptics = rememberHaptics()
+    // A light tick for every 10 seconds scrubbed past (02 §3), and a soft end on release.
+    val bucket = dragging?.let { if (durationMs > 0) (it * durationMs / 10_000).toLong() else null }
+    val lastBucket = remember { longArrayOf(-1) }
+    LaunchedEffect(bucket) {
+        if (bucket == null) { lastBucket[0] = -1; return@LaunchedEffect }
+        if (lastBucket[0] >= 0 && bucket != lastBucket[0]) haptics.scrubTick()
+        lastBucket[0] = bucket
+    }
+    // The handle widens while held.
+    val handleWidth by animateDpAsState(if (dragging != null) 8.dp else 4.dp, Motion.component(), label = "handle")
     val shown = (dragging ?: progress).coerceIn(0f, 1f)
     val amplitude by animateFloatAsState(if (playing && dragging == null) 1f else 0f, tween(400), label = "amplitude")
     val phase by rememberInfiniteTransition(label = "wave").animateFloat(
@@ -76,7 +92,7 @@ fun WavySeekBar(
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
                     onDragStart = { dragging = (it.x / size.width).coerceIn(0f, 1f); scrub(dragging) },
-                    onDragEnd = { dragging?.let(seek); dragging = null; scrub(null) },
+                    onDragEnd = { dragging?.let(seek); dragging = null; scrub(null); haptics.gestureEnd() },
                     onDragCancel = { dragging = null; scrub(null) },
                     onHorizontalDrag = { change, _ ->
                         dragging = (change.position.x / size.width).coerceIn(0f, 1f); scrub(dragging)
@@ -86,7 +102,7 @@ fun WavySeekBar(
     ) {
         val stroke = 4.dp.toPx()
         val gap = 6.dp.toPx()
-        val handleW = 4.dp.toPx()
+        val handleW = handleWidth.toPx()
         val cy = size.height / 2
         val x = shown * size.width
 
