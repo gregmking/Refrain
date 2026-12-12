@@ -84,7 +84,6 @@ fun NowPlayingScreen(
     val shuffle = rememberShuffleButtonState(player)
     val progress = rememberProgressStateWithTickInterval(player, tickIntervalMs = 100)
     val haptics = rememberHaptics()
-    val swipe = rememberSkipSwipe(player, item.mediaItem?.mediaId)
     AlbumTheme(metadata.albumId?.let(seeds::get)) {
     val c = MaterialTheme.colorScheme
 
@@ -126,19 +125,18 @@ fun NowPlayingScreen(
         }
 
         // Art takes what's left so the controls always fit; square when there's room.
-        // Swipe the art to skip; the whole art row takes the gesture, edge to edge.
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().skipSwipeInput(swipe).padding(start = 24.dp, end = 24.dp, top = 28.dp), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 28.dp), contentAlignment = Alignment.Center) {
             val side = minOf(maxWidth, maxHeight)
             CoverArt(
                 metadata.artFile,
                 RoundedCornerShape(32.dp),
                 side,
-                Modifier.skipSwipeContent(swipe).sharedElement(SharedKeys.PLAYER_ART, visibility).shadow(16.dp, RoundedCornerShape(32.dp), ambientColor = c.scrim, spotColor = c.scrim),
+                Modifier.sharedElement(SharedKeys.PLAYER_ART, visibility).shadow(16.dp, RoundedCornerShape(32.dp), ambientColor = c.scrim, spotColor = c.scrim),
             )
         }
 
         Row(Modifier.padding(start = 24.dp, end = 24.dp, top = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f).skipSwipeContent(swipe, parallax = 0.35f)) {
+            Column(Modifier.weight(1f)) {
                 Text(
                     metadata.title?.toString().orEmpty(),
                     style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp),
@@ -202,7 +200,7 @@ fun NowPlayingScreen(
             val prevWidth by animateDpAsState(76.dp + when { prevDown -> SQUISH; playDown -> -SQUISH / 2; else -> 0.dp }, Motion.component(), label = "prev-width")
             val nextWidth by animateDpAsState(76.dp + when { nextDown -> SQUISH; playDown -> -SQUISH / 2; else -> 0.dp }, Motion.component(), label = "next-width")
             SkipButton(AppIcons.SkipPreviousFilled, "Previous", previous.isEnabled, prevWidth, prevDown, prevSource) {
-                swipe.announce(next = false); previous.onClick()
+                previous.onClick()
             }
             val playing = !playPause.showPlay
             val width by animateDpAsState(
@@ -226,7 +224,7 @@ fun NowPlayingScreen(
                 }
             }
             SkipButton(AppIcons.SkipNextFilled, "Next", next.isEnabled, nextWidth, nextDown, nextSource) {
-                swipe.announce(next = true); next.onClick()
+                next.onClick()
             }
         }
 

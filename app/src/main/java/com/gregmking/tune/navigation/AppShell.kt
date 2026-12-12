@@ -1,5 +1,6 @@
 package com.gregmking.tune.navigation
 
+import kotlinx.coroutines.CoroutineStart
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
 import com.gregmking.tune.core.motion.rubberBand
@@ -153,7 +154,9 @@ private fun LibraryShell() {
         rawDrag += delta
         // Down follows the finger 1:1; up resists, since there's nowhere to go.
         val shown = if (rawDrag >= 0f) rawDrag else rubberBand(rawDrag, sheetHeight * 0.04f)
-        scope.launch { sheetDrag.snapTo(shown) }
+        // Snap now, not on a later frame: a queued snap landing after the finger lifts would
+        // cancel the settle animation and leave the sheet stuck where it was let go.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { sheetDrag.snapTo(shown) }
         collapseLatch.update(rawDrag > sheetHeight * COLLAPSE_AT)
     }
 

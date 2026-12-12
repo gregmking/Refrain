@@ -1,5 +1,6 @@
 package com.gregmking.tune.feature.player
 
+import kotlinx.coroutines.CoroutineStart
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
@@ -34,7 +35,7 @@ import kotlin.math.abs
 import kotlin.math.sign
 
 /**
- * Swipe-to-skip (02 §3, mini player and Now Playing artwork). The content follows the finger;
+ * Swipe-to-skip on the mini player (02 §3; removed from the Now Playing artwork). The content follows the finger;
  * past [THRESHOLD] of its width (or on a fling) it leaves and the next or previous song slides
  * in from the other side. With nowhere to go it resists, springs back and buzzes a reject.
  * Song changes from buttons or the queue running on also cross-slide, in the matching direction.
@@ -83,7 +84,8 @@ class SkipSwipe internal constructor(
         raw += delta
         val allowed = canGo(raw)
         val shown = if (allowed) raw else rubberBand(raw, width * 0.08f)
-        scope.launch { offset.snapTo(shown) }
+        // Snap now (see the sheet drag in AppShell): a queued snap would cancel the settle.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.snapTo(shown) }
         latch.update(allowed && abs(raw) > width * THRESHOLD)
     }
 
