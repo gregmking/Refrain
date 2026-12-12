@@ -1,5 +1,19 @@
 package com.gregmking.tune.feature.player
 
+import kotlinx.coroutines.launch
+import com.gregmking.tune.core.motion.rubberBand
+import com.gregmking.tune.core.motion.ThresholdLatch
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.animation.core.Animatable
 import com.gregmking.tune.core.motion.sharedElement
 import com.gregmking.tune.core.motion.sharedContainer
 import com.gregmking.tune.core.motion.SharedKeys
@@ -55,7 +69,38 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
     val playPause = rememberPlayPauseButtonState(player)
     val progress = rememberProgressStateWithTickCount(player, totalTickCount = 300)
     val haptics = rememberHaptics()
-    Box(modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp).height(68.dp)) {
+    val swipe = rememberSkipSwipe(player, item.mediaItem?.mediaId)
+    // Swipe up opens Now Playing: the card lifts a little with resistance and ticks at the point
+    // where letting go will open it.
+    val scope = rememberCoroutineScope()
+    val lift = remember { Animatable(0f) }
+    var rawLift by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val openAt = with(density) { 28.dp.toPx() }
+    val openLatch = remember(haptics) { ThresholdLatch { haptics.threshold() } }
+    val liftSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val liftState = rememberDraggableState { delta ->
+        rawLift = (rawLift + delta).coerceAtMost(0f)
+        scope.launch { lift.snapTo(rubberBand(rawLift, openAt * 1.6f)) }
+        openLatch.update(-rawLift > openAt)
+    }
+    Box(
+        modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp).height(68.dp)
+            .draggable(
+                liftState,
+                Orientation.Vertical,
+                enabled = !expanded,
+                onDragStarted = { rawLift = 0f; openLatch.reset() },
+                onDragStopped = { v ->
+                    val open = -rawLift > openAt || v < -with(density) { 900.dp.toPx() }
+                    rawLift = 0f
+                    if (open) onOpen()
+                    lift.animateTo(0f, liftSpec, initialVelocity = v)
+                },
+            )
+            .skipSwipeInput(swipe)
+            .graphicsLayer { translationY = lift.value },
+    ) {
     AnimatedVisibility(visible = !expanded, enter = fadeIn(), exit = fadeOut()) {
     val visibility = this
     AlbumTheme(metadata.albumId?.let(seeds::get)) {
@@ -75,8 +120,8 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                CoverArt(metadata.artFile, RoundedCornerShape(12.dp), 48.dp, Modifier.sharedElement(SharedKeys.PLAYER_ART, visibility))
-                Column(Modifier.weight(1f)) {
+                CoverArt(metadata.artFile, RoundedCornerShape(12.dp), 48.dp, Modifier.skipSwipeContent(swipe).sharedElement(SharedKeys.PLAYER_ART, visibility))
+                Column(Modifier.weight(1f).skipSwipeContent(swipe, parallax = 0.6f)) {
                     Text(
                         metadata.title?.toString().orEmpty(),
                         style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
