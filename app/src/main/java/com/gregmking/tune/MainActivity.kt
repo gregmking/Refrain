@@ -1,5 +1,6 @@
 package com.gregmking.tune
 
+import com.gregmking.tune.core.design.ThemeRevealHost
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -28,9 +29,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             val theme by settings.themeMode.collectAsStateWithLifecycle(initialTheme)
             val albumColors by settings.albumColors.collectAsStateWithLifecycle(true)
-            TuneTheme(theme) {
-                CompositionLocalProvider(LocalAlbumColorsEnabled provides albumColors) {
-                    AppShell()
+            ThemeRevealHost(theme) { applied ->
+                TuneTheme(applied) {
+                    CompositionLocalProvider(LocalAlbumColorsEnabled provides albumColors) {
+                        AppShell()
+                    }
                 }
             }
         }

@@ -1,5 +1,20 @@
 package com.gregmking.tune.feature.library
 
+import com.gregmking.tune.core.ui.segmentShape
+import com.gregmking.tune.core.ui.SegmentGap
+import com.gregmking.tune.core.motion.Motion
+import com.gregmking.tune.core.motion.LocalSharedTransitionScope
+import com.gregmking.tune.core.design.listItem
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateBounds
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.BoundsTransform
 import com.gregmking.tune.core.motion.sharedElement
 import com.gregmking.tune.core.motion.SharedKeys
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -119,22 +134,23 @@ fun AlbumsTab(
             }
         },
     ) {
-        if (grid) {
-            itemsIndexed(list, key = { _, a -> a.id }, contentType = { _, _ -> "tile" }) { _, a ->
-                AlbumTile(vm.smallArt(a.artKey), a.title, a.artistName, SharedKeys.albumArt(a.id)) { onAlbum(a.id) }
-            }
-        } else {
-            itemsIndexed(list, key = { _, a -> a.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }, contentType = { _, _ -> "row" }) { i, a ->
-                MediaRow(
-                    title = a.title,
-                    subtitle = listOfNotNull(a.artistName, a.year?.toString()).joinToString(" · "),
-                    index = i,
-                    count = list.size,
-                    onClick = { onAlbum(a.id) },
-                    art = vm.smallArt(a.artKey),
-                    artKey = SharedKeys.albumArt(a.id),
-                )
-            }
+        // One item per album in both views, so switching views reflows the same covers and text
+        // from tile to row positions instead of swapping one list for another.
+        itemsIndexed(
+            list,
+            key = { _, a -> a.id },
+            span = { _, _ -> GridItemSpan(if (grid) 1 else maxLineSpan) },
+            contentType = { _, _ -> "album" },
+        ) { i, a ->
+            AlbumItem(
+                grid = grid,
+                index = i,
+                count = list.size,
+                art = vm.smallArt(a.artKey),
+                title = a.title,
+                subtitle = if (grid) a.artistName else listOfNotNull(a.artistName, a.year?.toString()).joinToString(" · "),
+                artKey = SharedKeys.albumArt(a.id),
+            ) { onAlbum(a.id) }
         }
     }
 }
@@ -204,29 +220,83 @@ fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSearch: () -> Unit,
     }
 }
 
-/** Album grid tile (mockup: Albums, grid view). */
+/**
+ * An album as a grid tile (mockup: Albums, grid view) or a list row (list view). The cover and
+ * the text are the same nodes in both, laid out by one measure policy, and each animates its
+ * bounds, so the tiles ⇄ list toggle moves every cover from its tile to its row (02 §3).
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun AlbumTile(art: File?, title: String, artist: String, artKey: Any, onClick: () -> Unit) {
-    Surface(onClick = onClick, color = androidx.compose.ui.graphics.Color.Transparent, shape = RoundedCornerShape(20.dp)) {
-        Column(Modifier.padding(bottom = 20.dp)) {
-            BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f)) {
-                CoverArt(art, RoundedCornerShape(20.dp), maxWidth, Modifier.sharedElement(artKey))
+private fun AlbumItem(
+    grid: Boolean,
+    index: Int,
+    count: Int,
+    art: File?,
+    title: String,
+    subtitle: String,
+    artKey: Any,
+    onClick: () -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    val look = LocalSharedTransitionScope.current
+    val spec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.geometry.Rect>()
+    val bounds = remember(spec) { BoundsTransform { _, _ -> spec } }
+    fun Modifier.reflow() = if (look != null) animateBounds(look, boundsTransform = bounds) else this
+    val background by animateColorAsState(if (grid) Color.Transparent else c.listItem, Motion.color(), label = "album-bg")
+    val artCorner by animateDpAsState(if (grid) 20.dp else 12.dp, Motion.component(), label = "album-art-corner")
+
+    Surface(
+        onClick = onClick,
+        color = background,
+        shape = if (grid) RoundedCornerShape(20.dp) else segmentShape(index, count),
+        modifier = Modifier.reflow().fillMaxWidth().padding(bottom = if (grid) 0.dp else SegmentGap),
+    ) {
+        Layout(
+            content = {
+                Box(Modifier.reflow()) {
+                    CoverArt(art, RoundedCornerShape(artCorner), 56.dp, Modifier.fillMaxSize().sharedElement(artKey))
+                }
+                Column(Modifier.reflow()) {
+                    Text(
+                        title,
+                        style = if (grid) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                        color = c.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        subtitle,
+                        style = if (grid) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+                        color = c.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+        ) { (cover, text), constraints ->
+            val w = constraints.maxWidth
+            if (grid) {
+                val coverP = cover.measure(Constraints.fixed(w, w))
+                val pad = 4.dp.roundToPx()
+                val textP = text.measure(Constraints(maxWidth = (w - 2 * pad).coerceAtLeast(0)))
+                val top = w + 10.dp.roundToPx()
+                layout(w, top + textP.height + 20.dp.roundToPx()) {
+                    coverP.place(0, 0)
+                    textP.place(pad, top)
+                }
+            } else {
+                val h16 = 16.dp.roundToPx()
+                val v8 = 8.dp.roundToPx()
+                val side = 56.dp.roundToPx()
+                val coverP = cover.measure(Constraints.fixed(side, side))
+                val textX = h16 + side + h16
+                val textP = text.measure(Constraints(maxWidth = (w - textX - h16).coerceAtLeast(0)))
+                val height = maxOf(side, textP.height) + 2 * v8
+                layout(w, height) {
+                    coverP.place(h16, (height - side) / 2)
+                    textP.place(textX, (height - textP.height) / 2)
+                }
             }
-            Text(
-                title,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 4.dp, top = 10.dp),
-            )
-            Text(
-                artist,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 4.dp),
-            )
         }
     }
 }

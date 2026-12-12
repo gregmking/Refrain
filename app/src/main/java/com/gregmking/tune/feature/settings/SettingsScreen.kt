@@ -1,5 +1,13 @@
 package com.gregmking.tune.feature.settings
 
+import com.gregmking.tune.core.design.ThemeRevealOrigin
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -76,6 +84,12 @@ fun SettingsScreen(
         }
         item {
             val scanning = scan != ScanState.Idle
+            // Confirm when a scan finishes (02 §3), not when it starts.
+            val wasScanning = remember { booleanArrayOf(scanning) }
+            LaunchedEffect(scanning) {
+                if (wasScanning[0] && !scanning) haptics.confirm()
+                wasScanning[0] = scanning
+            }
             SettingRow(
                 icon = AppIcons.Sync, title = "Rescan library",
                 subtitle = when (val s = scan) {
@@ -84,7 +98,7 @@ fun SettingsScreen(
                     ScanState.Idle -> synced?.let(::lastSynced) ?: "Not synced yet"
                 },
                 index = 1, count = 2,
-                onClick = { if (!scanning) { haptics.confirm(); vm.rescan() } },
+                onClick = { if (!scanning) { haptics.tick(); vm.rescan() } },
                 trailing = { if (scanning) LoadingIndicator(Modifier.size(36.dp)) },
             )
         }
@@ -101,9 +115,16 @@ fun SettingsScreen(
                     Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
                         val modes = listOf(ThemeMode.Light to "Light", ThemeMode.Dark to "Dark", ThemeMode.System to "System")
                         modes.forEachIndexed { i, (mode, label) ->
+                            var center by remember { mutableStateOf(Offset.Zero) }
                             ToggleButton(
                                 checked = theme == mode,
-                                onCheckedChange = { if (theme != mode) { haptics.tick(); vm.setThemeMode(mode) } },
+                                onCheckedChange = {
+                                    if (theme != mode) {
+                                        haptics.tick()
+                                        ThemeRevealOrigin.next = center
+                                        vm.setThemeMode(mode)
+                                    }
+                                },
                                 shapes = when (i) {
                                     0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                                     modes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
@@ -111,7 +132,8 @@ fun SettingsScreen(
                                 },
                                 // Unselected options sit on a tonal track so the group reads as one control.
                                 colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-                                modifier = Modifier.weight(1f).height(44.dp),
+                                modifier = Modifier.weight(1f).height(44.dp)
+                                    .onGloballyPositioned { center = it.boundsInRoot().center },
                             ) { Text(label) }
                         }
                     }
