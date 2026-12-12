@@ -27,6 +27,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // ./gradlew installDebug -PfirstRunTest installs a separate copy with its own data,
+            // for testing the first-run flow without resetting the main install.
+            if (project.hasProperty("firstRunTest")) applicationIdSuffix = ".firstrun"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -41,6 +46,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true // version name for Settings › About
     }
 }
 

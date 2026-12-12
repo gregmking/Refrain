@@ -109,21 +109,23 @@ fun SearchScreen(
                 item(contentType = "albums") {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
                         items(r.albums, key = { it.id }) { a ->
-                            Surface(onClick = { keyboard?.hide(); onAlbum(a.id) }, shape = RoundedCornerShape(20.dp), color = androidx.compose.ui.graphics.Color.Transparent) {
-                                Column(Modifier.width(128.dp)) {
+                            // Small bottom corners, and captions inset, so the press ripple's shape never clips text.
+                            Surface(onClick = { keyboard?.hide(); onAlbum(a.id) }, shape = RoundedCornerShape(20.dp, 20.dp, 12.dp, 12.dp), color = androidx.compose.ui.graphics.Color.Transparent) {
+                                Column(Modifier.width(128.dp).padding(bottom = 8.dp)) {
                                     CoverArt(vm.smallArt(a.artKey), RoundedCornerShape(20.dp), 128.dp)
                                     Text(
                                         highlight(a.title, words, hit),
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(top = 8.dp),
+                                        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
                                     )
                                     Text(
                                         a.artistName,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 4.dp),
                                     )
                                 }
                             }

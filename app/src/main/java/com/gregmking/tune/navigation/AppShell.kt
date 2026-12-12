@@ -37,7 +37,8 @@ import com.gregmking.tune.feature.library.AlbumsTab
 import com.gregmking.tune.feature.library.ArtistsTab
 import com.gregmking.tune.feature.library.LibraryViewModel
 import com.gregmking.tune.feature.library.SongsTab
-import com.gregmking.tune.feature.onboarding.OnboardingScreen
+import com.gregmking.tune.feature.onboarding.OnboardingFlow
+import com.gregmking.tune.feature.settings.LicensesScreen
 import com.gregmking.tune.feature.settings.FoldersScreen
 import com.gregmking.tune.library.LibraryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -56,6 +57,8 @@ class ShellViewModel @Inject constructor(val library: LibraryRepository) : ViewM
 @Composable
 fun AppShell(shell: ShellViewModel = hiltViewModel()) {
     val granted by shell.library.hasPermission.collectAsStateWithLifecycle()
+    // null until settings load, so a set-up library never flashes the welcome screen.
+    val onboarded by shell.library.onboarded.collectAsStateWithLifecycle(initialValue = null)
     LifecycleResumeEffect(Unit) {
         shell.library.refreshPermission()
         onPauseOrDispose { }
@@ -63,12 +66,13 @@ fun AppShell(shell: ShellViewModel = hiltViewModel()) {
     val fade = Motion.fade<Float>()
     // Surface provides the page color and the matching content color for everything below.
     Surface(color = MaterialTheme.colorScheme.page) {
+        val ready = onboarded ?: return@Surface
         AnimatedContent(
-            targetState = granted,
+            targetState = granted && ready,
             transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
-            label = "permission-gate",
+            label = "first-run-gate",
         ) { ok ->
-            if (ok) LibraryShell() else OnboardingScreen(onPermissionResult = shell.library::refreshPermission)
+            if (ok) LibraryShell() else OnboardingFlow(granted)
         }
     }
 }
@@ -141,7 +145,8 @@ private fun LibraryShell() {
                 entry<AlbumsRoute> { AlbumsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }, { push(AlbumRoute(it)) }) }
                 entry<SongsRoute> { SongsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }) }
                 entry<SearchRoute> { SearchScreen(onBack = ::pop, onArtist = { push(ArtistRoute(it)) }, onAlbum = { push(AlbumRoute(it)) }) }
-                entry<SettingsRoute> { SettingsScreen(onBack = ::pop, onFolders = { push(FoldersRoute) }) }
+                entry<SettingsRoute> { SettingsScreen(onBack = ::pop, onFolders = { push(FoldersRoute) }, onLicenses = { push(LicensesRoute) }) }
+                entry<LicensesRoute> { LicensesScreen(onBack = ::pop) }
                 entry<FoldersRoute> { FoldersScreen(onBack = ::pop) }
                 entry<ArtistRoute> { key -> ArtistScreen(key.id, padding, onBack = ::pop, onAlbum = { push(AlbumRoute(it)) }) }
                 entry<AlbumRoute> { key -> AlbumScreen(key.id, padding, onBack = ::pop, onArtist = { push(ArtistRoute(it)) }) }

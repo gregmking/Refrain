@@ -7,7 +7,11 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import android.app.Activity
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 
 /** User's theme choice; wired to Settings in M2. */
 enum class ThemeMode { System, Light, Dark }
@@ -29,6 +33,17 @@ fun TuneTheme(
     }
     val context = LocalContext.current
     val colors = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    // System bar icons follow the app's theme, which can differ from the phone's.
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).run {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
+    }
 
     MaterialExpressiveTheme(
         colorScheme = colors,
