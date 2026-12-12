@@ -54,16 +54,25 @@ object TagNormalizer {
         clean(folder.replace(Regex("\\s*[(\\[]\\d{4}[)\\]]\\s*$"), "")) ?: folder
 
     private val leadingArticle = Regex("^(the|a|an)\\s+", RegexOption.IGNORE_CASE)
+    private val leadingSymbols = Regex("^[^\\p{L}\\p{N}]+")
+
+    /** Prefix that sorts after every letter in SQLite's binary collation (UTF-8 EF BF BF). */
+    private const val AFTER_LETTERS = "\uFFFF"
 
     /**
-     * Sort key: drops a leading English article, strips accents, lowercases.
-     * "The Beatles" -> "beatles", "Ólafur Arnalds" -> "olafur arnalds".
-     * Keys starting with a non-letter (digits, symbols) sort before letters.
+     * Sort key, matching how Google's and Apple's music apps order names:
+     * leading punctuation and an English article are ignored, accents are stripped, case is folded,
+     * and names that start with a digit (or are only symbols) go after Z.
+     * "The Beatles" -> "beatles", "\"Neutralization\"" -> "neutralization", "10,000 Days" -> after Z.
      */
     fun sortKey(name: String): String {
-        val withoutArticle = name.trim().replace(leadingArticle, "").ifBlank { name.trim() }
-        val decomposed = Normalizer.normalize(withoutArticle, Normalizer.Form.NFD)
-        return decomposed.replace(Regex("\\p{M}+"), "").lowercase()
+        val trimmed = name.trim()
+        val noSymbols = trimmed.replace(leadingSymbols, "").ifBlank { trimmed }
+        val noArticle = noSymbols.replace(leadingArticle, "").ifBlank { noSymbols }
+        val decomposed = Normalizer.normalize(noArticle, Normalizer.Form.NFD)
+        val key = decomposed.replace(Regex("\\p{M}+"), "").lowercase()
+        // Numbers and all-symbol names ("*#..") go in the "#" section after Z, like Google's and Apple's apps.
+        return if (key.firstOrNull()?.isLetter() == true) key else AFTER_LETTERS + key
     }
 
     /** Stable 64-bit id from a string (FNV-1a), so ids survive rescans and reinstalls. */
@@ -77,5 +86,5 @@ object TagNormalizer {
     }
 
     /** Case- and accent-insensitive identity used when grouping (not for display). */
-    fun identity(name: String): String = sortKey(name).replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+    fun identity(name: String): String = sortKey(name).removePrefix(AFTER_LETTERS).replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
 }

@@ -5,7 +5,8 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [FolderEntity::class, SongEntity::class, AlbumEntity::class, ArtistEntity::class, SearchEntry::class],
-    version = 1,
+    // The library is a rebuildable cache: bumping the version rescans from scratch (see AppModule).
+    version = 3,
     exportSchema = true,
 )
 abstract class TuneDatabase : RoomDatabase() {
