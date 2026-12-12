@@ -1,5 +1,7 @@
 package com.gregmking.tune.feature.library
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -116,7 +118,7 @@ fun LibraryScaffold(
                         verticalAlignment = Alignment.Bottom,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(title, style = MaterialTheme.typography.headlineLarge)
+                            Text(title, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
                             if (subtitleActions == null) countText()
                         }
                         Button(

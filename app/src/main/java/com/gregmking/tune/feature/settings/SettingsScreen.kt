@@ -1,5 +1,10 @@
 package com.gregmking.tune.feature.settings
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -121,8 +126,11 @@ fun SettingsScreen(
                                 },
                                 // Unselected options sit on a tonal track so the group reads as one control.
                                 colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-                                modifier = Modifier.weight(1f).height(44.dp),
-                            ) { Text(label) }
+                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                            ) {
+                                // Shrinks just enough to stay on one line at large text sizes.
+                                Text(label, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = LocalTextStyle.current.fontSize))
+                            }
                         }
                     }
                 }
@@ -211,7 +219,7 @@ private fun SubScreen(title: String, onBack: () -> Unit, content: LazyListScope.
                 Text(
                     title,
                     style = MaterialTheme.typography.headlineLarge,
-                    modifier = Modifier.padding(start = 12.dp, top = 16.dp, bottom = 8.dp),
+                    modifier = Modifier.padding(start = 12.dp, top = 16.dp, bottom = 8.dp).semantics { heading() },
                 )
             }
             content()
@@ -224,7 +232,7 @@ private fun LazyListScope.group(label: String) = item {
         label,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp),
+        modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
     )
 }
 

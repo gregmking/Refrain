@@ -1,5 +1,7 @@
 package com.gregmking.tune.feature.detail
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import com.gregmking.tune.core.motion.sharedElement
 import com.gregmking.tune.core.motion.SharedKeys
 import androidx.compose.foundation.layout.Box
@@ -64,7 +66,7 @@ fun AlbumScreen(
                     a.title,
                     style = MaterialTheme.typography.headlineMedium,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 18.dp, bottom = 2.dp),
+                    modifier = Modifier.padding(top = 18.dp, bottom = 2.dp).semantics { heading() },
                 )
                 TextButton(
                     onClick = { onArtist(a.artistId) },

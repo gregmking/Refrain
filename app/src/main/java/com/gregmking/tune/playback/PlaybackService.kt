@@ -1,5 +1,7 @@
 package com.gregmking.tune.playback
 
+import android.util.Log
+import androidx.media3.common.PlaybackException
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
@@ -151,6 +153,23 @@ class PlaybackService : MediaLibraryService() {
             }
         }
 
+        /**
+         * A song that can't be played (deleted while queued, moved, corrupt): drop it from the
+         * queue and carry on with the next one instead of stopping the music.
+         */
+        override fun onPlayerError(error: PlaybackException) {
+            Log.w(TAG, "Skipping unplayable song ${player.currentMediaItem?.mediaId}", error)
+            if (player.mediaItemCount <= 1) {
+                player.stop()
+                player.clearMediaItems()
+                return
+            }
+            val keepPlaying = player.playWhenReady
+            player.removeMediaItem(player.currentMediaItemIndex)
+            player.prepare()
+            player.playWhenReady = keepPlaying
+        }
+
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = save()
         override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) save() }
     }
@@ -266,3 +285,5 @@ class PlaybackService : MediaLibraryService() {
         const val RECENT_ROOT = "recent"
     }
 }
+
+private const val TAG = "PlaybackService"

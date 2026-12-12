@@ -1,5 +1,8 @@
 package com.gregmking.tune.feature.detail
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import com.gregmking.tune.core.motion.sharedElement
 import com.gregmking.tune.core.motion.SharedKeys
 import androidx.compose.foundation.background
@@ -64,7 +67,7 @@ fun ArtistScreen(
             ) {
                 CoverArt(vm.smallArt(a.artKey), CircleShape, 112.dp, Modifier.sharedElement(SharedKeys.artistArt(a.id)))
                 Column {
-                    Text(a.name, style = MaterialTheme.typography.headlineMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(a.name, style = MaterialTheme.typography.headlineMedium, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
                     Text(
                         "${count(a.albumCount, "album")} · ${count(a.songCount, "song")}\n${runningTime(songs.sumOf { it.durationMs })}",
                         style = MaterialTheme.typography.bodyMedium,
@@ -93,7 +96,7 @@ fun ArtistScreen(
                         Modifier
                             .fillMaxSize()
                             .maskClip(MaterialTheme.shapes.extraLarge)
-                            .clickable { onAlbum(album.id) },
+                            .clickable(role = Role.Button, onClickLabel = "Open album") { onAlbum(album.id) },
                     ) {
                         // No shared element here: carousel items resize as the carousel scrolls, so a cover
                         // flying back has no stable target and would snap into place.
@@ -140,6 +143,6 @@ internal fun SectionTitle(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.titleLarge,
-        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 12.dp),
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 12.dp).semantics { heading() },
     )
 }

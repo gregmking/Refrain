@@ -1,5 +1,6 @@
 package com.gregmking.tune.feature.player
 
+import androidx.compose.foundation.layout.heightIn
 import com.gregmking.tune.core.motion.Motion
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -101,7 +102,7 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
         exit = shrinkVertically(Motion.surface(), shrinkTowards = Alignment.Top) + slideOutVertically(Motion.surface()) { it } + fadeOut(Motion.fade()),
     ) {
     Box(
-        modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp).height(68.dp)
+        modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp).heightIn(min = 68.dp) // grows with large text
             .draggable(
                 liftState,
                 Orientation.Vertical,
@@ -128,11 +129,11 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
         color = c.primaryContainer,
         contentColor = c.onPrimaryContainer,
         shadowElevation = 2.dp,
-        modifier = Modifier.sharedContainer(SharedKeys.PLAYER, RoundedCornerShape(22.dp), visibility).fillMaxSize(),
+        modifier = Modifier.sharedContainer(SharedKeys.PLAYER, RoundedCornerShape(22.dp), visibility).fillMaxWidth(),
     ) {
         Box {
             Row(
-                Modifier.fillMaxHeight().padding(horizontal = 10.dp),
+                Modifier.heightIn(min = 68.dp).padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {

@@ -1,5 +1,7 @@
 package com.gregmking.tune.feature.search
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.graphics.RectangleShape
 import com.gregmking.tune.core.motion.sharedContainer
 import com.gregmking.tune.core.motion.sharedElement
@@ -184,6 +186,6 @@ private fun GroupTitle(text: String) {
         text,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 12.dp, top = 20.dp, bottom = 12.dp),
+        modifier = Modifier.padding(start = 12.dp, top = 20.dp, bottom = 12.dp).semantics { heading() },
     )
 }
