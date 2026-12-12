@@ -1,5 +1,7 @@
 package com.gregmking.tune.feature.detail
 
+import com.gregmking.tune.core.motion.sharedElement
+import com.gregmking.tune.core.motion.SharedKeys
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,7 +62,7 @@ fun ArtistScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                CoverArt(vm.largeArt(a.artKey), CircleShape, 112.dp)
+                CoverArt(vm.smallArt(a.artKey), CircleShape, 112.dp, Modifier.sharedElement(SharedKeys.artistArt(a.id)))
                 Column {
                     Text(a.name, style = MaterialTheme.typography.headlineMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Text(
@@ -93,7 +95,7 @@ fun ArtistScreen(
                             .maskClip(MaterialTheme.shapes.extraLarge)
                             .clickable { onAlbum(album.id) },
                     ) {
-                        CoverArt(vm.largeArt(album.artKey), MaterialTheme.shapes.extraLarge, 210.dp, Modifier.fillMaxSize())
+                        CoverArt(vm.smallArt(album.artKey), MaterialTheme.shapes.extraLarge, 210.dp, Modifier.sharedElement(SharedKeys.albumArt(album.id)).fillMaxSize())
                         // Caption only on the large item: it fades in over the last 15% of growth.
                         val shown = ((info.size / info.maxSize - 0.85f) / 0.15f).coerceIn(0f, 1f)
                         Column(

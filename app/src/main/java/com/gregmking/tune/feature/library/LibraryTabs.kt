@@ -1,5 +1,7 @@
 package com.gregmking.tune.feature.library
 
+import com.gregmking.tune.core.motion.sharedElement
+import com.gregmking.tune.core.motion.SharedKeys
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -69,6 +71,7 @@ fun ArtistsTab(
                 onClick = { onArtist(a.id) },
                 art = vm.smallArt(a.artKey),
                 circleArt = true,
+                artKey = SharedKeys.artistArt(a.id),
             )
         }
     }
@@ -118,7 +121,7 @@ fun AlbumsTab(
     ) {
         if (grid) {
             itemsIndexed(list, key = { _, a -> a.id }, contentType = { _, _ -> "tile" }) { _, a ->
-                AlbumTile(vm.smallArt(a.artKey), a.title, a.artistName) { onAlbum(a.id) }
+                AlbumTile(vm.smallArt(a.artKey), a.title, a.artistName, SharedKeys.albumArt(a.id)) { onAlbum(a.id) }
             }
         } else {
             itemsIndexed(list, key = { _, a -> a.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }, contentType = { _, _ -> "row" }) { i, a ->
@@ -129,6 +132,7 @@ fun AlbumsTab(
                     count = list.size,
                     onClick = { onAlbum(a.id) },
                     art = vm.smallArt(a.artKey),
+                    artKey = SharedKeys.albumArt(a.id),
                 )
             }
         }
@@ -202,11 +206,11 @@ fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSearch: () -> Unit,
 
 /** Album grid tile (mockup: Albums, grid view). */
 @Composable
-private fun AlbumTile(art: File?, title: String, artist: String, onClick: () -> Unit) {
+private fun AlbumTile(art: File?, title: String, artist: String, artKey: Any, onClick: () -> Unit) {
     Surface(onClick = onClick, color = androidx.compose.ui.graphics.Color.Transparent, shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.padding(bottom = 20.dp)) {
             BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f)) {
-                CoverArt(art, RoundedCornerShape(20.dp), maxWidth)
+                CoverArt(art, RoundedCornerShape(20.dp), maxWidth, Modifier.sharedElement(artKey))
             }
             Text(
                 title,

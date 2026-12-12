@@ -1,6 +1,17 @@
 package com.gregmking.tune.navigation
 
-import androidx.activity.compose.BackHandler
+import com.gregmking.tune.core.motion.LocalSharedTransitionScope
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -111,7 +122,23 @@ private fun LibraryShell() {
     val seeds by playerVm.seeds.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { playerVm.connect() }
     var nowPlaying by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = nowPlaying) { nowPlaying = false }
+    // Predictive back on Now Playing: the sheet shrinks and rounds as the back swipe progresses,
+    // then collapses into the mini player on release.
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    PredictiveBackHandler(enabled = nowPlaying) { events ->
+        try {
+            events.collect { backProgress = it.progress }
+            nowPlaying = false
+        } finally {
+            backProgress = 0f
+        }
+    }
+
+    // Page transitions (02 §3): forward pages fade and grow in, back pages shrink away; during
+    // a predictive back swipe the page follows the gesture.
+    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val fastEffects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
 
     // Like Google's own apps: Artists is the start destination, so back from another
     // tab returns to Artists before leaving the app.
@@ -124,6 +151,8 @@ private fun LibraryShell() {
     fun push(route: NavKey) = backStack.add(route)
     fun pop() { backStack.removeLastOrNull() }
 
+    SharedTransitionLayout {
+    CompositionLocalProvider(LocalSharedTransitionScope provides this) {
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.page,
@@ -134,7 +163,7 @@ private fun LibraryShell() {
                 exit = shrinkVertically(Motion.surface()),
             ) {
               Column {
-                player?.let { MiniPlayer(it, seeds, onOpen = { nowPlaying = true }) }
+                player?.let { MiniPlayer(it, seeds, expanded = nowPlaying, onOpen = { nowPlaying = true }) }
                 ShortNavigationBar {
                     Tab.entries.forEach { tab ->
                         val selected = tab == currentTab
@@ -158,6 +187,17 @@ private fun LibraryShell() {
         NavDisplay(
             backStack = backStack,
             onBack = { pop() },
+            sharedTransitionScope = this@SharedTransitionLayout,
+            transitionSpec = {
+                (fadeIn(effects) + scaleIn(spatial, initialScale = 0.94f)) togetherWith fadeOut(fastEffects)
+            },
+            popTransitionSpec = {
+                fadeIn(effects) togetherWith (fadeOut(fastEffects) + scaleOut(spatial, targetScale = 0.94f))
+            },
+            predictivePopTransitionSpec = { _ ->
+                fadeIn(tween(PREDICTIVE_MS)) togetherWith
+                    (scaleOut(tween(PREDICTIVE_MS), targetScale = 0.9f) + fadeOut(tween(PREDICTIVE_MS)))
+            },
             entryDecorators = listOf(
                 rememberSaveableStateHolderNavEntryDecorator(),
                 rememberViewModelStoreNavEntryDecorator(),
@@ -182,13 +222,22 @@ private fun LibraryShell() {
     val current = player
     AnimatedVisibility(
         visible = nowPlaying && current != null,
-        enter = slideInVertically(Motion.surface()) { it },
-        exit = slideOutVertically(Motion.surface()) { it },
+        enter = fadeIn(effects),
+        exit = fadeOut(effects),
     ) {
         current?.let {
+            val p = backProgress
             NowPlayingScreen(
                 it,
                 seeds,
+                visibility = this,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = 1f - 0.1f * p
+                    scaleY = 1f - 0.1f * p
+                    translationY = 48.dp.toPx() * p
+                    shape = RoundedCornerShape(32.dp * p)
+                    clip = p > 0f
+                },
                 onCollapse = { nowPlaying = false },
                 onAlbum = { id -> nowPlaying = false; if (backStack.lastOrNull() != AlbumRoute(id)) push(AlbumRoute(id)) },
                 onArtist = { id -> nowPlaying = false; if (backStack.lastOrNull() != ArtistRoute(id)) push(ArtistRoute(id)) },
@@ -196,4 +245,8 @@ private fun LibraryShell() {
         }
     }
     }
+    }
+    }
 }
+
+private const val PREDICTIVE_MS = 300

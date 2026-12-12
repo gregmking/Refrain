@@ -1,5 +1,12 @@
 package com.gregmking.tune.feature.player
 
+import com.gregmking.tune.core.motion.sharedElement
+import com.gregmking.tune.core.motion.sharedContainer
+import com.gregmking.tune.core.motion.SharedKeys
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,15 +42,22 @@ import com.gregmking.tune.core.haptics.rememberHaptics
 import com.gregmking.tune.core.ui.AppIcons
 import com.gregmking.tune.core.ui.CoverArt
 
-/** Mini player above the nav bar (mockup: Main). Tap opens Now Playing. Hidden while nothing is loaded. */
+/**
+ * Mini player above the nav bar (mockup: Main). Tap opens Now Playing, which grows out of it
+ * (shared container and artwork). Its slot keeps its height while Now Playing is open, so the
+ * page underneath never jumps. Hidden while nothing is loaded.
+ */
 @Composable
-fun MiniPlayer(player: Player, seeds: Map<Long, Int>, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val item = rememberCurrentMediaItemState(player)
     val metadata = item.mediaMetadata
     if (item.mediaItem == null) return
     val playPause = rememberPlayPauseButtonState(player)
     val progress = rememberProgressStateWithTickCount(player, totalTickCount = 300)
     val haptics = rememberHaptics()
+    Box(modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp).height(68.dp)) {
+    AnimatedVisibility(visible = !expanded, enter = fadeIn(), exit = fadeOut()) {
+    val visibility = this
     AlbumTheme(metadata.albumId?.let(seeds::get)) {
     val c = MaterialTheme.colorScheme
 
@@ -53,7 +67,7 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, onOpen: () -> Unit, modifi
         color = c.primaryContainer,
         contentColor = c.onPrimaryContainer,
         shadowElevation = 2.dp,
-        modifier = modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp).height(68.dp),
+        modifier = Modifier.sharedContainer(SharedKeys.PLAYER, RoundedCornerShape(22.dp), visibility).fillMaxSize(),
     ) {
         Box {
             Row(
@@ -61,7 +75,7 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, onOpen: () -> Unit, modifi
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                CoverArt(metadata.artFile, RoundedCornerShape(12.dp), 48.dp)
+                CoverArt(metadata.artFile, RoundedCornerShape(12.dp), 48.dp, Modifier.sharedElement(SharedKeys.PLAYER_ART, visibility))
                 Column(Modifier.weight(1f)) {
                     Text(
                         metadata.title?.toString().orEmpty(),
@@ -97,6 +111,8 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, onOpen: () -> Unit, modifi
                 Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(c.primary))
             }
         }
+    }
+    }
     }
     }
 }

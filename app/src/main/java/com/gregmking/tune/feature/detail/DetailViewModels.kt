@@ -34,7 +34,6 @@ class ArtistViewModel @AssistedInject constructor(
     val songs: StateFlow<List<SongEntity>> = library.songsBy(id).state(emptyList())
 
     fun smallArt(key: String?): File? = library.smallArt(key)
-    fun largeArt(key: String?): File? = library.largeArt(key)
 
     private fun <T> Flow<T>.state(initial: T) = stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
 
@@ -55,7 +54,7 @@ class AlbumViewModel @AssistedInject constructor(
     val album: StateFlow<AlbumEntity?> = library.album(id).state(null)
     val songs: StateFlow<List<SongEntity>> = library.songsOn(id).state(emptyList())
 
-    fun largeArt(key: String?): File? = library.largeArt(key)
+    fun smallArt(key: String?): File? = library.smallArt(key)
 
     private fun <T> Flow<T>.state(initial: T) = stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
 

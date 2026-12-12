@@ -1,5 +1,9 @@
 package com.gregmking.tune.feature.search
 
+import androidx.compose.ui.graphics.RectangleShape
+import com.gregmking.tune.core.motion.sharedContainer
+import com.gregmking.tune.core.motion.sharedElement
+import com.gregmking.tune.core.motion.SharedKeys
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,7 +71,8 @@ fun SearchScreen(
     val r = ui.results
 
     Column(Modifier.fillMaxSize()) {
-        Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        // The library's search pill grows into this bar.
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.sharedContainer(SharedKeys.SEARCH_BAR, RectangleShape)) {
             Row(
                 Modifier
                     .windowInsetsPadding(WindowInsets.statusBars)
@@ -112,7 +117,7 @@ fun SearchScreen(
                             // Small bottom corners, and captions inset, so the press ripple's shape never clips text.
                             Surface(onClick = { keyboard?.hide(); onAlbum(a.id) }, shape = RoundedCornerShape(20.dp, 20.dp, 12.dp, 12.dp), color = androidx.compose.ui.graphics.Color.Transparent) {
                                 Column(Modifier.width(128.dp).padding(bottom = 8.dp)) {
-                                    CoverArt(vm.smallArt(a.artKey), RoundedCornerShape(20.dp), 128.dp)
+                                    CoverArt(vm.smallArt(a.artKey), RoundedCornerShape(20.dp), 128.dp, Modifier.sharedElement(SharedKeys.albumArt(a.id)))
                                     Text(
                                         highlight(a.title, words, hit),
                                         style = MaterialTheme.typography.titleSmall,
@@ -142,6 +147,7 @@ fun SearchScreen(
                         index = i, count = r.artists.size,
                         onClick = { keyboard?.hide(); onArtist(a.id) },
                         art = vm.smallArt(a.artKey), circleArt = true, artSize = 44.dp,
+                        artKey = SharedKeys.artistArt(a.id),
                     )
                 }
             }

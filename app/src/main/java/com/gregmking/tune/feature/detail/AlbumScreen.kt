@@ -1,5 +1,7 @@
 package com.gregmking.tune.feature.detail
 
+import com.gregmking.tune.core.motion.sharedElement
+import com.gregmking.tune.core.motion.SharedKeys
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -53,9 +55,10 @@ fun AlbumScreen(
             val a = album ?: return@item
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 val shape = RoundedCornerShape(28.dp)
+                // The medium image the lists already loaded, so the flying cover is never blank.
                 CoverArt(
-                    vm.largeArt(a.artKey), shape, 224.dp,
-                    Modifier.padding(top = 4.dp).shadow(16.dp, shape, ambientColor = MaterialTheme.colorScheme.primary, spotColor = MaterialTheme.colorScheme.primary),
+                    vm.smallArt(a.artKey), shape, 224.dp,
+                    Modifier.padding(top = 4.dp).sharedElement(SharedKeys.albumArt(a.id)).shadow(16.dp, shape, ambientColor = MaterialTheme.colorScheme.primary, spotColor = MaterialTheme.colorScheme.primary),
                 )
                 Text(
                     a.title,

@@ -169,6 +169,8 @@ Onboarding (Welcome → Folders → Scanning), Artists, Artist detail, Albums wi
 Album-art color schemes (Now Playing, album page, mini player) with animated color changes; shared-element transitions (art → album page, mini player ⇄ Now Playing, search pill → search); predictive back everywhere.
 **Done when:** navigating feels continuous, with no hard cuts anywhere in the app.
 
+**Status (2026-12-12):** built and checked on the Pixel with screen recordings. Seed colors for 635 of 636 covers take about 3 s, once, and survive rescans. The album page, mini player and Now Playing take the cover's scheme, and every color animates when the song changes; the Settings switch turns this off. Shared elements: album and artist art fly from tiles, rows, the artist carousel and search into the detail header and back; the mini player grows into Now Playing and collapses back into it; the search pill grows into the search bar. Pages fade and scale through, so there are no hard cuts. Predictive back follows the gesture on every page and on Now Playing. **Still open:** your feel check of predictive back by hand (adb can't drive the back gesture), and the haptic at the back commit point, which moves to M5 with the rest of the haptics.
+
 ### M5 · Motion & haptics pass
 Implement every row of the 02 spec: sheet drag with resistance, artwork and mini-player swipe-to-skip, button-group squish, play/pause morph, wavy seek bar with pause flattening and scrub ticks, tile ⇄ list animated reflow, fast-scroll letter ticks, switch and toggle haptics. Then the side-by-side tuning round.
 **Done when:** you sign off on the feel in hand.
