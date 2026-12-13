@@ -1,11 +1,7 @@
 package com.gregmking.refrain.feature.player
 
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -20,6 +16,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlin.coroutines.coroutineContext
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -72,10 +73,24 @@ fun WavySeekBar(
     // The handle widens while held.
     val handleWidth by animateDpAsState(if (dragging != null) 8.dp else 4.dp, Motion.component(), label = "handle")
     val shown = (dragging ?: progress).coerceIn(0f, 1f)
-    val amplitude by animateFloatAsState(if (playing && dragging == null) 1f else 0f, tween(400), label = "amplitude")
-    val phase by rememberInfiniteTransition(label = "wave").animateFloat(
-        0f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "phase",
-    )
+    // Amplitude and phase are read only while drawing, so the moving wave redraws the bar
+    // without recomposing it. The phase only runs while there's a wave to see: paused, the wave
+    // flattens and then nothing ticks.
+    val waving = playing && dragging == null
+    val amplitude = animateFloatAsState(if (waving) 1f else 0f, tween(400), label = "amplitude")
+    val phase = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(waving) {
+        // With Remove animations on, the wave stands still.
+        if ((coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f) == 0f) return@LaunchedEffect
+        var last = -1L
+        while (waving || amplitude.value > 0f) {
+            withFrameNanos { now ->
+                if (last >= 0) phase.floatValue = (phase.floatValue + (now - last) / WAVE_PERIOD_NS) % 1f
+                last = now
+            }
+        }
+    }
+    val path = remember { Path() }
     val seek by rememberUpdatedState(onSeek)
     val scrub by rememberUpdatedState(onScrub)
     val touch by rememberUpdatedState(onTouch)
@@ -134,8 +149,9 @@ fun WavySeekBar(
         val end = x - gap - handleW / 2
         if (end > stroke / 2) {
             val wavelength = 24.dp.toPx()
-            val amp = 3.dp.toPx() * amplitude
-            val path = Path()
+            val amp = 3.dp.toPx() * amplitude.value
+            val phase = phase.floatValue
+            path.reset()
             var px = stroke / 2
             path.moveTo(px, cy)
             while (px < end) {
@@ -162,3 +178,6 @@ fun WavySeekBar(
 }
 
 private const val SCRUB_STEPS = 20
+
+/** How long the wave takes to travel one wavelength. */
+private const val WAVE_PERIOD_NS = 1.2e9f

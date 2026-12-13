@@ -61,6 +61,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -180,13 +181,14 @@ private fun WelcomeStep(onPermissionResult: () -> Unit) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun WelcomeArt(modifier: Modifier) {
-    val spin by rememberInfiniteTransition(label = "spin").animateFloat(
+    // Read while drawing (graphicsLayer), so the turning redraws the cookie without recomposing.
+    val spin = rememberInfiniteTransition(label = "spin").animateFloat(
         0f, 360f, infiniteRepeatable(tween(40_000, easing = LinearEasing), RepeatMode.Restart), label = "spin",
     )
     val c = MaterialTheme.colorScheme
     Box(modifier) {
         Box(Modifier.align(Alignment.Center).offset(y = 20.dp).size(260.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.fillMaxSize().rotate(spin).background(c.primaryContainer, MaterialShapes.Cookie12Sided.toShape()))
+            Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = spin.value }.background(c.primaryContainer, MaterialShapes.Cookie12Sided.toShape()))
             Icon(painterResource(AppIcons.MusicNoteFilled), contentDescription = null, tint = c.onPrimaryContainer, modifier = Modifier.size(96.dp))
         }
         Box(Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = 40.dp).size(92.dp).background(c.tertiaryContainer, MaterialShapes.Flower.toShape()))

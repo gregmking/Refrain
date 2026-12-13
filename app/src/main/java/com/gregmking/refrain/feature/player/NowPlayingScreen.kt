@@ -102,6 +102,7 @@ import androidx.media3.ui.compose.state.rememberCurrentMediaItemState
 import androidx.media3.ui.compose.state.rememberNextButtonState
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.media3.ui.compose.state.rememberPreviousButtonState
+import androidx.media3.ui.compose.state.ProgressStateWithTickInterval
 import androidx.media3.ui.compose.state.rememberProgressStateWithTickInterval
 import androidx.media3.ui.compose.state.rememberRepeatButtonState
 import androidx.media3.ui.compose.state.rememberShuffleButtonState
@@ -362,23 +363,7 @@ fun NowPlayingScreen(
             LikeButton(songId?.toLongOrNull(), tint = c.onSurfaceVariant)
         }
 
-        val duration = progress.durationMs.takeIf { it > 0 } ?: metadata.durationMs ?: 0L
-        var scrub by remember { mutableStateOf<Float?>(null) }
-        val position = scrub?.let { (it * duration).toLong() } ?: progress.currentPositionMs
-        Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp)) {
-            WavySeekBar(
-                progress = if (duration > 0) progress.currentPositionMs.toFloat() / duration else 0f,
-                playing = !playPause.showPlay,
-                onSeek = { player.seekTo((it * duration).toLong()) },
-                onScrub = { scrub = it },
-                onTouch = onScrubbing,
-                valueText = stringResource(R.string.position_of_duration, trackLength(position), trackLength(duration)),
-            )
-            Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(trackLength(position), style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = c.onSurfaceVariant)
-                Text(trackLength(duration), style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = c.onSurfaceVariant)
-            }
-        }
+        SeekSection(player, progress, metadata.durationMs, playing = !playPause.showPlay, onScrubbing, c.onSurfaceVariant)
 
         // Shuffle and repeat flank the transport. On narrow screens (or with large display size)
         // the skip and play buttons narrow to fit; shuffle and repeat keep their touch size.
@@ -792,3 +777,34 @@ private fun SoftEdges(file: File) {
     }
 }
 
+/**
+ * The seek bar and its times. Its own composable, so the position, which changes ten times a
+ * second, recomposes only this and not the whole set of controls.
+ */
+@Composable
+private fun SeekSection(
+    player: Player,
+    progress: ProgressStateWithTickInterval,
+    metadataDurationMs: Long?,
+    playing: Boolean,
+    onScrubbing: (Boolean) -> Unit,
+    timeColor: Color,
+) {
+    val duration = progress.durationMs.takeIf { it > 0 } ?: metadataDurationMs ?: 0L
+    var scrub by remember { mutableStateOf<Float?>(null) }
+    val position = scrub?.let { (it * duration).toLong() } ?: progress.currentPositionMs
+    Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp)) {
+        WavySeekBar(
+            progress = if (duration > 0) progress.currentPositionMs.toFloat() / duration else 0f,
+            playing = playing,
+            onSeek = { player.seekTo((it * duration).toLong()) },
+            onScrub = { scrub = it },
+            onTouch = onScrubbing,
+            valueText = stringResource(R.string.position_of_duration, trackLength(position), trackLength(duration)),
+        )
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(trackLength(position), style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = timeColor)
+            Text(trackLength(duration), style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = timeColor)
+        }
+    }
+}

@@ -5,6 +5,7 @@ package com.gregmking.refrain.playback
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
@@ -34,9 +35,26 @@ class CarLibrary @Inject constructor(
     private val queues: QueueBuilder,
     private val artwork: ArtworkStore,
 ) {
+    /**
+     * Lists built recently, by parent id: Auto asks for a long list page by page, and building it
+     * (every song, with its cover) for each page would redo the whole list every time.
+     */
+    private val recent = object : LinkedHashMap<String, Pair<Long, List<MediaItem>>>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, List<MediaItem>>>) = size > CACHED_LISTS
+    }
+
     /** One page of a node's children. */
     suspend fun children(parentId: String, page: Int, pageSize: Int): List<MediaItem> = withContext(Dispatchers.IO) {
-        val all: List<MediaItem> = when {
+        val now = SystemClock.elapsedRealtime()
+        val cached = synchronized(recent) { recent[parentId]?.takeIf { now - it.first < CACHE_MS }?.second }
+        val all = cached ?: build(parentId).also { built -> synchronized(recent) { recent[parentId] = now to built } }
+        val size = pageSize.coerceAtLeast(1)
+        val from = page.coerceAtLeast(0).toLong() * size
+        if (from >= all.size) emptyList() else all.subList(from.toInt(), minOf(all.size.toLong(), from + size).toInt()).toList()
+    }
+
+    private suspend fun build(parentId: String): List<MediaItem> {
+        return when {
             parentId == CarIds.ROOT -> listOf(
                 folder(CarIds.TAB_ARTISTS, context.getString(R.string.artists), grid = false),
                 folder(CarIds.TAB_ALBUMS, context.getString(R.string.albums), grid = true),
@@ -70,7 +88,6 @@ class CarLibrary @Inject constructor(
                 else -> songs(node)
             }
         }
-        all.drop((page.toLong() * pageSize).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()).take(pageSize)
     }
 
     /** The song behind a car id, as Auto shows it. */
@@ -128,6 +145,13 @@ class CarLibrary @Inject constructor(
     private fun cover(artKey: String?): Uri? = artKey?.let { artwork.small(it) }?.takeIf { it.exists() }?.let { ArtProvider.uri(context, it.name) }
 
     private fun count(plural: Int, n: Int) = context.resources.getQuantityString(plural, n, "%,d".format(n))
+
+    private companion object {
+        const val CACHED_LISTS = 4
+
+        /** Long enough to page through a list; short enough that library changes show soon. */
+        const val CACHE_MS = 60_000L
+    }
 }
 
 /**

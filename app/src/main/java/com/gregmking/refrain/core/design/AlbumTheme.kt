@@ -1,24 +1,23 @@
 package com.gregmking.refrain.core.design
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.Animatable
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import com.gregmking.refrain.core.motion.Motion
 
 /**
  * Re-themes [content] from an album's seed color (Now Playing, album page, mini player).
  * [dark] overrides light/dark (Now Playing follows its cover). With no seed it uses the app's own scheme. Changes between albums
- * animate every color role with the effects spring, never a hard cut.
+ * blend every color role with the effects spring, never a hard cut.
  */
 @Composable
 fun AlbumTheme(seed: Int?, dark: Boolean? = null, content: @Composable () -> Unit) {
@@ -29,7 +28,7 @@ fun AlbumTheme(seed: Int?, dark: Boolean? = null, content: @Composable () -> Uni
     var settled by remember { mutableStateOf(false) }
     if (seed != null) SideEffect { settled = true }
     MaterialExpressiveTheme(
-        colorScheme = animateColorScheme(target, if (settled) Motion.color() else snap()),
+        colorScheme = animateColorScheme(target, animate = settled),
         typography = MaterialTheme.typography,
         shapes = MaterialTheme.shapes,
         motionScheme = MaterialTheme.motionScheme,
@@ -37,57 +36,91 @@ fun AlbumTheme(seed: Int?, dark: Boolean? = null, content: @Composable () -> Uni
     )
 }
 
+/**
+ * [target], with a change of scheme blended in over the effects spring: one animation for the
+ * whole scheme, every role moving together, rather than one per color role.
+ */
 @Composable
-private fun animateColorScheme(target: ColorScheme, spec: AnimationSpec<Color>): ColorScheme {
-    @Composable fun a(color: Color) = animateColorAsState(color, spec, label = "album-color").value
-    return ColorScheme(
-        primary = a(target.primary),
-        onPrimary = a(target.onPrimary),
-        primaryContainer = a(target.primaryContainer),
-        onPrimaryContainer = a(target.onPrimaryContainer),
-        inversePrimary = a(target.inversePrimary),
-        secondary = a(target.secondary),
-        onSecondary = a(target.onSecondary),
-        secondaryContainer = a(target.secondaryContainer),
-        onSecondaryContainer = a(target.onSecondaryContainer),
-        tertiary = a(target.tertiary),
-        onTertiary = a(target.onTertiary),
-        tertiaryContainer = a(target.tertiaryContainer),
-        onTertiaryContainer = a(target.onTertiaryContainer),
-        background = a(target.background),
-        onBackground = a(target.onBackground),
-        surface = a(target.surface),
-        onSurface = a(target.onSurface),
-        surfaceVariant = a(target.surfaceVariant),
-        onSurfaceVariant = a(target.onSurfaceVariant),
-        surfaceTint = a(target.surfaceTint),
-        inverseSurface = a(target.inverseSurface),
-        inverseOnSurface = a(target.inverseOnSurface),
-        error = a(target.error),
-        onError = a(target.onError),
-        errorContainer = a(target.errorContainer),
-        onErrorContainer = a(target.onErrorContainer),
-        outline = a(target.outline),
-        outlineVariant = a(target.outlineVariant),
-        scrim = a(target.scrim),
-        surfaceBright = a(target.surfaceBright),
-        surfaceDim = a(target.surfaceDim),
-        surfaceContainer = a(target.surfaceContainer),
-        surfaceContainerHigh = a(target.surfaceContainerHigh),
-        surfaceContainerHighest = a(target.surfaceContainerHighest),
-        surfaceContainerLow = a(target.surfaceContainerLow),
-        surfaceContainerLowest = a(target.surfaceContainerLowest),
-        primaryFixed = a(target.primaryFixed),
-        primaryFixedDim = a(target.primaryFixedDim),
-        onPrimaryFixed = a(target.onPrimaryFixed),
-        onPrimaryFixedVariant = a(target.onPrimaryFixedVariant),
-        secondaryFixed = a(target.secondaryFixed),
-        secondaryFixedDim = a(target.secondaryFixedDim),
-        onSecondaryFixed = a(target.onSecondaryFixed),
-        onSecondaryFixedVariant = a(target.onSecondaryFixedVariant),
-        tertiaryFixed = a(target.tertiaryFixed),
-        tertiaryFixedDim = a(target.tertiaryFixedDim),
-        onTertiaryFixed = a(target.onTertiaryFixed),
-        onTertiaryFixedVariant = a(target.onTertiaryFixedVariant),
-    )
+private fun animateColorScheme(target: ColorScheme, animate: Boolean): ColorScheme {
+    val spec = Motion.color<Float>()
+    var from by remember { mutableStateOf(target) }
+    var to by remember { mutableStateOf(target) }
+    val progress = remember { Animatable(1f) }
+    LaunchedEffect(target) {
+        if (target === to) return@LaunchedEffect
+        // The app's own scheme can come back as a new but equal object: swap it in, no blend.
+        if (progress.value >= 1f && looksSame(target, to)) {
+            from = target
+            to = target
+            return@LaunchedEffect
+        }
+        // A change mid-blend starts from the colors showing now, so nothing jumps.
+        from = if (progress.value >= 1f) to else blend(from, to, progress.value)
+        to = target
+        if (!animate) {
+            progress.snapTo(1f)
+        } else {
+            progress.snapTo(0f)
+            progress.animateTo(1f, spec)
+        }
+    }
+    val t = progress.value
+    return if (t >= 1f) to else blend(from, to, t)
 }
+
+/** A cheap check that two schemes are the same colors: the roles a scheme's seed decides. */
+private fun looksSame(a: ColorScheme, b: ColorScheme) =
+    a.primary == b.primary && a.secondaryContainer == b.secondaryContainer && a.tertiary == b.tertiary &&
+        a.surface == b.surface && a.onSurface == b.onSurface && a.surfaceContainer == b.surfaceContainer
+
+/** Every role of [from] and [to] mixed at [t], 0 to 1 (in Oklab, as animated colors are). */
+private fun blend(from: ColorScheme, to: ColorScheme, t: Float) = ColorScheme(
+    primary = lerp(from.primary, to.primary, t),
+    onPrimary = lerp(from.onPrimary, to.onPrimary, t),
+    primaryContainer = lerp(from.primaryContainer, to.primaryContainer, t),
+    onPrimaryContainer = lerp(from.onPrimaryContainer, to.onPrimaryContainer, t),
+    inversePrimary = lerp(from.inversePrimary, to.inversePrimary, t),
+    secondary = lerp(from.secondary, to.secondary, t),
+    onSecondary = lerp(from.onSecondary, to.onSecondary, t),
+    secondaryContainer = lerp(from.secondaryContainer, to.secondaryContainer, t),
+    onSecondaryContainer = lerp(from.onSecondaryContainer, to.onSecondaryContainer, t),
+    tertiary = lerp(from.tertiary, to.tertiary, t),
+    onTertiary = lerp(from.onTertiary, to.onTertiary, t),
+    tertiaryContainer = lerp(from.tertiaryContainer, to.tertiaryContainer, t),
+    onTertiaryContainer = lerp(from.onTertiaryContainer, to.onTertiaryContainer, t),
+    background = lerp(from.background, to.background, t),
+    onBackground = lerp(from.onBackground, to.onBackground, t),
+    surface = lerp(from.surface, to.surface, t),
+    onSurface = lerp(from.onSurface, to.onSurface, t),
+    surfaceVariant = lerp(from.surfaceVariant, to.surfaceVariant, t),
+    onSurfaceVariant = lerp(from.onSurfaceVariant, to.onSurfaceVariant, t),
+    surfaceTint = lerp(from.surfaceTint, to.surfaceTint, t),
+    inverseSurface = lerp(from.inverseSurface, to.inverseSurface, t),
+    inverseOnSurface = lerp(from.inverseOnSurface, to.inverseOnSurface, t),
+    error = lerp(from.error, to.error, t),
+    onError = lerp(from.onError, to.onError, t),
+    errorContainer = lerp(from.errorContainer, to.errorContainer, t),
+    onErrorContainer = lerp(from.onErrorContainer, to.onErrorContainer, t),
+    outline = lerp(from.outline, to.outline, t),
+    outlineVariant = lerp(from.outlineVariant, to.outlineVariant, t),
+    scrim = lerp(from.scrim, to.scrim, t),
+    surfaceBright = lerp(from.surfaceBright, to.surfaceBright, t),
+    surfaceDim = lerp(from.surfaceDim, to.surfaceDim, t),
+    surfaceContainer = lerp(from.surfaceContainer, to.surfaceContainer, t),
+    surfaceContainerHigh = lerp(from.surfaceContainerHigh, to.surfaceContainerHigh, t),
+    surfaceContainerHighest = lerp(from.surfaceContainerHighest, to.surfaceContainerHighest, t),
+    surfaceContainerLow = lerp(from.surfaceContainerLow, to.surfaceContainerLow, t),
+    surfaceContainerLowest = lerp(from.surfaceContainerLowest, to.surfaceContainerLowest, t),
+    primaryFixed = lerp(from.primaryFixed, to.primaryFixed, t),
+    primaryFixedDim = lerp(from.primaryFixedDim, to.primaryFixedDim, t),
+    onPrimaryFixed = lerp(from.onPrimaryFixed, to.onPrimaryFixed, t),
+    onPrimaryFixedVariant = lerp(from.onPrimaryFixedVariant, to.onPrimaryFixedVariant, t),
+    secondaryFixed = lerp(from.secondaryFixed, to.secondaryFixed, t),
+    secondaryFixedDim = lerp(from.secondaryFixedDim, to.secondaryFixedDim, t),
+    onSecondaryFixed = lerp(from.onSecondaryFixed, to.onSecondaryFixed, t),
+    onSecondaryFixedVariant = lerp(from.onSecondaryFixedVariant, to.onSecondaryFixedVariant, t),
+    tertiaryFixed = lerp(from.tertiaryFixed, to.tertiaryFixed, t),
+    tertiaryFixedDim = lerp(from.tertiaryFixedDim, to.tertiaryFixedDim, t),
+    onTertiaryFixed = lerp(from.onTertiaryFixed, to.onTertiaryFixed, t),
+    onTertiaryFixedVariant = lerp(from.onTertiaryFixedVariant, to.onTertiaryFixedVariant, t),
+)

@@ -43,6 +43,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -191,14 +193,17 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
                     PlayPauseIcon(!playPause.showPlay)
                 }
             }
-            // Thin progress line along the bottom edge.
-            val fraction = progress.currentPositionProgress.coerceIn(0f, 1f)
+            // Thin progress line along the bottom edge. The position is read while drawing, so
+            // each tick redraws the line alone rather than recomposing the whole card.
+            val filled = c.primary
             Box(
                 Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp).fillMaxWidth().height(3.dp)
-                    .clip(RoundedCornerShape(2.dp)).background(c.primary.copy(alpha = 0.22f)),
-            ) {
-                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(c.primary))
-            }
+                    .clip(RoundedCornerShape(2.dp)).background(c.primary.copy(alpha = 0.22f))
+                    .drawBehind {
+                        val fraction = progress.currentPositionProgress.coerceIn(0f, 1f)
+                        drawRoundRect(filled, size = size.copy(width = size.width * fraction), cornerRadius = CornerRadius(2.dp.toPx()))
+                    },
+            )
         }
     }
     }
