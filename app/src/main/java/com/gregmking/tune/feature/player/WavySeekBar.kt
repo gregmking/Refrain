@@ -1,5 +1,6 @@
 package com.gregmking.tune.feature.player
 
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.mutableIntStateOf
 import com.gregmking.tune.core.haptics.rememberHaptics
 import com.gregmking.tune.core.motion.Motion
@@ -11,7 +12,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -89,11 +89,13 @@ fun WavySeekBar(
                 detectTapGestures { haptics.press(); seek((it.x / size.width).coerceIn(0f, 1f)) }
             }
             .pointerInput(Unit) {
-                detectHorizontalDragGestures(
+                // Any direction: once a drag starts here it's a scrub, so a slightly vertical
+                // scrub never reaches Now Playing's pull-down. Only x moves the handle.
+                detectDragGestures(
                     onDragStart = { step = -1; scrubTo((it.x / size.width).coerceIn(0f, 1f)); scrub(dragging) },
                     onDragEnd = { haptics.release(); dragging?.let(seek); dragging = null; scrub(null) },
                     onDragCancel = { dragging = null; scrub(null) },
-                    onHorizontalDrag = { change, _ ->
+                    onDrag = { change, _ ->
                         scrubTo((change.position.x / size.width).coerceIn(0f, 1f)); scrub(dragging)
                     },
                 )

@@ -154,9 +154,23 @@ private fun LibraryShell() {
     val backProgress = remember { Animatable(0f) }
     val collapseLatch = remember(haptics) { ThresholdLatch { haptics.threshold() } }
     // Critically damped: no bounce at the top edge, and released velocity carries through.
-    val sheetSpec = remember { spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 0.5f) }
+    // Medium stiffness keeps the close short, so the sheet clears the screen (and stops covering
+    // what you tap next) quickly; it ends within half a pixel instead of creeping at the bottom.
+    val sheetSpec = remember { spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium, visibilityThreshold = 0.5f) }
     var releaseVelocity by remember { mutableFloatStateOf(0f) }
     var sheetShown by remember { mutableStateOf(nowPlaying) }
+    // Opening the app while music plays goes straight to Now Playing, already open on the first
+    // frame. Once per launch: rotating or coming back from the background keeps what you had.
+    var launchChecked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(player) {
+        val p = player ?: return@LaunchedEffect
+        if (launchChecked) return@LaunchedEffect
+        launchChecked = true
+        if (p.isPlaying && !nowPlaying) {
+            sheetOffset.snapTo(0f)
+            nowPlaying = true
+        }
+    }
     LaunchedEffect(nowPlaying) {
         if (nowPlaying) {
             sheetShown = true
