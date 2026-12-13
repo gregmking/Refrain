@@ -77,6 +77,7 @@ class PlaybackService : MediaLibraryService() {
     @Inject lateinit var car: CarLibrary
 
     private val scope = MainScope()
+    /** The player the session uses. A crossfade swaps in a new one at the start of each fade. */
     private lateinit var player: ExoPlayer
     private var session: MediaLibrarySession? = null
 
@@ -113,10 +114,11 @@ class PlaybackService : MediaLibraryService() {
         player = newPlayer(main = true)
         player.addListener(listener)
         crossfader = Crossfader(
-            main = player,
+            initial = player,
             scope = scope,
             newPlayer = { newPlayer(main = false) },
             allowed = { loudness.albumInOrder == null && !sleepTimer.endOfSong },
+            handOver = ::handOver,
         )
         crossfader.start()
         scope.launch { settings.crossfadeSeconds.collect { crossfader.fadeMs = it * 1_000L } }
@@ -232,7 +234,7 @@ class PlaybackService : MediaLibraryService() {
         if (count == 0) return null
         val ids = (0 until count).mapNotNull { player.getMediaItemAt(it).mediaId.toLongOrNull() }
         if (ids.size != count) return null
-        return SavedQueue(ids, if (player.shuffleModeEnabled) playOrder().toIntArray() else null)
+        return SavedQueue(ids, if (player.shuffleModeEnabled) player.playOrder().toIntArray() else null)
     }
 
     private fun saveQueueSoon() {
@@ -262,7 +264,7 @@ class PlaybackService : MediaLibraryService() {
             player.addMediaItems(if (next) player.currentMediaItemIndex + 1 else player.mediaItemCount, items)
             return
         }
-        val before = playOrder()
+        val before = player.playOrder()
         val position = before.indexOf(player.currentMediaItemIndex)
         val start = player.mediaItemCount
         player.addMediaItems(items)
@@ -283,13 +285,9 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
-     * A shuffled order that starts at the current song, so nothing is skipped: ExoPlayer's
-     * default order is random throughout, and playback stops at its last entry.
-     */
-    /**
-     * The player, or for [main] false the crossfade's second player, which plays the incoming
-     * song under the main one: same normalization, but it leaves audio focus and headphone
-     * unplugging to the main player, whose pause ends the fade.
+     * The player, or for [main] false the crossfade's next player, which loads the incoming song
+     * before it takes over (see [handOver]): same normalization, but until then it leaves audio
+     * focus and headphone unplugging to the main player.
      */
     private fun newPlayer(main: Boolean): ExoPlayer {
         // Normalization runs inside the audio sink, after its usual processors (see NormalizationProcessor).
@@ -299,15 +297,37 @@ class PlaybackService : MediaLibraryService() {
                 DefaultAudioSink.Builder(context).setAudioProcessorChain(NormalizationProcessor.chain(normalizer)).build()
         }
         return ExoPlayer.Builder(this, renderers)
-            .setAudioAttributes(
-                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
-                /* handleAudioFocus = */ main,
-            )
+            .setAudioAttributes(MUSIC, /* handleAudioFocus = */ main)
             .setHandleAudioBecomingNoisy(main) // pause when headphones disconnect
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
     }
 
+    /**
+     * A crossfade is starting: [incoming] holds the same queue, on the next song, and becomes the
+     * player. [outgoing] keeps playing its last seconds, but no longer speaks for the session.
+     */
+    private fun handOver(incoming: ExoPlayer, outgoing: ExoPlayer) {
+        outgoing.removeListener(listener)
+        outgoing.setAudioAttributes(MUSIC, /* handleAudioFocus = */ false)
+        outgoing.setHandleAudioBecomingNoisy(false)
+        incoming.setAudioAttributes(MUSIC, /* handleAudioFocus = */ true)
+        incoming.setHandleAudioBecomingNoisy(true)
+        incoming.pauseAtEndOfMediaItems = sleepTimer.endOfSong
+        player = incoming
+        incoming.addListener(listener)
+        session?.player = incoming
+        // What a new song would otherwise trigger through onMediaItemTransition.
+        updateAlbumInOrder()
+        playCounted = false
+        save()
+        measureUpcoming()
+    }
+
+    /**
+     * A shuffled order that starts at the current song, so nothing is skipped: ExoPlayer's
+     * default order is random throughout, and playback stops at its last entry.
+     */
     private fun reshuffle() {
         val count = player.mediaItemCount
         if (count == 0) return
@@ -316,26 +336,13 @@ class PlaybackService : MediaLibraryService() {
         player.setShuffleOrder(DefaultShuffleOrder(intArrayOf(current) + rest.toIntArray(), Random.nextLong()))
     }
 
-    /** The queue's window indices in the order they play, shuffled or not. */
-    private fun playOrder(): List<Int> {
-        val timeline = player.currentTimeline
-        val shuffle = player.shuffleModeEnabled
-        val order = ArrayList<Int>(timeline.windowCount)
-        var index = if (timeline.isEmpty) C.INDEX_UNSET else timeline.getFirstWindowIndex(shuffle)
-        while (index != C.INDEX_UNSET) {
-            order += index
-            index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, shuffle)
-        }
-        return order
-    }
-
     /**
      * Moves the song at play-order position [from] to [to]. Shuffled, the songs keep their places
      * in the list and the shuffle order changes instead, so turning shuffle off still goes back
      * to the album or list order.
      */
     private fun moveInQueue(from: Int, to: Int): Boolean {
-        val order = playOrder()
+        val order = player.playOrder()
         if (from !in order.indices || to !in order.indices) return false
         if (from == to) return true
         if (player.shuffleModeEnabled) {
@@ -761,6 +768,7 @@ class PlaybackService : MediaLibraryService() {
         const val PLAY_COUNTS_AFTER_MS = 30_000L
         const val FADE_STEPS = 30
         const val FADE_MS = 4_000L
+        val MUSIC: AudioAttributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
     }
 }
 

@@ -3,42 +3,56 @@
 package com.gregmking.refrain.playback
 
 import android.os.SystemClock
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.annotation.OptIn
-import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.random.Random
 
 /**
- * Crossfades between songs. A player can only play one song at a time, so near the end of a
- * song a second, short-lived player starts the next one quietly underneath, and the two are
- * faded against each other (equal power, so the overall level holds steady). When the first song
- * ends, the main player jumps to where the second has got to, and after a brief overlap to hide
- * the join, the second player is let go. The main player stays the one the app, the
- * notification and Auto see throughout.
+ * Crossfades between songs. A player can only play one song at a time, so a few seconds before
+ * a song ends a second player loads the next one, paused and silent. When the fade begins that
+ * second player is given the rest of the queue around its song and *becomes* the main player:
+ * the session, the notification, Auto and the app all move to it, and it plays the incoming song
+ * from the start, getting louder. The old player is left to finish its song alone, getting
+ * quieter (equal power, so the overall level holds steady), and is let go when the fade ends.
  *
- * Only a song ending by itself crossfades. Pausing, seeking, skipping or changing the queue
- * during a fade calls it off, and the main player carries on alone at full volume.
+ * Nothing is ever seeked or lined up between the two players, so there is no join to hear: each
+ * song is played start to finish by one player.
+ *
+ * Only a song ending by itself crossfades. Pausing, seeking or skipping during a fade calls it
+ * off: the outgoing song stops and the new one carries on alone at full volume.
  */
 class Crossfader(
-    private val main: ExoPlayer,
+    initial: ExoPlayer,
     private val scope: CoroutineScope,
     /** A quiet player for the incoming song: no audio focus, same normalization. */
     private val newPlayer: () -> ExoPlayer,
     /** False while crossfading would be wrong: an album in order, or a sleep timer due at song end. */
     private val allowed: () -> Boolean,
+    /**
+     * Called as a fade begins, once [incoming] holds the whole queue: point the session, the
+     * service's listeners and audio focus at it. [outgoing] plays out its last seconds, then is released.
+     */
+    private val handOver: (incoming: ExoPlayer, outgoing: ExoPlayer) -> Unit,
 ) {
-    private enum class State { Idle, Ready, Fading, HandingOver }
+    private enum class State { Idle, Ready, Fading }
+
+    /** The player the session uses: the incoming one from the moment a fade begins. */
+    var main: ExoPlayer = initial
+        private set
 
     /** Length of the fade; 0 turns crossfading off. */
     var fadeMs = 0L
@@ -48,35 +62,31 @@ class Crossfader(
         }
 
     private var state = State.Idle
-    private var helper: ExoPlayer? = null
+
+    /** Ready: the incoming song, loaded and paused. Fading: the outgoing song, playing out. */
+    private var other: ExoPlayer? = null
     private var nextIndex = C.INDEX_UNSET
     private var nextId: String? = null
     private var fadeStart = 0L
     private var fadeLength = 0L
-    private var seekAt = 0L
-    private var resynced = false
-    private var joinStart = 0L
     private var loop: Job? = null
 
     private val listener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            when {
-                state == State.Fading && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
-                    main.currentMediaItemIndex == nextIndex -> handOver()
-                state != State.Idle -> cancel()
-            }
+            if (state != State.Idle) cancel()
         }
 
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
-            if (reason == Player.DISCONTINUITY_REASON_SEEK && (state == State.Ready || state == State.Fading)) cancel()
+            if (reason == Player.DISCONTINUITY_REASON_SEEK && state != State.Idle) cancel()
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (!playWhenReady) cancel()
         }
 
-        override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
-            if ((state == State.Ready || state == State.Fading) && !nextIsUnchanged()) cancel()
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            // Once fading, the incoming song is already the current one: queue edits don't touch it.
+            if (state == State.Ready && !nextIsUnchanged()) cancel()
         }
     }
 
@@ -84,7 +94,7 @@ class Crossfader(
         main.addListener(listener)
         loop = scope.launch {
             while (isActive) {
-                delay(if (state == State.Fading || state == State.HandingOver) FRAME_MS else TICK_MS)
+                delay(if (state == State.Fading) FRAME_MS else TICK_MS)
                 tick()
             }
         }
@@ -96,10 +106,10 @@ class Crossfader(
         main.removeListener(listener)
     }
 
-    /** Stops any fade and puts the main player back at full volume. */
+    /** Stops any fade, dropping the outgoing song, and puts the main player back at full volume. */
     fun cancel() {
-        helper?.release()
-        helper = null
+        other?.release()
+        other = null
         state = State.Idle
         nextIndex = C.INDEX_UNSET
         nextId = null
@@ -114,7 +124,6 @@ class Crossfader(
                 remaining() <= fadeMs -> startFade()
             }
             State.Fading -> fade()
-            State.HandingOver -> join()
         }
     }
 
@@ -142,61 +151,51 @@ class Crossfader(
         player.volume = 0f
         player.setMediaItem(item)
         player.prepare()
-        helper = player
+        other = player
         nextIndex = index
         nextId = item.mediaId
         state = State.Ready
     }
 
+    /**
+     * Gives the incoming player the whole queue, in the same order and modes, with its song as
+     * the current one, and makes it the main player. Adding songs around the one it holds
+     * doesn't interrupt it, so it starts from the very beginning.
+     */
     private fun startFade() {
-        fadeStart = SystemClock.elapsedRealtime()
+        val incoming = other ?: return cancel()
+        if (incoming.playbackState != Player.STATE_READY) return // not loaded yet: start a moment late rather than stall
+        val outgoing = main
+        val count = outgoing.mediaItemCount
+        val items = List(count) { outgoing.getMediaItemAt(it) }
+        incoming.addMediaItems(0, items.subList(0, nextIndex))
+        incoming.addMediaItems(items.subList(nextIndex + 1, count))
+        incoming.playlistMetadata = outgoing.playlistMetadata
+        incoming.repeatMode = outgoing.repeatMode
+        if (outgoing.shuffleModeEnabled) {
+            incoming.setShuffleOrder(DefaultShuffleOrder(outgoing.playOrder().toIntArray(), Random.nextLong()))
+            incoming.shuffleModeEnabled = true
+        }
+
         fadeLength = remaining().coerceAtLeast(MIN_FADE_MS)
-        helper?.play()
+        fadeStart = SystemClock.elapsedRealtime()
+        outgoing.removeListener(listener)
+        outgoing.pauseAtEndOfMediaItems = true // its song ends the fade; it must never go on to the next
+        main = incoming
+        other = outgoing
+        nextIndex = C.INDEX_UNSET
+        nextId = null
+        handOver(incoming, outgoing)
+        incoming.addListener(listener)
         state = State.Fading
+        incoming.play()
     }
 
     private fun fade() {
         val t = ((SystemClock.elapsedRealtime() - fadeStart).toFloat() / fadeLength).coerceIn(0f, 1f)
-        main.volume = cos(t * PI / 2).toFloat()
-        helper?.volume = sin(t * PI / 2).toFloat()
-    }
-
-    /** The first song has ended: send the main player to where the second has got to. */
-    private fun handOver() {
-        val player = helper ?: return cancel()
-        main.volume = 0f
-        player.volume = 1f
-        state = State.HandingOver
-        seekAt = SystemClock.elapsedRealtime()
-        resynced = false
-        joinStart = 0L
-        main.seekTo(player.currentPosition + SEEK_LEAD_MS)
-    }
-
-    /**
-     * Once the main player is playing again, line it up with the second (one more seek if the
-     * first landed off), then overlap the two for a moment and let the second go.
-     */
-    private fun join() {
-        val player = helper ?: return cancel()
-        val now = SystemClock.elapsedRealtime()
-        if (now - seekAt > HANDOVER_TIMEOUT_MS) return cancel()
-        if (joinStart == 0L) {
-            if (!main.isPlaying || main.playbackState != Player.STATE_READY) return
-            val drift = player.currentPosition - main.currentPosition
-            if (abs(drift) > MAX_DRIFT_MS && !resynced) {
-                resynced = true
-                val took = now - seekAt
-                seekAt = now
-                main.seekTo(player.currentPosition + took)
-                return
-            }
-            joinStart = now
-        }
-        val t = ((now - joinStart).toFloat() / JOIN_MS).coerceIn(0f, 1f)
         main.volume = sin(t * PI / 2).toFloat()
-        player.volume = cos(t * PI / 2).toFloat()
-        if (t >= 1f) cancel()
+        other?.volume = cos(t * PI / 2).toFloat()
+        if (t >= 1f) cancel() // the outgoing song is over (or all but silent): let its player go
     }
 
     private companion object {
@@ -204,10 +203,18 @@ class Crossfader(
         const val FRAME_MS = 20L
         const val PREPARE_AHEAD_MS = 3_000L
         const val MIN_FADE_MS = 500L
-        /** Rough time a seek in a local file takes, so the main player lands level with the second. */
-        const val SEEK_LEAD_MS = 60L
-        const val MAX_DRIFT_MS = 40L
-        const val JOIN_MS = 80L
-        const val HANDOVER_TIMEOUT_MS = 2_000L
     }
+}
+
+/** The queue's window indices in the order they play, shuffled or not. */
+internal fun Player.playOrder(): List<Int> {
+    val timeline = currentTimeline
+    val shuffle = shuffleModeEnabled
+    val order = ArrayList<Int>(timeline.windowCount)
+    var index = if (timeline.isEmpty) C.INDEX_UNSET else timeline.getFirstWindowIndex(shuffle)
+    while (index != C.INDEX_UNSET) {
+        order += index
+        index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, shuffle)
+    }
+    return order
 }
