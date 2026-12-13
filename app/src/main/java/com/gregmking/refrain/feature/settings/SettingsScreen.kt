@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -66,7 +67,6 @@ import com.gregmking.refrain.core.ui.segmentShape
 import com.gregmking.refrain.library.scan.ScanState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
 private const val PRIVACY_POLICY_URL = "https://github.com/gregmking/Refrain/blob/main/PRIVACY.md"
 
@@ -288,7 +288,7 @@ private fun lastSynced(at: Long): String {
     if (now - at < DateUtils.MINUTE_IN_MILLIS) return stringResource(R.string.last_synced_just_now)
     val ago = DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS).toString()
     // "Last synced 5 minutes ago": English writes the relative time in lower case mid-sentence.
-    val inSentence = if (Locale.getDefault().language == "en") ago.replaceFirstChar(Char::lowercase) else ago
+    val inSentence = if (LocalConfiguration.current.locales[0].language == "en") ago.replaceFirstChar(Char::lowercase) else ago
     return stringResource(R.string.last_synced, inSentence)
 }
 
