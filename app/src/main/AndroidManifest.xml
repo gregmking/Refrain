@@ -16,6 +16,9 @@
         <intent>
             <action android:name="android.media.action.DISPLAY_AUDIO_EFFECT_CONTROL_PANEL" />
         </intent>
+        <!-- Android Auto, to check a caller using its name really is it (CarIds.isCar). -->
+        <package android:name="com.google.android.projection.gearhead" />
+        <package android:name="com.android.car.media" />
     </queries>
 
     <application
@@ -36,6 +39,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- "Play ... on Refrain" from the Assistant on the phone (MainActivity.handleVoiceRequest).
+                 Android Auto's voice requests reach the session directly (onSetMediaItems). -->
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
 
         <!-- Playback. Exported so system media controls, Bluetooth and the resume card can reach it;
@@ -54,11 +63,6 @@
                 <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="androidx.media3.session.MediaSessionService" />
                 <action android:name="android.media.browse.MediaBrowserService" />
-            </intent-filter>
-            <!-- "Play ... on Refrain" from the Assistant in Auto; handled by the session (onSetMediaItems). -->
-            <intent-filter>
-                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
-                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </service>
 

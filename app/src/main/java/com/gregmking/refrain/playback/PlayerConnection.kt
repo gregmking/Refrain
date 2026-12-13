@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
 import android.util.Log
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
@@ -107,6 +108,21 @@ class PlayerConnection @Inject constructor(
         scope.launch(Dispatchers.Main) {
             val controller = _player.filterNotNull().first() as MediaController
             controller.sendCustomCommand(command, args)
+        }
+    }
+
+    /**
+     * A voice request made on the phone ("play Cloudkicker on Refrain"): handed to the session as
+     * a search, the same way Android Auto's arrive (PlaybackService.onSetMediaItems).
+     */
+    fun playFromSearch(query: String, extras: Bundle) {
+        connect()
+        scope.launch(Dispatchers.Main) {
+            val controller = _player.filterNotNull().first() as MediaController
+            val request = MediaItem.RequestMetadata.Builder().setSearchQuery(query).setExtras(extras).build()
+            controller.setMediaItem(MediaItem.Builder().setRequestMetadata(request).build())
+            controller.prepare()
+            controller.play()
         }
     }
 

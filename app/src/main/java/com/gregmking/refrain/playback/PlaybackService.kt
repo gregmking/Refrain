@@ -612,8 +612,12 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun MediaSession.ControllerInfo.isOurs() = packageName == this@PlaybackService.packageName || isTrusted
 
-    /** Android Auto: may browse the library and play from it, but gets none of the app's own commands. */
-    private fun MediaSession.ControllerInfo.isCar() = packageName in CarIds.CAR_PACKAGES
+    /**
+     * Android Auto: may browse the library and play from it, plus shuffle and repeat, but gets
+     * none of the app's other commands. Checked to really be Auto (see [CarIds.isCar]).
+     */
+    private fun MediaSession.ControllerInfo.isCar() =
+        packageName in CarIds.CAR_PACKAGES && (isTrusted || CarIds.isCar(this@PlaybackService, packageName, uid))
 
     /** Shuffle and repeat as custom buttons in the system media controls. */
     private fun updateMediaButtons() {
@@ -640,8 +644,15 @@ class PlaybackService : MediaLibraryService() {
     private inner class Callback : MediaLibrarySession.Callback {
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
             if (!controller.isOurs()) {
-                val commands = if (controller.isCar()) MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
-                else MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                // Auto shows the shuffle and repeat buttons (see updateMediaButtons) only if it may send them.
+                val commands = if (controller.isCar()) {
+                    MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                        .add(SessionCommand(Commands.TOGGLE_SHUFFLE, Bundle.EMPTY))
+                        .add(SessionCommand(Commands.CYCLE_REPEAT, Bundle.EMPTY))
+                        .build()
+                } else {
+                    MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                }
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                     .setAvailableSessionCommands(commands)
                     .build()
@@ -778,8 +789,9 @@ class PlaybackService : MediaLibraryService() {
 
         /**
          * Something picked in Auto, or asked for by voice ("play Cloudkicker on Refrain"): play it
-         * the way the app would, as the whole album or list from that song. The app itself never
-         * sends media items, so anything else is refused.
+         * the way the app would, as the whole album or list from that song. The app sends media
+         * items only for a voice request made on the phone (MainActivity hands it over), and other
+         * apps aren't allowed to, so ids and queries are all this has to handle.
          */
         override fun onSetMediaItems(
             mediaSession: MediaSession,
@@ -788,13 +800,15 @@ class PlaybackService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
+            // Other apps keep the standard controls (play, pause, skip), but may not load songs.
+            if (!controller.isOurs() && !controller.isCar()) throw SecurityException("Not allowed to set the queue")
             queueGeneration++
             val request = mediaItems.singleOrNull() ?: error("One item at a time")
             val query = request.requestMetadata.searchQuery
             val play = when {
                 request.mediaId.isNotEmpty() -> CarIds.play(request.mediaId)
                 query.isNullOrBlank() -> null
-                else -> car.search(query)
+                else -> car.search(query, request.requestMetadata.extras)
             }
             if (play == null) {
                 // "Play music on Refrain" with nothing named, or nothing found: pick up where you left off.
@@ -820,6 +834,7 @@ class PlaybackService : MediaLibraryService() {
             controller: MediaSession.ControllerInfo,
             mediaItems: MutableList<MediaItem>,
         ): ListenableFuture<MutableList<MediaItem>> = scope.future {
+            if (!controller.isOurs() && !controller.isCar()) throw SecurityException("Not allowed to add songs")
             mediaItems.mapNotNull { CarIds.song(it.mediaId)?.first }.let { queues.songs(it) }.toMutableList()
         }
     }

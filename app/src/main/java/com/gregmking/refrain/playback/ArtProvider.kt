@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.net.Uri
+import android.os.Binder
 import android.os.ParcelFileDescriptor
 import androidx.core.net.toUri
 import java.io.File
@@ -12,7 +13,8 @@ import java.io.FileNotFoundException
 
 /**
  * Album covers for Android Auto. Covers live in Refrain's private files, which Auto can't
- * open, so this hands them out read-only, by file name, to Auto and nothing else.
+ * open, so this hands them out read-only, by file name, to Auto (checked: see [CarIds.isCar])
+ * and nothing else.
  */
 class ArtProvider : ContentProvider() {
     override fun onCreate() = true
@@ -21,7 +23,7 @@ class ArtProvider : ContentProvider() {
         val context = context ?: throw FileNotFoundException()
         if (mode != "r") throw SecurityException("Read-only")
         val caller = callingPackage
-        if (caller != context.packageName && caller !in CarIds.CAR_PACKAGES) throw SecurityException("Not for $caller")
+        if (caller != context.packageName && !CarIds.isCar(context, caller, Binder.getCallingUid())) throw SecurityException("Not for $caller")
         val name = uri.lastPathSegment?.takeIf { NAME.matches(it) } ?: throw FileNotFoundException()
         val file = File(File(context.filesDir, "art"), name)
         if (!file.isFile) throw FileNotFoundException()

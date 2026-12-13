@@ -1,6 +1,9 @@
 package com.gregmking.refrain
 
+import android.app.SearchManager
+import android.content.Intent
 import android.os.Bundle
+import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
@@ -14,6 +17,7 @@ import androidx.compose.ui.unit.Density
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gregmking.refrain.core.design.RefrainTheme
 import com.gregmking.refrain.navigation.AppShell
+import com.gregmking.refrain.playback.PlayerConnection
 import com.gregmking.refrain.settings.SettingsRepository
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.first
@@ -23,6 +27,7 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var settings: SettingsRepository
+    @Inject lateinit var playback: PlayerConnection
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -35,6 +40,20 @@ class MainActivity : ComponentActivity() {
                 DebugDisplayOverride { AppShell() }
             }
         }
+        if (savedInstanceState == null) handleVoiceRequest(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleVoiceRequest(intent)
+    }
+
+    /** "Play … on Refrain" from the Assistant on the phone. */
+    private fun handleVoiceRequest(intent: Intent?) {
+        if (intent?.action != MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) return
+        playback.playFromSearch(intent.getStringExtra(SearchManager.QUERY).orEmpty(), intent.extras ?: Bundle())
+        // Handled: recreating the activity (rotation) mustn't ask again.
+        setIntent(Intent(intent).setAction(Intent.ACTION_MAIN))
     }
 }
 

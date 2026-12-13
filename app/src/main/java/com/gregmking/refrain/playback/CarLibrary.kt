@@ -3,9 +3,12 @@
 package com.gregmking.refrain.playback
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.MediaStore
 import androidx.media3.common.MediaItem
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
@@ -95,15 +98,35 @@ class CarLibrary @Inject constructor(
         CarIds.song(mediaId)?.let { (songId, _) -> queues.songs(listOf(songId)).firstOrNull()?.let(::forCar) }
     }
 
-    /** A spoken request ("play Archspire"): an artist, then an album, then a song by that name. */
-    suspend fun search(query: String): CarIds.Play? = withContext(Dispatchers.IO) {
-        val q = TagNormalizer.sortKey(query.trim())
+    /**
+     * A spoken request ("play Archspire"). The Assistant often says what it heard as well:
+     * [extras] may name the artist, album or song title (MediaStore.EXTRA_MEDIA_*), which are
+     * matched exactly. Otherwise [query] is tried as an artist, then an album, then a song.
+     */
+    suspend fun search(query: String, extras: Bundle? = null): CarIds.Play? = withContext(Dispatchers.IO) {
+        val artist = extras?.getString(MediaStore.EXTRA_MEDIA_ARTIST)?.let(VoiceMatch::key)?.ifEmpty { null }
+        val album = extras?.getString(MediaStore.EXTRA_MEDIA_ALBUM)?.let(VoiceMatch::key)?.ifEmpty { null }
+        val title = extras?.getString(MediaStore.EXTRA_MEDIA_TITLE)?.let(VoiceMatch::key)?.ifEmpty { null }
+        val artists = db.artists().observeAll().first()
+        val byArtist = artist?.let { a -> artists.firstOrNull { VoiceMatch.matches(it.name, a) } }
+        when {
+            title != null -> db.songs().getAll()
+                .filter { VoiceMatch.matches(it.title, title) }
+                .let { found -> found.firstOrNull { byArtist == null || it.artistId == byArtist.id } ?: found.firstOrNull() }
+                ?.let { return@withContext CarIds.Play(PlayContext.Album(it.albumId), it.id, shuffle = false) }
+            album != null -> db.albums().getAll()
+                .filter { VoiceMatch.matches(it.title, album) }
+                .let { found -> found.firstOrNull { byArtist == null || it.artistId == byArtist.id } ?: found.firstOrNull() }
+                ?.let { return@withContext CarIds.Play(PlayContext.Album(it.id), null, shuffle = false) }
+            byArtist != null -> return@withContext CarIds.Play(PlayContext.Artist(byArtist.id), null, shuffle = true)
+        }
+
+        val q = VoiceMatch.key(query)
         if (q.isEmpty()) return@withContext null
-        fun matches(name: String) = TagNormalizer.sortKey(name).let { it == q || it.startsWith("$q ") }
-        db.artists().observeAll().first().firstOrNull { matches(it.name) }?.let { return@withContext CarIds.Play(PlayContext.Artist(it.id), null, shuffle = true) }
-        db.albums().getAll().firstOrNull { matches(it.title) }?.let { return@withContext CarIds.Play(PlayContext.Album(it.id), null, shuffle = false) }
+        artists.firstOrNull { VoiceMatch.matches(it.name, q) }?.let { return@withContext CarIds.Play(PlayContext.Artist(it.id), null, shuffle = true) }
+        db.albums().getAll().firstOrNull { VoiceMatch.matches(it.title, q) }?.let { return@withContext CarIds.Play(PlayContext.Album(it.id), null, shuffle = false) }
         val songs = db.songs().getAll()
-        (songs.firstOrNull { matches(it.title) } ?: songs.firstOrNull { TagNormalizer.sortKey(it.title).contains(q) })
+        (songs.firstOrNull { VoiceMatch.matches(it.title, q) } ?: songs.firstOrNull { VoiceMatch.key(it.title).contains(q) })
             ?.let { CarIds.Play(PlayContext.Album(it.albumId), it.id, shuffle = false) }
     }
 
@@ -162,6 +185,20 @@ object CarIds {
     /** Android Auto on the phone, and the media app in cars that run Android themselves. */
     val CAR_PACKAGES = setOf("com.google.android.projection.gearhead", "com.android.car.media")
 
+    /**
+     * Whether a caller really is Android Auto, not just an app using its name. A name alone could
+     * be taken by a sideloaded app on a phone without Auto; both real ones are part of the system
+     * image (Auto ships built in since Android 10), which no other app can install over. With a
+     * [uid], the name must also belong to that caller.
+     */
+    fun isCar(context: Context, packageName: String?, uid: Int? = null): Boolean {
+        if (packageName == null || packageName !in CAR_PACKAGES) return false
+        val pm = context.packageManager
+        if (uid != null && pm.getPackagesForUid(uid)?.contains(packageName) != true) return false
+        val info = try { pm.getApplicationInfo(packageName, 0) } catch (_: PackageManager.NameNotFoundException) { return false }
+        return info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+    }
+
     const val ROOT = "root"
     const val TAB_ARTISTS = "tab:artists"
     const val TAB_ALBUMS = "tab:albums"
@@ -196,4 +233,16 @@ object CarIds {
         id == SHUFFLE_ALL -> Play(PlayContext.AllSongs, null, shuffle = true)
         else -> song(id)?.let { (songId, ctx) -> Play(ctx, songId, shuffle = false) }
     }
+}
+
+/** How spoken names are compared with the library's. */
+internal object VoiceMatch {
+    /**
+     * Case, accents, punctuation and a leading "the" don't count: "the summer of 69" finds
+     * "Summer of '69", and a name starting with a digit is compared like any other.
+     */
+    fun key(name: String): String = TagNormalizer.identity(name)
+
+    /** The name is [spoken], or starts with it as whole words ("Archspire" finds "Archspire (Live)"). */
+    fun matches(name: String, spoken: String): Boolean = key(name).let { it == spoken || it.startsWith("$spoken ") }
 }

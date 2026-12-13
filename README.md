@@ -7,7 +7,7 @@
 <p align="center">A simple music player for the music files on your phone.<br>No ads, no accounts, no streaming.</p>
 
 <p align="center">
-  <img alt="Android 16+" src="https://img.shields.io/badge/Android-16%2B-2E2470?style=flat">
+  <img alt="Android 14+" src="https://img.shields.io/badge/Android-14%2B-2E2470?style=flat">
   <img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-2E2470?style=flat">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-2E2470?style=flat"></a>
 </p>
@@ -46,7 +46,7 @@ Refrain plays the music you already have: the MP3, FLAC, M4A, Ogg and other audi
 
 Refrain 1.0 is coming to Google Play, with the APK also available on [GitHub Releases](https://github.com/gregmking/Refrain/releases). Until then, you can [build it yourself](#building).
 
-Refrain needs Android 16 or newer.
+Refrain needs Android 14 or newer.
 
 ## Privacy
 
@@ -64,7 +64,7 @@ It goes online for one thing only: when you open the lyrics for a song that has 
 
 ## Building
 
-You'll need [Android Studio](https://developer.android.com/studio) (it brings its own JDK) and a phone on Android 16 or newer. Gradle downloads the Android SDK platform it needs.
+You'll need [Android Studio](https://developer.android.com/studio) (it brings its own JDK) and a phone on Android 14 or newer. Gradle downloads the Android SDK platform it needs.
 
 ```powershell
 .\gradlew.bat installDebug
