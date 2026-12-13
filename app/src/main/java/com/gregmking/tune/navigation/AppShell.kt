@@ -1,5 +1,6 @@
 package com.gregmking.tune.navigation
 
+import androidx.compose.runtime.derivedStateOf
 import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.foundation.layout.offset
@@ -298,9 +299,14 @@ private fun LibraryShell() {
             }
         }
         val flingSpeed = with(density) { SHEET_FLING_VELOCITY.toPx() }
+        // Mostly on screen: its colors, not the page's, sit under the status and nav bars.
+        // Derived, so dragging the sheet doesn't recompose the shell every frame.
+        val sheetCoversBars by remember(screenHeight) { derivedStateOf { nowPlaying && sheetOffset.value < screenHeight / 2 } }
         NowPlayingScreen(
             sheetPlayer,
             seeds,
+            // Mostly on screen: its colors, not the page's, sit under the status and nav bars.
+            coversSystemBars = sheetCoversBars,
             modifier = Modifier
                 // Before the offset, so drag deltas are measured against the screen, not the
                 // moving sheet. Off while closing, so it never catches touches meant for the page.

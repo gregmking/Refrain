@@ -1,5 +1,30 @@
 package com.gregmking.tune.feature.player
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import com.gregmking.tune.core.design.rememberArtEdges
+import com.gregmking.tune.core.design.isDark
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.animation.animateColorAsState
+import android.app.Activity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -58,13 +83,17 @@ import com.gregmking.tune.playback.PlayContext
 import com.gregmking.tune.playback.PlaybackExtras
 
 /**
- * Now Playing (mockup: NowPlaying): source label, big art, title and artist with the shuffle
- * toggle, wavy seek bar, previous / play-pause / next, and the audio output chip.
+ * Now Playing, edge to edge: the cover runs the full width from the top of the screen, never
+ * cropped, and the page below starts at the cover's bottom-edge color and fades into the album
+ * scheme, light or dark to match that edge (the rest of the app keeps the phone's setting).
+ * Below: source label, title and artist with the shuffle toggle, wavy seek bar,
+ * previous / play-pause / next, and the audio output chip.
  */
 @Composable
 fun NowPlayingScreen(
     player: Player,
     seeds: Map<Long, Int>,
+    coversSystemBars: Boolean,
     onCollapse: () -> Unit,
     onAlbum: (Long) -> Unit,
     onArtist: (Long) -> Unit,
@@ -79,8 +108,30 @@ fun NowPlayingScreen(
     val shuffle = rememberShuffleButtonState(player)
     val progress = rememberProgressStateWithTickInterval(player, tickIntervalMs = 100)
     val haptics = rememberHaptics()
-    AlbumTheme(metadata.albumId?.let(seeds::get)) {
+    val artFile = metadata.artFile
+    val edges by rememberArtEdges(artFile)
+    val appDark = MaterialTheme.colorScheme.isDark
+    // Covers with no usable seed (grey, black, white) still get a light or dark neutral scheme.
+    val seed = metadata.albumId?.let(seeds::get) ?: edges?.bottom?.toArgb()
+    val pageDark = edges?.darkPage ?: appDark
+
+    // While the sheet covers the screen the status bar sits on the cover, behind a light scrim, so
+    // its icons are always light; the navigation bar follows the page. Otherwise (and once the
+    // sheet is gone) both follow the app's theme again.
+    val view = LocalView.current
+    DisposableEffect(view, coversSystemBars, pageDark, appDark) {
+        val controller = (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view) }
+        fun appBars() = controller?.run { isAppearanceLightStatusBars = !appDark; isAppearanceLightNavigationBars = !appDark }
+        if (coversSystemBars) controller?.run { isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = !pageDark }
+        else appBars()
+        onDispose { appBars() }
+    }
+
+    AlbumTheme(seed, dark = if (edges != null) pageDark else null) {
     val c = MaterialTheme.colorScheme
+    val edge by animateColorAsState(edges?.bottom ?: c.secondaryContainer, Motion.color(), label = "art-edge")
+    var artBottom by remember { mutableFloatStateOf(0f) }
+    val fade = with(LocalDensity.current) { EDGE_FADE.toPx() }
 
     val sourceKind = source.extras?.getString(PlaybackExtras.CONTEXT_KIND)
     val sourceId = source.extras?.getLong(PlaybackExtras.CONTEXT_ID) ?: 0
@@ -90,46 +141,67 @@ fun NowPlayingScreen(
         else -> null
     }
 
+    CompositionLocalProvider(LocalContentColor provides c.onSurface) {
     Column(
         modifier
-            .fillMaxSize().background(c.surface).windowInsetsPadding(WindowInsets.safeDrawing),
+            .fillMaxSize()
+            .drawBehind {
+                drawRect(c.surface)
+                drawRect(
+                    Brush.verticalGradient(listOf(edge, c.surface), startY = artBottom, endY = artBottom + fade),
+                    topLeft = Offset(0f, artBottom),
+                )
+            },
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onCollapse) {
+        // Full width and square from the very top, under the status bar. On a screen too short for
+        // that plus the controls, the square shrinks to fit rather than cropping the cover.
+        BoxWithConstraints(
+            Modifier
+                .weight(1f, fill = false)
+                .align(Alignment.CenterHorizontally)
+                .aspectRatio(1f)
+                .onSizeChanged { artBottom = it.height.toFloat() },
+        ) {
+            CoverArt(artFile, RectangleShape, maxWidth)
+            // Protection for the status bar: any cover, light or busy, keeps light icons readable.
+            val protection = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() * 2
+            Box(
+                Modifier.fillMaxWidth().height(protection)
+                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.34f), Color.Transparent))),
+            )
+            FilledIconButton(
+                onClick = onCollapse,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = Color.Black.copy(alpha = 0.32f),
+                    contentColor = Color.White,
+                ),
+                modifier = Modifier
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(start = 12.dp, top = 8.dp),
+            ) {
                 Icon(painterResource(AppIcons.KeyboardArrowDown), contentDescription = "Collapse", modifier = Modifier.size(28.dp))
             }
-            Column(
-                Modifier.weight(1f).then(
-                    if (openSource != null) Modifier.clickable(role = Role.Button, onClick = openSource) else Modifier,
-                ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    source.subtitle?.toString().orEmpty(),
-                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
-                    color = c.onSurfaceVariant,
-                )
-                Text(
-                    source.title?.toString().orEmpty(),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.width(48.dp))
         }
 
-        // Art takes what's left so the controls always fit; square when there's room.
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 28.dp), contentAlignment = Alignment.Center) {
-            val side = minOf(maxWidth, maxHeight)
-            CoverArt(
-                metadata.artFile,
-                RoundedCornerShape(32.dp),
-                side,
-                Modifier.shadow(16.dp, RoundedCornerShape(32.dp), ambientColor = c.scrim, spotColor = c.scrim),
+        Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))) {
+        val label = listOfNotNull(
+            source.subtitle?.toString()?.takeIf { it.isNotBlank() },
+            source.title?.toString()?.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+        if (label.isNotEmpty()) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.sp),
+                color = c.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .padding(start = 24.dp, end = 24.dp, top = 20.dp)
+                    .then(if (openSource != null) Modifier.clickable(role = Role.Button, onClick = openSource) else Modifier),
             )
         }
 
-        Row(Modifier.padding(start = 24.dp, end = 24.dp, top = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(
                     metadata.title?.toString().orEmpty(),
@@ -151,7 +223,7 @@ fun NowPlayingScreen(
                 onClick = { haptics.toggle(!on); shuffle.onClick() },
                 enabled = shuffle.isEnabled,
                 shape = RoundedCornerShape(corner),
-                color = if (on) c.secondaryContainer else c.surface,
+                color = if (on) c.secondaryContainer else Color.Transparent,
                 contentColor = if (on) c.onSecondaryContainer else c.onSurfaceVariant,
                 modifier = Modifier.size(52.dp),
             ) {
@@ -225,9 +297,14 @@ fun NowPlayingScreen(
         Box(Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 20.dp), contentAlignment = Alignment.Center) {
             OutputChip()
         }
+        }
+    }
     }
     }
 }
+
+/** How far below the cover its bottom-edge color takes to become the page color. */
+private val EDGE_FADE = 160.dp
 
 private val SQUISH = 12.dp
 

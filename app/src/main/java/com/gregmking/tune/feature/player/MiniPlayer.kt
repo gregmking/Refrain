@@ -1,5 +1,6 @@
 package com.gregmking.tune.feature.player
 
+import com.gregmking.tune.core.design.rememberArtEdges
 import kotlinx.coroutines.CoroutineStart
 import androidx.compose.foundation.layout.heightIn
 import com.gregmking.tune.core.motion.Motion
@@ -75,6 +76,8 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
     val kept = remember { arrayOf(item.mediaMetadata) }
     if (item.mediaItem != null) kept[0] = item.mediaMetadata
     val metadata = kept[0]
+    // Measures the cover's edges ahead of time, so Now Playing opens already in its colors.
+    rememberArtEdges(metadata.artFile)
     val playPause = rememberPlayPauseButtonState(player)
     val progress = rememberProgressStateWithTickCount(player, totalTickCount = 300)
     val haptics = rememberHaptics()

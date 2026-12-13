@@ -17,14 +17,14 @@ import com.gregmking.tune.core.motion.Motion
 
 /**
  * Re-themes [content] from an album's seed color (Now Playing, album page, mini player).
- * With no seed it uses the app's own scheme. Changes between albums
+ * [dark] overrides light/dark (Now Playing follows its cover). With no seed it uses the app's own scheme. Changes between albums
  * animate every color role with the effects spring, never a hard cut (02 §3).
  */
 @Composable
-fun AlbumTheme(seed: Int?, content: @Composable () -> Unit) {
+fun AlbumTheme(seed: Int?, dark: Boolean? = null, content: @Composable () -> Unit) {
     val base = MaterialTheme.colorScheme
-    val dark = base.isDark
-    val target = if (seed != null) remember(seed, dark) { AlbumColors.scheme(seed, dark) } else base
+    val useDark = dark ?: base.isDark
+    val target = if (seed != null) remember(seed, useDark) { AlbumColors.scheme(seed, useDark) } else base
     // The first seed snaps in (a page opening already in its colors); later changes animate.
     var settled by remember { mutableStateOf(false) }
     if (seed != null) SideEffect { settled = true }
