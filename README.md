@@ -81,3 +81,7 @@ The Google Play listing lives in `fastlane/metadata/android/en-US/` in the stand
 
 - Google Sans Flex: SIL Open Font License 1.1 (`app/src/main/res/font/`)
 - Material Symbols Rounded: Apache License 2.0 (`app/src/main/res/drawable/ic_*.xml`)
+
+## License
+
+Refrain is released under the [MIT License](LICENSE). Bundled fonts, icons and libraries keep their own licenses, listed above and in the app under Settings › Open-source licenses.
