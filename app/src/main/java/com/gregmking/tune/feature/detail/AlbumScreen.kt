@@ -2,8 +2,6 @@ package com.gregmking.tune.feature.detail
 
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
-import com.gregmking.tune.core.motion.sharedElement
-import com.gregmking.tune.core.motion.SharedKeys
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -60,7 +58,7 @@ fun AlbumScreen(
                 // The medium image the lists already loaded, so the flying cover is never blank.
                 CoverArt(
                     vm.smallArt(a.artKey), shape, 224.dp,
-                    Modifier.padding(top = 4.dp).sharedElement(SharedKeys.albumArt(a.id)).shadow(16.dp, shape, ambientColor = MaterialTheme.colorScheme.primary, spotColor = MaterialTheme.colorScheme.primary),
+                    Modifier.padding(top = 4.dp).shadow(16.dp, shape, ambientColor = MaterialTheme.colorScheme.primary, spotColor = MaterialTheme.colorScheme.primary),
                 )
                 Text(
                     a.title,

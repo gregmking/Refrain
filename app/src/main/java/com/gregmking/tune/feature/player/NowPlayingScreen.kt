@@ -3,10 +3,6 @@ package com.gregmking.tune.feature.player
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import com.gregmking.tune.core.motion.sharedElement
-import com.gregmking.tune.core.motion.sharedContainer
-import com.gregmking.tune.core.motion.SharedKeys
-import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -69,7 +65,6 @@ import com.gregmking.tune.playback.PlaybackExtras
 fun NowPlayingScreen(
     player: Player,
     seeds: Map<Long, Int>,
-    visibility: AnimatedVisibilityScope,
     onCollapse: () -> Unit,
     onAlbum: (Long) -> Unit,
     onArtist: (Long) -> Unit,
@@ -97,7 +92,6 @@ fun NowPlayingScreen(
 
     Column(
         modifier
-            .sharedContainer(SharedKeys.PLAYER, RoundedCornerShape(22.dp), visibility, scaleContent = true)
             .fillMaxSize().background(c.surface).windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -131,7 +125,7 @@ fun NowPlayingScreen(
                 metadata.artFile,
                 RoundedCornerShape(32.dp),
                 side,
-                Modifier.sharedElement(SharedKeys.PLAYER_ART, visibility).shadow(16.dp, RoundedCornerShape(32.dp), ambientColor = c.scrim, spotColor = c.scrim),
+                Modifier.shadow(16.dp, RoundedCornerShape(32.dp), ambientColor = c.scrim, spotColor = c.scrim),
             )
         }
 

@@ -1,8 +1,6 @@
 package com.gregmking.tune.core.ui
 
 import androidx.compose.ui.text.style.TextOverflow
-import com.gregmking.tune.core.motion.sharedContainer
-import com.gregmking.tune.core.motion.SharedKeys
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,7 +43,6 @@ fun LibraryTopBar(
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
                 .weight(1f)
-                .sharedContainer(SharedKeys.SEARCH_BAR, CircleShape)
                 .height(56.dp),
         ) {
             Row(

@@ -3,8 +3,6 @@ package com.gregmking.tune.feature.detail
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
-import com.gregmking.tune.core.motion.sharedElement
-import com.gregmking.tune.core.motion.SharedKeys
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -65,7 +63,7 @@ fun ArtistScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                CoverArt(vm.smallArt(a.artKey), CircleShape, 112.dp, Modifier.sharedElement(SharedKeys.artistArt(a.id)))
+                CoverArt(vm.smallArt(a.artKey), CircleShape, 112.dp)
                 Column {
                     Text(a.name, style = MaterialTheme.typography.headlineMedium, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
                     Text(

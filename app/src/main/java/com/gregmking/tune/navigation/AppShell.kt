@@ -1,5 +1,6 @@
 package com.gregmking.tune.navigation
 
+import androidx.compose.ui.unit.IntOffset
 import com.gregmking.tune.core.motion.rememberExitFadeNavEntryDecorator
 import androidx.compose.animation.ExitTransition
 import kotlinx.coroutines.CoroutineStart
@@ -15,7 +16,6 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.animation.core.Animatable
-import com.gregmking.tune.core.motion.LocalSharedTransitionScope
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.remember
@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.SharedTransitionLayout
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
@@ -139,8 +138,8 @@ private fun LibraryShell() {
     var nowPlaying by rememberSaveable { mutableStateOf(false) }
     // Closing Now Playing by gesture (02 §3): drag the sheet down, or the predictive back swipe.
     // Both shrink and round the sheet with the finger, tick once at the collapse point, and on
-    // release either collapse into the mini player or spring back. The transform stays put while
-    // the sheet collapses, so the container transform starts from where the finger left it.
+    // release either slide away or spring back. The transform stays put while the sheet slides
+    // away, so it leaves from where the finger let go.
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
     val sheetDrag = remember { Animatable(0f) }
@@ -179,8 +178,6 @@ private fun LibraryShell() {
     fun push(route: NavKey) = backStack.add(route)
     fun pop() { backStack.removeLastOrNull() }
 
-    SharedTransitionLayout {
-    CompositionLocalProvider(LocalSharedTransitionScope provides this) {
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.page,
@@ -215,7 +212,6 @@ private fun LibraryShell() {
         NavDisplay(
             backStack = backStack,
             onBack = { pop() },
-            sharedTransitionScope = this@SharedTransitionLayout,
             transitionSpec = {
                 (fadeIn(effects) + scaleIn(effects, initialScale = 0.96f)) togetherWith ExitTransition.None
             },
@@ -247,13 +243,16 @@ private fun LibraryShell() {
         )
     }
 
-    // Now Playing covers the whole app, nav bar included, and grows out of the mini player.
+    // Now Playing covers the whole app, nav bar included, and slides up over it like a sheet.
+    // It moves by placement, not a drawn-only transform, so touches always land on what's
+    // visible: the moment it starts sliding away, the page uncovered above it takes touches.
     val current = player
     val density = LocalDensity.current
+    val sheetSpec = MaterialTheme.motionScheme.defaultEffectsSpec<IntOffset>()
     AnimatedVisibility(
         visible = nowPlaying && current != null,
-        enter = fadeIn(effects),
-        exit = fadeOut(effects),
+        enter = slideInVertically(sheetSpec) { it },
+        exit = slideOutVertically(sheetSpec) { it },
     ) {
         current?.let {
             // Registered here, when Now Playing opens, so it outranks the page navigation's own
@@ -274,7 +273,6 @@ private fun LibraryShell() {
             NowPlayingScreen(
                 it,
                 seeds,
-                visibility = this,
                 modifier = Modifier
                     .onSizeChanged { size -> sheetHeight = size.height.toFloat().coerceAtLeast(1f) }
                     .draggable(
@@ -309,8 +307,6 @@ private fun LibraryShell() {
                 onArtist = { id -> nowPlaying = false; if (backStack.lastOrNull() != ArtistRoute(id)) push(ArtistRoute(id)) },
             )
         }
-    }
-    }
     }
     }
 }

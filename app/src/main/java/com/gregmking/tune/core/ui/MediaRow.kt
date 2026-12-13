@@ -14,7 +14,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.gregmking.tune.core.motion.sharedElement
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -41,8 +40,6 @@ fun MediaRow(
     leading: (@Composable () -> Unit)? = null,
     trailing: String? = null,
     titleColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
-    /** Shared-element key for the art, so it flies into the page this row opens. */
-    artKey: Any? = null,
 ) {
     Surface(
         onClick = onClick,
@@ -61,7 +58,7 @@ fun MediaRow(
         ) {
             leading?.invoke()
             if (showArt) {
-                CoverArt(art, if (circleArt) CircleShape else RoundedCornerShape(if (artSize < 52.dp) 10.dp else 12.dp), artSize, Modifier.sharedElement(artKey))
+                CoverArt(art, if (circleArt) CircleShape else RoundedCornerShape(if (artSize < 52.dp) 10.dp else 12.dp), artSize)
             }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, color = titleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -97,8 +94,7 @@ fun MediaRow(
     artSize: Dp = 56.dp,
     leading: (@Composable () -> Unit)? = null,
     trailing: String? = null,
-    artKey: Any? = null,
 ) = MediaRow(
     AnnotatedString(title), subtitle?.let(::AnnotatedString), index, count, onClick, modifier,
-    art, showArt, circleArt, artSize, leading, trailing, artKey = artKey,
+    art, showArt, circleArt, artSize, leading, trailing,
 )

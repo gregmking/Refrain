@@ -16,12 +16,10 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 /**
  * Fades out the page you leave, and lets touches through it once it has faded.
  *
- * Going back, Navigation 3 keeps the page you left on top until its whole transition ends,
- * and that includes the album or artist art flying back into the list, which takes a beat
- * longer than the page's own fade. Until then the invisible page took every touch, so the
- * list underneath couldn't be scrolled. Here the page does its exit fade itself; once it's
- * fully faded it clips to nothing, which also takes it out of touch handling. The art keeps
- * flying, since shared elements draw in the transition overlay, outside the page.
+ * Going back, Navigation 3 keeps the page you left on top until its transition ends. Faded
+ * out but still there, it would take every touch meant for the page underneath. Here the page
+ * does its exit fade itself, and once fully faded it clips to nothing, which also takes it
+ * out of touch handling, so no page transition ever holds up scrolling or taps.
  *
  * Use this instead of a fadeOut in NavDisplay's transition specs.
  */

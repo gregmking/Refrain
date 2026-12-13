@@ -1,5 +1,6 @@
 package com.gregmking.tune.feature.player
 
+import kotlinx.coroutines.CoroutineStart
 import androidx.compose.foundation.layout.heightIn
 import com.gregmking.tune.core.motion.Motion
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -23,9 +24,6 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.animation.core.Animatable
-import com.gregmking.tune.core.motion.sharedElement
-import com.gregmking.tune.core.motion.sharedContainer
-import com.gregmking.tune.core.motion.SharedKeys
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
@@ -92,7 +90,8 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
     val liftSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     val liftState = rememberDraggableState { delta ->
         rawLift = (rawLift + delta).coerceAtMost(0f)
-        scope.launch { lift.snapTo(rubberBand(rawLift, openAt * 1.6f)) }
+        // Snap now: a queued snap landing after release would cancel the settle (see AppShell).
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { lift.snapTo(rubberBand(rawLift, openAt * 1.6f)) }
         openLatch.update(-rawLift > openAt)
     }
     // The card rises in from below when playback first starts, and sinks away when it ends.
@@ -119,7 +118,6 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
             .graphicsLayer { translationY = lift.value },
     ) {
     AnimatedVisibility(visible = !expanded, enter = fadeIn(), exit = fadeOut()) {
-    val visibility = this
     AlbumTheme(metadata.albumId?.let(seeds::get)) {
     val c = MaterialTheme.colorScheme
 
@@ -129,7 +127,7 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
         color = c.primaryContainer,
         contentColor = c.onPrimaryContainer,
         shadowElevation = 2.dp,
-        modifier = Modifier.sharedContainer(SharedKeys.PLAYER, RoundedCornerShape(22.dp), visibility).fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Box {
             Row(
@@ -137,7 +135,7 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                CoverArt(metadata.artFile, RoundedCornerShape(12.dp), 48.dp, Modifier.skipSwipeContent(swipe).sharedElement(SharedKeys.PLAYER_ART, visibility))
+                CoverArt(metadata.artFile, RoundedCornerShape(12.dp), 48.dp, Modifier.skipSwipeContent(swipe))
                 Column(Modifier.weight(1f).skipSwipeContent(swipe, parallax = 0.6f)) {
                     Text(
                         metadata.title?.toString().orEmpty(),
