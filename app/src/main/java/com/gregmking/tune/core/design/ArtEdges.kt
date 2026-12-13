@@ -14,11 +14,11 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * The color along a cover's bottom edge, for the edge-to-edge Now Playing: the page
- * below the art starts at the bottom edge's color and fades into the album scheme, which is light
- * or dark to match that edge.
+ * The colors along a cover's bottom edge, for Now Playing: [stops] samples the edge left to
+ * right, so the area below the cover carries the cover's own colors straight down before fading
+ * into the album scheme, which is light or dark to match the edge ([bottom], its average).
  */
-data class ArtEdges(val bottom: Color) {
+data class ArtEdges(val bottom: Color, val stops: List<Color>) {
     /** A dark bottom edge fades into a dark page; a light one into a light page. */
     val darkPage: Boolean get() = tone(bottom) < DARK_BELOW
 
@@ -28,7 +28,10 @@ data class ArtEdges(val bottom: Color) {
         /** Already measured: no wait, so a cover seen before never opens on the wrong colors. */
         fun cached(file: File): ArtEdges? = cache.get(file.path)
 
-        /** Averages a thin strip along the bottom edge, decoding only that strip at low resolution. */
+        /**
+         * Averages a thin strip along the bottom edge, in [STOPS] slices left to right and as a
+         * whole, decoding only that strip.
+         */
         suspend fun of(file: File): ArtEdges? = cached(file) ?: withContext(Dispatchers.IO) {
             runCatching {
                 val decoder = BitmapRegionDecoder.newInstance(file.path) ?: return@runCatching null
@@ -36,21 +39,29 @@ data class ArtEdges(val bottom: Color) {
                     val w = decoder.width
                     val h = decoder.height
                     val strip = (h * STRIP).toInt().coerceAtLeast(1)
-                    fun average(rect: Rect): Color {
-                        val options = BitmapFactory.Options().apply { inSampleSize = 4 }
-                        val bitmap = decoder.decodeRegion(rect, options)
-                        try {
-                            val pixels = IntArray(bitmap.width * bitmap.height)
-                            bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-                            var r = 0L; var g = 0L; var b = 0L
-                            for (p in pixels) { r += (p shr 16) and 0xff; g += (p shr 8) and 0xff; b += p and 0xff }
-                            val n = pixels.size.coerceAtLeast(1)
+                    val options = BitmapFactory.Options().apply { inSampleSize = 2 }
+                    val bitmap = decoder.decodeRegion(Rect(0, h - strip, w, h), options)
+                    try {
+                        val bw = bitmap.width
+                        val bh = bitmap.height
+                        val pixels = IntArray(bw * bh)
+                        bitmap.getPixels(pixels, 0, bw, 0, 0, bw, bh)
+                        fun average(from: Int, until: Int): Color {
+                            var r = 0L; var g = 0L; var b = 0L; var n = 0
+                            for (y in 0 until bh) for (x in from until until) {
+                                val p = pixels[y * bw + x]
+                                r += (p shr 16) and 0xff; g += (p shr 8) and 0xff; b += p and 0xff; n++
+                            }
+                            n = n.coerceAtLeast(1)
                             return Color((r / n).toInt(), (g / n).toInt(), (b / n).toInt())
-                        } finally {
-                            bitmap.recycle()
                         }
+                        val stops = List(STOPS) { i ->
+                            average(i * bw / STOPS, ((i + 1) * bw / STOPS).coerceAtLeast(i * bw / STOPS + 1).coerceAtMost(bw))
+                        }
+                        ArtEdges(bottom = average(0, bw), stops = stops)
+                    } finally {
+                        bitmap.recycle()
                     }
-                    ArtEdges(bottom = average(Rect(0, h - strip, w, h)))
                 } finally {
                     decoder.recycle()
                 }
@@ -62,7 +73,8 @@ data class ArtEdges(val bottom: Color) {
             return Hct.fromInt(argb).tone
         }
 
-        private const val STRIP = 0.03f
+        const val STOPS = 16
+        private const val STRIP = 0.015f
         private const val DARK_BELOW = 50.0
     }
 }
