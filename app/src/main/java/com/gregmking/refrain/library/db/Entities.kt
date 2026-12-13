@@ -26,6 +26,8 @@ data class SongEntity(
     val relativePath: String,
     val fileName: String,
     val dateModified: Long,
+    /** When the file arrived on the phone (MediaStore DATE_ADDED, seconds), for "date added" sorting. */
+    @ColumnInfo(defaultValue = "0") val dateAdded: Long = 0,
     val size: Long,
     val mime: String?,
     val title: String,
@@ -81,4 +83,4 @@ data class SearchEntry(
 )
 
 /** Just enough of a song row to decide whether it changed. */
-data class SongFingerprint(val id: Long, val dateModified: Long, val size: Long)
+data class SongFingerprint(val id: Long, val dateModified: Long, val size: Long, val dateAdded: Long)

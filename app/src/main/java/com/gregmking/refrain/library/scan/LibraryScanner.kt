@@ -68,6 +68,9 @@ class LibraryScanner @Inject constructor(
                 val old = stored[row.id]
                 old == null || old.dateModified != row.dateModified || old.size != row.size
             }
+            // Songs stored before dates added were kept (or whose date changed) just get the date.
+            val readIds = toRead.mapTo(HashSet()) { it.id }
+            val newDates = wanted.filter { row -> row.id !in readIds && stored[row.id]?.let { it.dateAdded != row.dateAdded } == true }
             val wantedIds = wanted.mapTo(HashSet()) { it.id }
             val removed = stored.keys.filter { it !in wantedIds }
             val added = toRead.count { it.id !in stored }
@@ -81,6 +84,7 @@ class LibraryScanner @Inject constructor(
             db.withTransaction {
                 removed.chunked(900).forEach { db.songs().deleteByIds(it) }
                 read.chunked(500).forEach { db.songs().upsertAll(it) }
+                newDates.forEach { db.songs().setDateAdded(it.id, it.dateAdded) }
                 if (read.isNotEmpty() || removed.isNotEmpty()) rebuildAggregates()
             }
 
@@ -130,6 +134,7 @@ class LibraryScanner @Inject constructor(
                         relativePath = row.relativePath,
                         fileName = row.fileName,
                         dateModified = row.dateModified,
+                        dateAdded = row.dateAdded,
                         size = row.size,
                         mime = row.mime,
                         title = t.title,

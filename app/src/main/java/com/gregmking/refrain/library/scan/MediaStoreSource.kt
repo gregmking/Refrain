@@ -15,6 +15,7 @@ data class AudioRow(
     val fileName: String,
     val size: Long,
     val dateModified: Long,
+    val dateAdded: Long,
     val durationMs: Long,
     val mime: String?,
     val storeTags: RawTags,
@@ -40,6 +41,7 @@ class MediaStoreSource @Inject constructor(private val resolver: ContentResolver
             MediaStore.Audio.Media.CD_TRACK_NUMBER,
             MediaStore.Audio.Media.DISC_NUMBER,
             MediaStore.Audio.Media.YEAR,
+            MediaStore.Audio.Media.DATE_ADDED,
         )
         val rows = ArrayList<AudioRow>()
         resolver.query(collection, projection, null, null, null)?.use { c ->
@@ -53,6 +55,7 @@ class MediaStoreSource @Inject constructor(private val resolver: ContentResolver
                     fileName = s(2) ?: "",
                     size = c.getLong(3),
                     dateModified = c.getLong(4),
+                    dateAdded = c.getLong(14),
                     durationMs = c.getLong(5),
                     mime = s(6),
                     storeTags = RawTags(

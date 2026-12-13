@@ -41,6 +41,7 @@ object AppModule {
         Room.databaseBuilder(context, RefrainDatabase::class.java, "refrain.db")
             // Upgrades always migrate (see RefrainDatabase), so the folder choices survive. Only a
             // downgrade, which a release never does, starts over with an empty database.
+            .addMigrations(*RefrainDatabase.MIGRATIONS)
             .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
             .build()
 

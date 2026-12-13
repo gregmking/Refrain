@@ -8,6 +8,9 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.gregmking.refrain.core.design.ThemeMode
+import com.gregmking.refrain.library.model.AlbumSort
+import com.gregmking.refrain.library.model.ArtistSort
+import com.gregmking.refrain.library.model.SongSort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -65,6 +68,18 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
         store.edit { it[ONBOARDED] = true }
     }
 
+    /** How each library tab is ordered. */
+    val artistSort: Flow<ArtistSort> = store.data.map { enumOr(it[ARTIST_SORT], ArtistSort.Name) }.distinctUntilChanged()
+    val albumSort: Flow<AlbumSort> = store.data.map { enumOr(it[ALBUM_SORT], AlbumSort.Title) }.distinctUntilChanged()
+    val songSort: Flow<SongSort> = store.data.map { enumOr(it[SONG_SORT], SongSort.Title) }.distinctUntilChanged()
+
+    suspend fun setArtistSort(sort: ArtistSort) { store.edit { it[ARTIST_SORT] = sort.name } }
+    suspend fun setAlbumSort(sort: AlbumSort) { store.edit { it[ALBUM_SORT] = sort.name } }
+    suspend fun setSongSort(sort: SongSort) { store.edit { it[SONG_SORT] = sort.name } }
+
+    private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
+        enumValues<E>().firstOrNull { it.name == name } ?: default
+
     /** Repeat off, all or one (Player.REPEAT_MODE_*), kept across restarts like any player setting. */
     val repeatMode: Flow<Int> = store.data.map { it[REPEAT_MODE] ?: 0 }.distinctUntilChanged()
 
@@ -107,6 +122,9 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
         val LAST_POSITION = longPreferencesKey("last_position")
         val LAST_SHUFFLE = booleanPreferencesKey("last_shuffle")
         val REPEAT_MODE = intPreferencesKey("repeat_mode")
+        val ARTIST_SORT = stringPreferencesKey("sort_artists")
+        val ALBUM_SORT = stringPreferencesKey("sort_albums")
+        val SONG_SORT = stringPreferencesKey("sort_songs")
     }
 }
 

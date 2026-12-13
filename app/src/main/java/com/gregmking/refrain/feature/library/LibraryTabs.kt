@@ -39,6 +39,10 @@ import com.gregmking.refrain.core.ui.sectionLetter
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalMediaActions
 import com.gregmking.refrain.library.db.SongEntity
+import com.gregmking.refrain.library.model.AlbumSort
+import com.gregmking.refrain.library.model.ArtistSort
+import com.gregmking.refrain.library.model.SongSort
+import com.gregmking.refrain.library.model.TagNormalizer
 import java.io.File
 
 
@@ -53,6 +57,7 @@ fun ArtistsTab(
     val artists by vm.artists.collectAsStateWithLifecycle()
     val actions = LocalMediaActions.current
     val scan by vm.scan.collectAsStateWithLifecycle()
+    val sort by vm.artistSort.collectAsStateWithLifecycle()
     val list = artists.orEmpty()
     LibraryScaffold(
         title = stringResource(R.string.artists),
@@ -64,7 +69,10 @@ fun ArtistsTab(
         onSearch = onSearch,
         onSettings = onSettings,
         onShuffle = vm::shuffleAll,
-        sectionLabel = { i -> list.getOrNull(i)?.let { sectionLetter(it.sortName) } },
+        subtitleActions = {
+            SortButton(listOf(ArtistSort.Name to R.string.sort_name, ArtistSort.MostSongs to R.string.sort_most_songs), sort, vm::setArtistSort)
+        },
+        sectionLabel = { i -> if (sort == ArtistSort.Name) list.getOrNull(i)?.let { sectionLetter(it.sortName) } else null },
     ) {
         itemsIndexed(list, key = { _, a -> "row-${a.id}" }, span = { _, _ -> GridItemSpan(maxLineSpan) }, contentType = { _, _ -> "row" }) { i, a ->
             MediaRow(
@@ -93,6 +101,7 @@ fun AlbumsTab(
     val albums by vm.albums.collectAsStateWithLifecycle()
     val scan by vm.scan.collectAsStateWithLifecycle()
     val grid by vm.albumsAsGrid.collectAsStateWithLifecycle()
+    val sort by vm.albumSort.collectAsStateWithLifecycle()
     val actions = LocalMediaActions.current
     fun target(a: com.gregmking.refrain.library.db.AlbumEntity) = ActionTarget.Album(a.id, a.artistId, a.title, a.artistName, vm.smallArt(a.artKey))
     val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
@@ -108,10 +117,29 @@ fun AlbumsTab(
         onSearch = onSearch,
         onSettings = onSettings,
         onShuffle = vm::shuffleAll,
-        sectionLabel = { i -> list.getOrNull(i)?.let { sectionLetter(it.sortTitle) } },
+        sectionLabel = { i ->
+            list.getOrNull(i)?.let { a ->
+                when (sort) {
+                    AlbumSort.Title -> sectionLetter(a.sortTitle)
+                    AlbumSort.Artist -> sectionLetter(TagNormalizer.sortKey(a.artistName))
+                    AlbumSort.Year -> a.year?.toString() ?: "#"
+                    AlbumSort.DateAdded -> null
+                }
+            }
+        },
         subtitleActions = {
+            SortButton(
+                listOf(
+                    AlbumSort.Title to R.string.sort_title,
+                    AlbumSort.Artist to R.string.sort_artist,
+                    AlbumSort.Year to R.string.sort_year,
+                    AlbumSort.DateAdded to R.string.sort_date_added,
+                ),
+                sort,
+                vm::setAlbumSort,
+            )
             // Connected tiles/list toggle. The selected one rounds fully.
-            Row {
+            Row(Modifier.padding(start = 8.dp)) {
                 listOf(true to AppIcons.GridView, false to AppIcons.ViewList).forEachIndexed { i, (isGrid, icon) ->
                     ToggleButton(
                         checked = grid == isGrid,
@@ -156,7 +184,7 @@ fun AlbumsTab(
 /** Songs list items: letter headers between alphabetical groups. */
 private sealed interface SongItem {
     data class Header(val letter: String) : SongItem
-    data class Row(val song: SongEntity, val index: Int, val count: Int, val letter: String) : SongItem
+    data class Row(val song: SongEntity, val index: Int, val count: Int, val letter: String?) : SongItem
 }
 
 @Composable
@@ -166,12 +194,25 @@ fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSearch: () -> Unit,
     val actions = LocalMediaActions.current
     val now = LocalNowPlaying.current
     val scan by vm.scan.collectAsStateWithLifecycle()
+    val sort by vm.songSort.collectAsStateWithLifecycle()
     val artByAlbum = remember(albums) { albums.orEmpty().associate { it.id to it.artKey } }
-    val items = remember(songs) {
+    // Letter headers follow the order: by title, artist or album. Newest first has none.
+    val items = remember(songs, sort) {
+        val list = songs.orEmpty()
         buildList {
-            songs.orEmpty().groupBy { sectionLetter(it.sortTitle) }.forEach { (letter, group) ->
-                add(SongItem.Header(letter))
-                group.forEachIndexed { i, s -> add(SongItem.Row(s, i, group.size, letter)) }
+            if (sort == SongSort.DateAdded) {
+                list.forEachIndexed { i, s -> add(SongItem.Row(s, i, list.size, null)) }
+            } else {
+                list.groupBy { s ->
+                    when (sort) {
+                        SongSort.Artist -> sectionLetter(TagNormalizer.sortKey(s.artist))
+                        SongSort.Album -> sectionLetter(TagNormalizer.sortKey(s.album))
+                        else -> sectionLetter(s.sortTitle)
+                    }
+                }.forEach { (letter, group) ->
+                    add(SongItem.Header(letter))
+                    group.forEachIndexed { i, s -> add(SongItem.Row(s, i, group.size, letter)) }
+                }
             }
         }
     }
@@ -185,6 +226,18 @@ fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSearch: () -> Unit,
         onSearch = onSearch,
         onSettings = onSettings,
         onShuffle = vm::shuffleAll,
+        subtitleActions = {
+            SortButton(
+                listOf(
+                    SongSort.Title to R.string.sort_title,
+                    SongSort.Artist to R.string.sort_artist,
+                    SongSort.Album to R.string.sort_album,
+                    SongSort.DateAdded to R.string.sort_date_added,
+                ),
+                sort,
+                vm::setSongSort,
+            )
+        },
         sectionLabel = { i ->
             when (val item = items.getOrNull(i)) {
                 is SongItem.Header -> item.letter

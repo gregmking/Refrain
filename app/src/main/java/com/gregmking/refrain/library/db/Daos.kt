@@ -25,7 +25,7 @@ interface FolderDao {
 
 @Dao
 interface SongDao {
-    @Query("SELECT id, dateModified, size FROM song")
+    @Query("SELECT id, dateModified, size, dateAdded FROM song")
     suspend fun fingerprints(): List<SongFingerprint>
 
     @Query("SELECT * FROM song")
@@ -38,6 +38,9 @@ interface SongDao {
 
     @Query("SELECT * FROM song ORDER BY sortTitle")
     fun observeAll(): Flow<List<SongEntity>>
+
+    @Query("UPDATE song SET dateAdded = :dateAdded WHERE id = :id")
+    suspend fun setDateAdded(id: Long, dateAdded: Long)
 
     @Query("SELECT * FROM song WHERE id IN (:ids)")
     suspend fun byIds(ids: List<Long>): List<SongEntity>

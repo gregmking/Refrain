@@ -121,4 +121,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // Database migration tests run on the JVM under Robolectric, from the exported schemas.
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }

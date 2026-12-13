@@ -1,0 +1,99 @@
+package com.gregmking.refrain.library.db
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+/**
+ * Every upgrade from the first release keeps the user's folder choices and the stored library.
+ * Each test builds the old database from its schema exported to app/schemas, fills it, then lets
+ * Room open it at the current version: Room runs the migrations and then checks every table
+ * against the current schema, failing if a migration left anything different.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class MigrationTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val name = "migration-test.db"
+
+    @After
+    fun cleanUp() {
+        context.deleteDatabase(name)
+    }
+
+    @Test
+    fun from4_keepsFoldersAndSongs_andAddsDateAdded() {
+        createFromSchema(4) { db ->
+            db.execSQL("INSERT INTO folder (path, enabled, audioCount) VALUES ('Music/', 0, 12)")
+            db.execSQL(
+                "INSERT INTO song (id, uri, folderKey, relativePath, fileName, dateModified, size, mime, title, sortTitle, " +
+                    "artist, album, albumArtistTag, trackNo, discNo, year, durationMs, albumId, artistId) VALUES " +
+                    "(7, 'content://media/7', 'Music/', 'Music/', 'a.flac', 100, 2000, 'audio/flac', 'Song', 'song', " +
+                    "'Artist', 'Album', NULL, 1, 1, 2020, 180000, 3, 4)",
+            )
+        }
+
+        val room = Room.databaseBuilder(context, RefrainDatabase::class.java, name)
+            .addMigrations(*RefrainDatabase.MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val db = room.openHelper.writableDatabase // migrates and validates
+            db.query("SELECT enabled, audioCount FROM folder WHERE path = 'Music/'").use { c ->
+                c.moveToFirst()
+                assertEquals(0, c.getInt(0))
+                assertEquals(12, c.getInt(1))
+            }
+            db.query("SELECT title, albumId, dateAdded FROM song WHERE id = 7").use { c ->
+                c.moveToFirst()
+                assertEquals("Song", c.getString(0))
+                assertEquals(3L, c.getLong(1))
+                assertEquals(0L, c.getLong(2)) // filled in by the next scan
+            }
+        } finally {
+            room.close()
+        }
+    }
+
+    /** The database exactly as [version] created it, from its exported schema, then [fill]. */
+    private fun createFromSchema(version: Int, fill: (SQLiteDatabase) -> Unit) {
+        val schema = JSONObject(File("schemas/${RefrainDatabase::class.java.name}/$version.json").readText())
+            .getJSONObject("database")
+        context.deleteDatabase(name)
+        val db = SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(name).apply { parentFile?.mkdirs() }, null)
+        try {
+            val entities = schema.getJSONArray("entities")
+            for (i in 0 until entities.length()) {
+                val entity = entities.getJSONObject(i)
+                val table = entity.getString("tableName")
+                db.execSQL(entity.getString("createSql").replace("\${TABLE_NAME}", table))
+                entity.optJSONArray("indices")?.let { indices ->
+                    for (j in 0 until indices.length()) {
+                        db.execSQL(indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", table))
+                    }
+                }
+            }
+            schema.optJSONArray("views")?.let { views ->
+                for (i in 0 until views.length()) {
+                    val view = views.getJSONObject(i)
+                    db.execSQL("CREATE VIEW `${view.getString("viewName")}` AS ${view.getString("createSql").substringAfter(" AS ")}")
+                }
+            }
+            val setup = schema.getJSONArray("setupQueries")
+            for (i in 0 until setup.length()) db.execSQL(setup.getString(i))
+            db.version = version
+            fill(db)
+        } finally {
+            db.close()
+        }
+    }
+}

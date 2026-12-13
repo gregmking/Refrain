@@ -10,7 +10,9 @@ import com.gregmking.refrain.R
 import com.gregmking.refrain.library.db.AlbumEntity
 import com.gregmking.refrain.library.db.RefrainDatabase
 import com.gregmking.refrain.library.db.SongEntity
+import com.gregmking.refrain.library.model.Sorting
 import com.gregmking.refrain.library.scan.ArtworkStore
+import com.gregmking.refrain.settings.SettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -26,12 +28,14 @@ class QueueBuilder @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val db: RefrainDatabase,
     private val artwork: ArtworkStore,
+    private val settings: SettingsRepository,
 ) {
     /** Built off the main thread: a whole library is thousands of items. */
     suspend fun build(playContext: PlayContext): Queue = withContext(Dispatchers.IO) {
         val albums = db.albums().getAll().associateBy { it.id }
         val songs = when (playContext) {
-            PlayContext.AllSongs -> db.songs().observeAll().first()
+            // In the Songs tab's order, so the queue follows the list it was started from.
+            PlayContext.AllSongs -> Sorting.songs(db.songs().observeAll().first(), settings.songSort.first())
             is PlayContext.Album -> db.songs().forAlbum(playContext.id)
             is PlayContext.Artist -> db.songs().observeForArtist(playContext.id).first()
         }
