@@ -55,6 +55,11 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
+            <!-- "Play ... on Refrain" from the Assistant in Auto; handled by the session (onSetMediaItems). -->
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </service>
 
         <!-- Album covers for Android Auto's browse screens; only Auto may read them (ArtProvider). -->

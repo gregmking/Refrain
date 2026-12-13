@@ -6,6 +6,7 @@ import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import androidx.core.net.toUri
 import java.io.File
 import java.io.FileNotFoundException
 
@@ -37,6 +38,6 @@ class ArtProvider : ContentProvider() {
         private val NAME = Regex("[A-Za-z0-9_-]+_[ml]\\.webp")
 
         fun uri(context: Context, fileName: String): Uri? =
-            if (NAME.matches(fileName)) Uri.parse("content://${context.packageName}.art/$fileName") else null
+            if (NAME.matches(fileName)) "content://${context.packageName}.art/$fileName".toUri() else null
     }
 }
