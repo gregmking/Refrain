@@ -18,7 +18,9 @@ Everything Refrain keeps is stored in its own private app storage on your phone:
 - lyrics found online, so each song is looked up once
 - your settings, and the song and position you last played
 
-None of it is backed up to the cloud or copied to a new phone. Uninstalling Refrain, or clearing its storage in Android's settings, deletes all of it.
+None of it is backed up to the cloud or copied to a new phone.
+
+If you use Android Auto, Refrain lists your library and album covers to Auto on your phone so you can browse and play from the car's screen. That stays on your phone and in your car. Uninstalling Refrain, or clearing its storage in Android's settings, deletes all of it.
 
 ## What leaves your phone
 
@@ -27,6 +29,8 @@ Refrain connects to the internet for one thing only: looking up lyrics on [LRCLI
 You can turn this off at any time in Settings › Playback › Look up lyrics online. With it off, Refrain makes no internet connections.
 
 Refrain doesn't send your music files, your library, or anything that identifies you to anyone.
+
+**Send feedback** in Settings opens a new issue on GitHub in your browser, with Refrain's version, your Android version and your phone's model filled in. Nothing is sent unless you post it, and you can edit or remove those details first.
 
 ## Children
 

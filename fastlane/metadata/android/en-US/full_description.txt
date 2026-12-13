@@ -3,11 +3,17 @@ Refrain plays the music files stored on your phone. There's no streaming service
 Browse your library by artist, album or song, or search all of it at once. Now Playing shows the album art at full size and takes its colors from the cover, and the rest of the app follows your wallpaper with Material You colors.
 
 Features
-• Artists, albums and songs, from the folders you choose
+• Artists, albums and songs from the folders you choose, plus genres and folders
 • Search across your whole library
-• Synced lyrics, looked up on LRCLIB
-• Shuffle, and swipe the mini player to skip
-• Optional volume normalization
+• Playlists, liked songs, and Recently added and Recently played
+• Import playlists from .m3u files
+• A queue you can reorder, with Play next and Add to queue
+• Synced lyrics, from the song file or looked up on LRCLIB
+• Gapless playback, and optional crossfade
+• Optional volume normalization, using ReplayGain tags when your files have them
+• Sleep timer
+• Android Auto
+• Layouts for tablets, foldables and landscape
 • Light and dark theme, dynamic color and a themed icon
 
 Privacy

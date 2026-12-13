@@ -25,11 +25,17 @@ Refrain plays the music you already have: the MP3, FLAC, M4A, Ogg and other audi
 
 ## Features
 
-- **Library** by artist, album and song, with album tiles or a list
+- **Library** by artist, album and song, with album tiles or a list, plus genres and folders
 - **Search** across your whole library as you type
+- **Playlists** you make or import from `.m3u` files, liked songs, and Recently added and Recently played
+- **Queue** to reorder, with Play next and Add to queue anywhere
 - **Now Playing** with the album art at full size, in colors taken from the cover
 - **Synced lyrics** from the song file, or looked up on [LRCLIB](https://lrclib.net)
-- **Volume normalization**, if you want it: one fixed adjustment per song, with no compression
+- **Gapless playback**, and crossfade between songs if you want it
+- **Volume normalization**, if you want it: one fixed adjustment per song, from ReplayGain tags when the file has them
+- **Sleep timer**, after a set time or at the end of the song
+- **Android Auto**: browse your library and ask for music by voice in the car
+- **Tablets, foldables and landscape**, with a navigation rail and a two-pane Now Playing
 - **Swipe the mini player** to skip, or swipe it up to open Now Playing
 - **Picks up where you left off**, with the same song, queue and position
 - **System media controls**, Bluetooth and the lock screen, with a shuffle button
