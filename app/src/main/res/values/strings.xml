@@ -66,6 +66,13 @@
     <string name="recently_played">Recently played</string>
     <string name="your_playlists">Your playlists</string>
     <string name="browse">Browse</string>
+    <string name="your_library">Your library</string>
+    <plurals name="hours_of_music">
+        <item quantity="one">%s hour of music</item>
+        <item quantity="other">%s hours of music</item>
+    </plurals>
+    <string name="send_feedback">Send feedback</string>
+    <string name="send_feedback_summary">Report a problem or suggest something on GitHub</string>
     <string name="genres">Genres</string>
     <string name="folders">Folders</string>
     <plurals name="genre_count">

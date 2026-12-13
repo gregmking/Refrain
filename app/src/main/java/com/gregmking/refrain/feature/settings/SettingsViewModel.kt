@@ -9,12 +9,17 @@ import com.gregmking.refrain.library.scan.ScanState
 import com.gregmking.refrain.playback.PlayerConnection
 import com.gregmking.refrain.settings.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+data class LibraryStats(val songs: Int, val albums: Int, val artists: Int, val durationMs: Long)
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -28,6 +33,11 @@ class SettingsViewModel @Inject constructor(
     val themeMode: StateFlow<ThemeMode> = settings.themeMode.state(ThemeMode.System)
     val normalizeVolume: StateFlow<Boolean> = settings.normalizeVolume.state(false)
     val lyricsOnline: StateFlow<Boolean> = settings.lyricsOnline.state(true)
+
+    /** Songs, albums, artists and total length of the library, for Settings › Library. */
+    val stats: StateFlow<LibraryStats?> = combine(library.songs, library.albums, library.artists) { s, al, ar ->
+        LibraryStats(s.size, al.size, ar.size, s.sumOf { it.durationMs })
+    }.flowOn(Dispatchers.Default).state(null)
 
     fun setFolderEnabled(path: String, enabled: Boolean) = library.setFolderEnabled(path, enabled)
     fun rescan() = library.rescan()

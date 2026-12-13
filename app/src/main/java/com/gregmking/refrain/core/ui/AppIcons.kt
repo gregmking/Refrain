@@ -45,6 +45,7 @@ object AppIcons {
     @DrawableRes val Refresh = R.drawable.ic_refresh
     @DrawableRes val ChevronRight = R.drawable.ic_chevron_right
     @DrawableRes val LibraryMusic = R.drawable.ic_library_music
+    @DrawableRes val Feedback = R.drawable.ic_feedback
     @DrawableRes val PlayArrowFilled = R.drawable.ic_play_arrow_fill
     @DrawableRes val Close = R.drawable.ic_close
     @DrawableRes val Contrast = R.drawable.ic_contrast

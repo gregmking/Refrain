@@ -1,5 +1,7 @@
 package com.gregmking.refrain.feature.settings
 
+import android.net.Uri
+import android.os.Build
 import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -49,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -74,6 +77,18 @@ import kotlinx.coroutines.withContext
 
 private const val PRIVACY_POLICY_URL = "https://github.com/gregmking/Refrain/blob/main/PRIVACY.md"
 
+/**
+ * A new GitHub issue, started with the app version, Android version and phone model, which help
+ * with most bug reports. Nothing is sent until the person posts it, and they can edit it first.
+ */
+private fun feedbackUrl(): String {
+    val body = "\n\n---\nRefrain ${BuildConfig.VERSION_NAME} · Android ${Build.VERSION.RELEASE} · ${Build.MANUFACTURER} ${Build.MODEL}"
+    return "https://github.com/gregmking/Refrain/issues/new?body=" + Uri.encode(body)
+}
+
+/** Whole hours, rounding to the nearest. */
+private fun hours(ms: Long) = ((ms + 1_800_000) / 3_600_000).toInt()
+
 /** Settings: Library, Appearance, Playback, About. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -85,6 +100,7 @@ fun SettingsScreen(
 ) {
     val folders by vm.folders.collectAsStateWithLifecycle()
     val synced by vm.lastSyncedAt.collectAsStateWithLifecycle()
+    val stats by vm.stats.collectAsStateWithLifecycle()
     val scan by vm.scan.collectAsStateWithLifecycle()
     val theme by vm.themeMode.collectAsStateWithLifecycle()
     val normalize by vm.normalizeVolume.collectAsStateWithLifecycle()
@@ -101,13 +117,28 @@ fun SettingsScreen(
     SubScreen(stringResource(R.string.settings), onBack) {
         group(R.string.settings_library)
         item {
+            val s = stats
+            SettingRow(
+                icon = AppIcons.LibraryMusic, title = stringResource(R.string.your_library),
+                subtitle = s?.let {
+                    listOf(
+                        count(R.plurals.song_count, it.songs),
+                        count(R.plurals.album_count, it.albums),
+                        count(R.plurals.artist_count, it.artists),
+                        pluralStringResource(R.plurals.hours_of_music, hours(it.durationMs), formatNumber(hours(it.durationMs))),
+                    ).joinToString(" · ")
+                },
+                index = 0, count = 3, onClick = null,
+            )
+        }
+        item {
             SettingRow(
                 icon = AppIcons.Folder, title = stringResource(R.string.music_folders),
                 subtitle = stringResource(
                     R.string.music_folders_summary,
                     formatNumber(on.size), count(R.plurals.folder_count, all.size), count(R.plurals.song_count, on.sumOf { it.audioCount }),
                 ),
-                index = 0, count = 2, onClick = onFolders,
+                index = 1, count = 3, onClick = onFolders,
                 trailing = { Icon(painterResource(AppIcons.ChevronRight), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             )
         }
@@ -126,7 +157,7 @@ fun SettingsScreen(
                     is ScanState.Artwork -> stringResource(R.string.rescan_artwork)
                     ScanState.Idle -> synced?.let { lastSynced(it) } ?: stringResource(R.string.not_synced_yet)
                 },
-                index = 1, count = 2,
+                index = 2, count = 3,
                 onClick = { if (!scanning) { haptics.press(); vm.rescan() } },
                 trailing = { if (scanning) LoadingIndicator(Modifier.size(36.dp)) },
             )
@@ -197,19 +228,27 @@ fun SettingsScreen(
         }
 
         group(R.string.settings_about)
-        item { SettingRow(icon = AppIcons.Info, title = stringResource(R.string.version), subtitle = BuildConfig.VERSION_NAME, index = 0, count = 3, onClick = null) }
+        item { SettingRow(icon = AppIcons.Info, title = stringResource(R.string.version), subtitle = BuildConfig.VERSION_NAME, index = 0, count = 4, onClick = null) }
+        item {
+            val uriHandler = LocalUriHandler.current
+            SettingRow(
+                icon = AppIcons.Feedback, title = stringResource(R.string.send_feedback), subtitle = stringResource(R.string.send_feedback_summary),
+                index = 1, count = 4, onClick = { uriHandler.openUri(feedbackUrl()) },
+                trailing = { Icon(painterResource(AppIcons.OpenInNew), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+            )
+        }
         item {
             val uriHandler = LocalUriHandler.current
             SettingRow(
                 icon = AppIcons.Privacy, title = stringResource(R.string.privacy_policy), subtitle = null,
-                index = 1, count = 3, onClick = { uriHandler.openUri(PRIVACY_POLICY_URL) },
+                index = 2, count = 4, onClick = { uriHandler.openUri(PRIVACY_POLICY_URL) },
                 trailing = { Icon(painterResource(AppIcons.OpenInNew), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             )
         }
         item {
             SettingRow(
                 icon = AppIcons.Description, title = stringResource(R.string.licenses), subtitle = null,
-                index = 2, count = 3, onClick = onLicenses,
+                index = 3, count = 4, onClick = onLicenses,
                 trailing = { Icon(painterResource(AppIcons.ChevronRight), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             )
         }
