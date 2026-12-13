@@ -1,5 +1,6 @@
 package com.gregmking.refrain.core.motion
 
+import android.annotation.SuppressLint
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloat
@@ -23,6 +24,7 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
  *
  * Use this instead of a fadeOut in NavDisplay's transition specs.
  */
+@SuppressLint("RestrictedApi") // Transition.isSeeking, below
 @Composable
 fun <T : Any> rememberExitFadeNavEntryDecorator(
     fade: FiniteAnimationSpec<Float>,
@@ -32,6 +34,8 @@ fun <T : Any> rememberExitFadeNavEntryDecorator(
         val transition = LocalNavAnimatedContentScope.current.transition
         val alpha by transition.animateFloat(
             // A predictive back gesture seeks the transition, so its fade follows the finger.
+            // isSeeking is library-internal but has no public equivalent; the library ships
+            // inside the app, so it can only break at build time, on an update.
             transitionSpec = { if (transition.isSeeking) predictiveFade else fade },
             label = "exit-fade",
         ) { if (it == EnterExitState.PostExit) 0f else 1f }

@@ -3,6 +3,7 @@ package com.gregmking.refrain.core.design
 import android.graphics.Bitmap
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.core.graphics.scale
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.dynamiccolor.MaterialDynamicColors
 import com.materialkolor.hct.Hct
@@ -11,14 +12,14 @@ import com.materialkolor.scheme.SchemeContent
 import com.materialkolor.score.Score
 
 /**
- * Album colors (01 §5, mockup: Now Playing): one seed color per cover, picked the way Android
+ * Album colors: one seed color per cover, picked the way Android
  * picks wallpaper colors (Celebi quantizer + Score), expanded into a full Material scheme that
  * stays close to the artwork (the "content" style Android's own media controls use).
  */
 object AlbumColors {
     /** The cover's seed color, or null for covers with no usable color (grey, black, white). */
     fun seed(bitmap: Bitmap): Int? {
-        val small = Bitmap.createScaledBitmap(bitmap, SAMPLE_PX, SAMPLE_PX, true)
+        val small = bitmap.scale(SAMPLE_PX, SAMPLE_PX)
         val pixels = IntArray(SAMPLE_PX * SAMPLE_PX)
         small.getPixels(pixels, 0, SAMPLE_PX, 0, 0, SAMPLE_PX, SAMPLE_PX)
         if (small !== bitmap) small.recycle()

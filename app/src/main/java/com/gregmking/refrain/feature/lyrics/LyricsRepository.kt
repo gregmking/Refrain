@@ -1,3 +1,5 @@
+@file:OptIn(UnstableApi::class)
+
 package com.gregmking.refrain.feature.lyrics
 
 import android.content.Context
@@ -7,7 +9,9 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.Uri
 import android.util.Log
+import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.metadata.id3.BinaryFrame
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import androidx.media3.extractor.metadata.vorbis.VorbisComment

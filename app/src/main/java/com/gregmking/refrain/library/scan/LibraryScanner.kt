@@ -1,14 +1,14 @@
 package com.gregmking.refrain.library.scan
 
-import android.net.Uri
 import android.util.Log
+import androidx.core.net.toUri
 import androidx.room.withTransaction
 import com.gregmking.refrain.library.db.AlbumEntity
 import com.gregmking.refrain.library.db.ArtistEntity
 import com.gregmking.refrain.library.db.FolderEntity
+import com.gregmking.refrain.library.db.RefrainDatabase
 import com.gregmking.refrain.library.db.SearchEntry
 import com.gregmking.refrain.library.db.SongEntity
-import com.gregmking.refrain.library.db.RefrainDatabase
 import com.gregmking.refrain.library.model.AlbumGrouping
 import com.gregmking.refrain.library.model.FolderRules
 import com.gregmking.refrain.library.model.GroupingInput
@@ -213,7 +213,7 @@ class LibraryScanner @Inject constructor(
                     async(artDispatcher) {
                         val first = songsByAlbum[album.id]
                             ?.minWithOrNull(compareBy({ it.discNo ?: 0 }, { it.trackNo ?: 0 }))
-                        val key = first?.let { art.extract(Uri.parse(it.uri)) }
+                        val key = first?.let { art.extract(it.uri.toUri()) }
                         _state.value = ScanState.Artwork(done.incrementAndGet(), pending.size)
                         album to key
                     }

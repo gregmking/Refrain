@@ -1,38 +1,23 @@
+@file:OptIn(UnstableApi::class)
+
 package com.gregmking.refrain.feature.player
 
-import com.gregmking.refrain.core.design.SECONDARY_TEXT_RATIO
-import com.gregmking.refrain.core.design.TEXT_RATIO
-import com.gregmking.refrain.core.design.readableOn
-import com.gregmking.refrain.core.design.rememberArtEdges
-import kotlinx.coroutines.CoroutineStart
-import androidx.compose.foundation.layout.heightIn
-import com.gregmking.refrain.core.motion.Motion
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.expandVertically
-import kotlinx.coroutines.launch
-import com.gregmking.refrain.core.motion.rubberBand
-import com.gregmking.refrain.core.motion.ThresholdLatch
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
-import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
+import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,45 +25,66 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.state.rememberCurrentMediaItemState
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.media3.ui.compose.state.rememberProgressStateWithTickCount
 import com.gregmking.refrain.core.design.AlbumTheme
+import com.gregmking.refrain.core.design.SECONDARY_TEXT_RATIO
+import com.gregmking.refrain.core.design.TEXT_RATIO
+import com.gregmking.refrain.core.design.readableOn
+import com.gregmking.refrain.core.design.rememberArtEdges
 import com.gregmking.refrain.core.haptics.rememberHaptics
-import com.gregmking.refrain.core.ui.AppIcons
+import com.gregmking.refrain.core.motion.Motion
+import com.gregmking.refrain.core.motion.ThresholdLatch
+import com.gregmking.refrain.core.motion.rubberBand
 import com.gregmking.refrain.core.ui.CoverArt
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 
 /**
- * Mini player above the nav bar (mockup: Main). Tap opens Now Playing, which grows out of it
- * (shared container and artwork). Its slot keeps its height while Now Playing is open, so the
- * page underneath never jumps. Hidden while nothing is loaded.
+ * Mini player above the nav bar. Tap opens Now Playing, which grows out of it (shared
+ * container and artwork). Its slot keeps its height while Now Playing is open, so the page
+ * underneath never jumps. Hidden while nothing is loaded. Swiping sideways skips songs; screen
+ * readers get the same as Next song and Previous song actions.
  */
 @Composable
 fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val item = rememberCurrentMediaItemState(player)
     // Keep showing the last song while the card leaves, so it doesn't blank on the way out.
-    val kept = remember { arrayOf(item.mediaMetadata) }
-    if (item.mediaItem != null) kept[0] = item.mediaMetadata
-    val metadata = kept[0]
+    val lastShown = remember { LastShown(item.mediaMetadata) }
+    val metadata = if (item.mediaItem != null) item.mediaMetadata else lastShown.metadata
+    SideEffect { if (item.mediaItem != null) lastShown.metadata = item.mediaMetadata }
     // Measures the cover's edges ahead of time, so Now Playing opens already in its colors.
     rememberArtEdges(metadata.artFile)
     val playPause = rememberPlayPauseButtonState(player)
@@ -137,7 +143,12 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
         color = c.primaryContainer,
         contentColor = titleColor,
         shadowElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().semantics {
+            customActions = listOf(
+                CustomAccessibilityAction("Next song") { player.seekToNextMediaItem(); true },
+                CustomAccessibilityAction("Previous song") { player.seekToPreviousMediaItem(); true },
+            )
+        },
     ) {
         Box {
             Row(
@@ -191,3 +202,6 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
     }
     }
 }
+
+/** The song the card last showed; written after composition, read while the card leaves. */
+private class LastShown(var metadata: MediaMetadata)

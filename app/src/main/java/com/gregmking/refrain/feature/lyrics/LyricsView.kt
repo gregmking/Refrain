@@ -105,7 +105,7 @@ private fun SyncedLyrics(lines: List<LyricLine>, positionMs: () -> Long, onSeek:
                 )
                 Text(
                     line.text.ifEmpty { "♪" },
-                    style = LINE_STYLE(),
+                    style = lineStyle(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
@@ -134,7 +134,7 @@ private fun PlainLyrics(lines: List<String>, modifier: Modifier) {
             )
         }
         itemsIndexed(lines) { _, line ->
-            Text(line.ifEmpty { " " }, style = LINE_STYLE().copy(fontSize = 22.sp, lineHeight = 29.sp))
+            Text(line.ifEmpty { " " }, style = lineStyle().copy(fontSize = 22.sp, lineHeight = 29.sp))
         }
     }
 }
@@ -182,7 +182,7 @@ private fun Modifier.fadingEdges() = graphicsLayer { compositingStrategy = Compo
     }
 
 @Composable
-private fun LINE_STYLE() = MaterialTheme.typography.headlineSmall.copy(
+private fun lineStyle() = MaterialTheme.typography.headlineSmall.copy(
     fontSize = 26.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp,
 )
 
