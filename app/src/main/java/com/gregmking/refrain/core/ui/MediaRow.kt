@@ -1,5 +1,6 @@
 package com.gregmking.refrain.core.ui
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,10 +15,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.gregmking.refrain.R
 import com.gregmking.refrain.core.design.listItem
 import java.io.File
 
@@ -41,9 +44,10 @@ fun MediaRow(
     titleColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
     /** After the trailing text, such as a drag handle. */
     action: (@Composable () -> Unit)? = null,
+    /** A long press: the actions sheet, where the row has one. */
+    onLongClick: (() -> Unit)? = null,
 ) {
     Surface(
-        onClick = onClick,
         shape = segmentShape(index, count),
         color = MaterialTheme.colorScheme.listItem,
         modifier = modifier
@@ -52,6 +56,12 @@ fun MediaRow(
     ) {
         Row(
             modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                    onLongClickLabel = onLongClick?.let { stringResource(R.string.more_options) },
+                )
                 .heightIn(min = if (showArt) artSize + 16.dp else 56.dp)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -96,7 +106,8 @@ fun MediaRow(
     artSize: Dp = 56.dp,
     leading: (@Composable () -> Unit)? = null,
     trailing: String? = null,
+    onLongClick: (() -> Unit)? = null,
 ) = MediaRow(
     AnnotatedString(title), subtitle?.let(::AnnotatedString), index, count, onClick, modifier,
-    art, showArt, circleArt, artSize, leading, trailing,
+    art, showArt, circleArt, artSize, leading, trailing, onLongClick = onLongClick,
 )

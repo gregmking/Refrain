@@ -64,6 +64,27 @@ internal object Commands {
     /** Moves a song within the queue; [QueueArgs] gives positions in play order, shuffled or not. */
     const val MOVE_IN_QUEUE = "com.gregmking.refrain.MOVE_IN_QUEUE"
     const val RESTORE = "com.gregmking.refrain.RESTORE"
+
+    /** Adds a song, album or artist after the current song or at the end ([EnqueueArgs]). */
+    const val ENQUEUE = "com.gregmking.refrain.ENQUEUE"
+}
+
+/** Arguments of [Commands.ENQUEUE]. A song, or an album or artist as a [PlayContext] kind. */
+internal object EnqueueArgs {
+    const val KIND_SONG = "song"
+    private const val KIND = "kind"
+    private const val ID = "id"
+    private const val NEXT = "next"
+
+    fun bundle(kind: String, id: Long, next: Boolean) = Bundle().apply {
+        putString(KIND, kind)
+        putLong(ID, id)
+        putBoolean(NEXT, next)
+    }
+
+    fun kind(b: Bundle) = b.getString(KIND)
+    fun id(b: Bundle) = b.getLong(ID)
+    fun next(b: Bundle) = b.getBoolean(NEXT)
 }
 
 /** Extras on each song's MediaMetadata, and on the playlist metadata. */

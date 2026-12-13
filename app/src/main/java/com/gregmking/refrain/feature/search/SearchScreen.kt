@@ -1,5 +1,6 @@
 package com.gregmking.refrain.feature.search
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +54,8 @@ import com.gregmking.refrain.core.motion.rememberResponsiveFling
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.CoverArt
 import com.gregmking.refrain.core.ui.MediaRow
+import com.gregmking.refrain.feature.actions.ActionTarget
+import com.gregmking.refrain.feature.actions.LocalMediaActions
 
 /** Search: field in a tonal bar, then Albums, Artists and Songs as you type. */
 @Composable
@@ -64,6 +67,7 @@ fun SearchScreen(
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val albumArt by vm.albumArt.collectAsStateWithLifecycle()
+    val actions = LocalMediaActions.current
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -116,8 +120,19 @@ fun SearchScreen(
                     LazyRow(flingBehavior = rememberResponsiveFling(), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
                         items(r.albums, key = { it.id }) { a ->
                             // Small bottom corners, and captions inset, so the press ripple's shape never clips text.
-                            Surface(onClick = { keyboard?.hide(); onAlbum(a.id) }, shape = RoundedCornerShape(20.dp, 20.dp, 12.dp, 12.dp), color = androidx.compose.ui.graphics.Color.Transparent) {
-                                Column(Modifier.width(128.dp).padding(bottom = 8.dp)) {
+                            Surface(shape = RoundedCornerShape(20.dp, 20.dp, 12.dp, 12.dp), color = androidx.compose.ui.graphics.Color.Transparent) {
+                                Column(
+                                    Modifier
+                                        .combinedClickable(
+                                            onLongClickLabel = stringResource(R.string.more_options),
+                                            onLongClick = {
+                                                keyboard?.hide()
+                                                actions(ActionTarget.Album(a.id, a.artistId, a.title, a.artistName, vm.smallArt(a.artKey)))
+                                            },
+                                        ) { keyboard?.hide(); onAlbum(a.id) }
+                                        .width(128.dp)
+                                        .padding(bottom = 8.dp),
+                                ) {
                                     CoverArt(vm.smallArt(a.artKey), RoundedCornerShape(20.dp), 128.dp)
                                     Text(
                                         highlight(a.title, words, hit),
@@ -147,6 +162,7 @@ fun SearchScreen(
                         subtitle = null,
                         index = i, count = r.artists.size,
                         onClick = { keyboard?.hide(); onArtist(a.id) },
+                        onLongClick = { keyboard?.hide(); actions(ActionTarget.Artist(a.id, a.name, vm.smallArt(a.artKey))) },
                         art = vm.smallArt(a.artKey), circleArt = true, artSize = 44.dp,
                     )
                 }
@@ -154,11 +170,21 @@ fun SearchScreen(
             if (r.songs.isNotEmpty()) {
                 item(contentType = "title") { GroupTitle(stringResource(R.string.songs)) }
                 itemsIndexed(r.songs, key = { _, s -> "song-${s.id}" }) { i, s ->
+                    val plainSubtitle = stringResource(R.string.two_parts, s.artist, s.album)
                     MediaRow(
                         title = highlight(s.title, words, hit),
                         subtitle = highlight(stringResource(R.string.two_parts, s.artist, s.album), words, hit),
                         index = i, count = r.songs.size,
                         onClick = { keyboard?.hide(); vm.playSong(s) },
+                        onLongClick = {
+                            keyboard?.hide()
+                            actions(
+                                ActionTarget.Song(
+                                    s.id, s.albumId, s.artistId, s.title,
+                                    plainSubtitle, vm.smallArt(albumArt[s.albumId]),
+                                ),
+                            )
+                        },
                         art = vm.smallArt(albumArt[s.albumId]), artSize = 44.dp,
                     )
                 }

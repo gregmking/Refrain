@@ -1,5 +1,6 @@
 package com.gregmking.refrain.feature.library
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,6 +35,8 @@ import com.gregmking.refrain.core.ui.CoverArt
 import com.gregmking.refrain.core.ui.MediaRow
 import com.gregmking.refrain.core.ui.count
 import com.gregmking.refrain.core.ui.sectionLetter
+import com.gregmking.refrain.feature.actions.ActionTarget
+import com.gregmking.refrain.feature.actions.LocalMediaActions
 import com.gregmking.refrain.library.db.SongEntity
 import java.io.File
 
@@ -47,6 +50,7 @@ fun ArtistsTab(
     onArtist: (Long) -> Unit,
 ) {
     val artists by vm.artists.collectAsStateWithLifecycle()
+    val actions = LocalMediaActions.current
     val scan by vm.scan.collectAsStateWithLifecycle()
     val list = artists.orEmpty()
     LibraryScaffold(
@@ -70,6 +74,7 @@ fun ArtistsTab(
                 onClick = { onArtist(a.id) },
                 art = vm.smallArt(a.artKey),
                 circleArt = true,
+                onLongClick = { actions(ActionTarget.Artist(a.id, a.name, vm.smallArt(a.artKey))) },
             )
         }
     }
@@ -87,6 +92,8 @@ fun AlbumsTab(
     val albums by vm.albums.collectAsStateWithLifecycle()
     val scan by vm.scan.collectAsStateWithLifecycle()
     val grid by vm.albumsAsGrid.collectAsStateWithLifecycle()
+    val actions = LocalMediaActions.current
+    fun target(a: com.gregmking.refrain.library.db.AlbumEntity) = ActionTarget.Album(a.id, a.artistId, a.title, a.artistName, vm.smallArt(a.artKey))
     val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val haptics = rememberHaptics()
     val list = albums.orEmpty()
@@ -122,7 +129,11 @@ fun AlbumsTab(
         // items don't fly from their list slots to their tile slots.
         if (grid) {
             itemsIndexed(list, key = { _, a -> "tile-${a.id}" }, contentType = { _, _ -> "tile" }) { _, a ->
-                AlbumTile(vm.smallArt(a.artKey), a.title, a.artistName, Modifier.animateItem(fadeInSpec = fade, placementSpec = null, fadeOutSpec = null)) { onAlbum(a.id) }
+                AlbumTile(
+                    vm.smallArt(a.artKey), a.title, a.artistName,
+                    Modifier.animateItem(fadeInSpec = fade, placementSpec = null, fadeOutSpec = null),
+                    onLongClick = { actions(target(a)) },
+                ) { onAlbum(a.id) }
             }
         } else {
             itemsIndexed(list, key = { _, a -> a.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }, contentType = { _, _ -> "row" }) { i, a ->
@@ -134,6 +145,7 @@ fun AlbumsTab(
                     onClick = { onAlbum(a.id) },
                     art = vm.smallArt(a.artKey),
                     modifier = Modifier.animateItem(fadeInSpec = fade, placementSpec = null, fadeOutSpec = null),
+                    onLongClick = { actions(target(a)) },
                 )
             }
         }
@@ -150,6 +162,7 @@ private sealed interface SongItem {
 fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSearch: () -> Unit, onSettings: () -> Unit) {
     val songs by vm.songs.collectAsStateWithLifecycle()
     val albums by vm.albums.collectAsStateWithLifecycle()
+    val actions = LocalMediaActions.current
     val scan by vm.scan.collectAsStateWithLifecycle()
     val artByAlbum = remember(albums) { albums.orEmpty().associate { it.id to it.artKey } }
     val items = remember(songs) {
@@ -191,15 +204,21 @@ fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSearch: () -> Unit,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 8.dp),
                 )
-                is SongItem.Row -> MediaRow(
-                    title = item.song.title,
-                    subtitle = stringResource(R.string.two_parts, item.song.artist, item.song.album),
-                    index = item.index,
-                    count = item.count,
-                    onClick = { vm.playSong(item.song.id) },
-                    art = vm.smallArt(artByAlbum[item.song.albumId]),
-                    artSize = 44.dp,
-                )
+                is SongItem.Row -> {
+                    val s = item.song
+                    val subtitle = stringResource(R.string.two_parts, s.artist, s.album)
+                    val art = vm.smallArt(artByAlbum[s.albumId])
+                    MediaRow(
+                        title = s.title,
+                        subtitle = subtitle,
+                        index = item.index,
+                        count = item.count,
+                        onClick = { vm.playSong(s.id) },
+                        art = art,
+                        artSize = 44.dp,
+                        onLongClick = { actions(ActionTarget.Song(s.id, s.albumId, s.artistId, s.title, subtitle, art)) },
+                    )
+                }
             }
         }
     }
@@ -207,9 +226,20 @@ fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSearch: () -> Unit,
 
 /** Album grid tile. */
 @Composable
-private fun AlbumTile(art: File?, title: String, artist: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, color = androidx.compose.ui.graphics.Color.Transparent, shape = RoundedCornerShape(20.dp), modifier = modifier) {
-        Column(Modifier.padding(bottom = 20.dp)) {
+private fun AlbumTile(
+    art: File?,
+    title: String,
+    artist: String,
+    modifier: Modifier = Modifier,
+    onLongClick: () -> Unit,
+    onClick: () -> Unit,
+) {
+    Surface(color = androidx.compose.ui.graphics.Color.Transparent, shape = RoundedCornerShape(20.dp), modifier = modifier) {
+        Column(
+            Modifier
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = stringResource(R.string.more_options))
+                .padding(bottom = 20.dp),
+        ) {
             BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f)) {
                 CoverArt(art, RoundedCornerShape(20.dp), maxWidth)
             }

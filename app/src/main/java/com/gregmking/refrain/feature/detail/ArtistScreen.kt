@@ -2,6 +2,7 @@ package com.gregmking.refrain.feature.detail
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,8 @@ import com.gregmking.refrain.core.ui.PlayShuffleButtons
 import com.gregmking.refrain.core.ui.count
 import com.gregmking.refrain.core.ui.runningTime
 import com.gregmking.refrain.core.ui.trackLength
+import com.gregmking.refrain.feature.actions.ActionTarget
+import com.gregmking.refrain.feature.actions.LocalMediaActions
 
 /** Artist page: portrait, counts, Play/Shuffle, album carousel, songs. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -58,8 +61,13 @@ fun ArtistScreen(
     val songs by vm.songs.collectAsStateWithLifecycle()
     val albumArt = albums.associate { it.id to it.artKey }
     val albumTitle = albums.associate { it.id to it.title }
+    val actions = LocalMediaActions.current
 
-    DetailScaffold(onBack, contentPadding) {
+    DetailScaffold(
+        onBack,
+        contentPadding,
+        onMore = artist?.let { a -> { actions(ActionTarget.Artist(a.id, a.name, vm.smallArt(a.artKey))) } },
+    ) {
         item(contentType = "header") {
             val a = artist ?: return@item
             Row(
@@ -102,7 +110,14 @@ fun ArtistScreen(
                         Modifier
                             .fillMaxSize()
                             .maskClip(MaterialTheme.shapes.extraLarge)
-                            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.open_album)) { onAlbum(album.id) },
+                            .combinedClickable(
+                                role = Role.Button,
+                                onClickLabel = stringResource(R.string.open_album),
+                                onLongClickLabel = stringResource(R.string.more_options),
+                                onLongClick = {
+                                    actions(ActionTarget.Album(album.id, album.artistId, album.title, album.artistName, vm.smallArt(album.artKey)))
+                                },
+                            ) { onAlbum(album.id) },
                     ) {
                         // No shared element here: carousel items resize as the carousel scrolls, so a cover
                         // flying back has no stable target and would snap into place.
@@ -134,6 +149,9 @@ fun ArtistScreen(
                     index = i,
                     count = songs.size,
                     onClick = { vm.playSong(s.id) },
+                    onLongClick = {
+                        actions(ActionTarget.Song(s.id, s.albumId, s.artistId, s.title, albumTitle[s.albumId] ?: s.album, vm.smallArt(albumArt[s.albumId])))
+                    },
                     art = vm.smallArt(albumArt[s.albumId]),
                     artSize = 44.dp,
                     trailing = trackLength(s.durationMs),

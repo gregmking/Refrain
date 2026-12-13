@@ -30,16 +30,32 @@ class QueueBuilder @Inject constructor(
     /** Built off the main thread: a whole library is thousands of items. */
     suspend fun build(playContext: PlayContext): Queue = withContext(Dispatchers.IO) {
         val albums = db.albums().getAll().associateBy { it.id }
-        val (songs, label, name) = when (playContext) {
-            PlayContext.AllSongs -> Triple(db.songs().observeAll().first(), R.string.playing_from, context.getString(R.string.songs))
-            is PlayContext.Album -> Triple(db.songs().forAlbum(playContext.id), R.string.playing_from_album, albums[playContext.id]?.title ?: "")
-            is PlayContext.Artist -> Triple(
-                db.songs().observeForArtist(playContext.id).first(),
-                R.string.playing_from_artist,
-                db.artists().observe(playContext.id).first()?.name ?: "",
-            )
+        val songs = when (playContext) {
+            PlayContext.AllSongs -> db.songs().observeAll().first()
+            is PlayContext.Album -> db.songs().forAlbum(playContext.id)
+            is PlayContext.Artist -> db.songs().observeForArtist(playContext.id).first()
         }
-        val metadata = MediaMetadata.Builder()
+        // Each album's cover is looked up once, not once per song.
+        val art = HashMap<Long, Uri?>()
+        Queue(songs.map { item(it, albums[it.albumId], art) }, metadata(playContext))
+    }
+
+    /** Songs by id, in the order given; any no longer in the library are left out. */
+    suspend fun songs(ids: List<Long>): List<MediaItem> = withContext(Dispatchers.IO) {
+        val albums = db.albums().getAll().associateBy { it.id }
+        val byId = ids.distinct().chunked(900).flatMap { db.songs().byIds(it) }.associateBy { it.id }
+        val art = HashMap<Long, Uri?>()
+        ids.mapNotNull { id -> byId[id]?.let { item(it, albums[it.albumId], art) } }
+    }
+
+    /** The queue's label ("Playing from album · …") and the context it came from. */
+    suspend fun metadata(playContext: PlayContext): MediaMetadata = withContext(Dispatchers.IO) {
+        val (label, name) = when (playContext) {
+            PlayContext.AllSongs -> R.string.playing_from to context.getString(R.string.songs)
+            is PlayContext.Album -> R.string.playing_from_album to (db.albums().observe(playContext.id).first()?.title ?: "")
+            is PlayContext.Artist -> R.string.playing_from_artist to (db.artists().observe(playContext.id).first()?.name ?: "")
+        }
+        MediaMetadata.Builder()
             .setTitle(name)
             .setSubtitle(context.getString(label))
             .setExtras(Bundle().apply {
@@ -47,9 +63,6 @@ class QueueBuilder @Inject constructor(
                 putLong(PlaybackExtras.CONTEXT_ID, playContext.refId)
             })
             .build()
-        // Each album's cover is looked up once, not once per song.
-        val art = HashMap<Long, Uri?>()
-        Queue(songs.map { item(it, albums[it.albumId], art) }, metadata)
     }
 
     private fun item(song: SongEntity, album: AlbumEntity?, art: HashMap<Long, Uri?>): MediaItem {

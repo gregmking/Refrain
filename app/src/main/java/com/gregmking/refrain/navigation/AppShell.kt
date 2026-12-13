@@ -29,9 +29,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -46,6 +49,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -58,12 +62,17 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.gregmking.refrain.R
 import com.gregmking.refrain.core.design.page
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.motion.ThresholdLatch
 import com.gregmking.refrain.core.motion.rememberExitFadeNavEntryDecorator
 import com.gregmking.refrain.core.motion.rubberBand
+import com.gregmking.refrain.feature.actions.ActionTarget
+import com.gregmking.refrain.feature.actions.LocalMediaActions
+import com.gregmking.refrain.feature.actions.MediaAction
+import com.gregmking.refrain.feature.actions.MediaActionsSheet
 import com.gregmking.refrain.feature.detail.AlbumScreen
 import com.gregmking.refrain.feature.detail.ArtistScreen
 import com.gregmking.refrain.feature.library.AlbumsTab
@@ -209,9 +218,35 @@ private fun LibraryShell() {
     fun push(route: NavKey) = backStack.add(route)
     fun pop() { backStack.removeLastOrNull() }
 
+    // Long-press actions: one sheet for the whole app, opened from any song, album or artist.
+    var actionTarget by remember { mutableStateOf<ActionTarget?>(null) }
+    val snackbars = remember { SnackbarHostState() }
+    val playingNext = stringResource(R.string.playing_next)
+    val addedToQueue = stringResource(R.string.added_to_queue)
+    fun act(target: ActionTarget, action: MediaAction) {
+        when (action) {
+            MediaAction.PlayNext, MediaAction.AddToQueue -> {
+                val next = action == MediaAction.PlayNext
+                playerVm.enqueue(target, next)
+                scope.launch {
+                    snackbars.currentSnackbarData?.dismiss()
+                    snackbars.showSnackbar(if (next) playingNext else addedToQueue)
+                }
+            }
+            MediaAction.GoToAlbum -> (target as? ActionTarget.Song)?.let { push(AlbumRoute(it.albumId)) }
+            MediaAction.GoToArtist -> when (target) {
+                is ActionTarget.Song -> push(ArtistRoute(target.artistId))
+                is ActionTarget.Album -> push(ArtistRoute(target.artistId))
+                is ActionTarget.Artist -> Unit
+            }
+        }
+    }
+
+    CompositionLocalProvider(LocalMediaActions provides { actionTarget = it }) {
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.page,
+        snackbarHost = { SnackbarHost(snackbars) },
         bottomBar = {
             AnimatedVisibility(
                 visible = showNav,
@@ -339,6 +374,16 @@ private fun LibraryShell() {
             onScrubbing = { scrubbing = it },
             onAlbum = { id -> nowPlaying = false; if (backStack.lastOrNull() != AlbumRoute(id)) push(AlbumRoute(id)) },
             onArtist = { id -> nowPlaying = false; if (backStack.lastOrNull() != ArtistRoute(id)) push(ArtistRoute(id)) },
+        )
+    }
+    }
+    actionTarget?.let { target ->
+        MediaActionsSheet(
+            target = target,
+            hereAlbumId = (current as? AlbumRoute)?.id,
+            hereArtistId = (current as? ArtistRoute)?.id,
+            onAction = { act(target, it) },
+            onDismiss = { actionTarget = null },
         )
     }
     }

@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import kotlin.random.Random
@@ -68,6 +69,7 @@ class PlaybackService : MediaLibraryService() {
     @Inject lateinit var settings: SettingsRepository
     @Inject lateinit var loudness: LoudnessStore
     @Inject lateinit var analyzer: LoudnessAnalyzer
+    @Inject lateinit var queueStore: QueueStore
 
     private val scope = MainScope()
     private lateinit var player: ExoPlayer
@@ -75,6 +77,13 @@ class PlaybackService : MediaLibraryService() {
 
     /** Shuffle to switch on once a resumed playlist has been set (see [onPlaybackResumption]). */
     private var pendingShuffle = false
+
+    /** The saved shuffle order to put back with it, if the saved queue was restored whole. */
+    private var pendingOrder: IntArray? = null
+
+    /** Writes the queue to [queueStore] a moment after it changes; one write at a time. */
+    private var savingQueue: Job? = null
+    private val queueDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     /** Songs dropped in a row for being unplayable; past a few, the problem isn't the songs. */
     private var unplayableInARow = 0
@@ -134,6 +143,8 @@ class PlaybackService : MediaLibraryService() {
     override fun onDestroy() {
         // Written before returning: the scope is cancelled next, which would drop a queued save.
         snapshot()?.let { last -> runBlocking { withTimeoutOrNull(1_000) { settings.setLastSession(last) } } }
+        savingQueue?.cancel()
+        queueSnapshot()?.let(queueStore::save)
         session?.run {
             player.release()
             release()
@@ -158,16 +169,88 @@ class PlaybackService : MediaLibraryService() {
         player.play()
     }
 
-    /** The saved session rebuilt as a playlist; also sets its label and queues its shuffle state. */
+    /**
+     * The saved session rebuilt as a playlist: the saved queue, edits and all, or failing that
+     * the album or list it came from. Also sets its label and queues its shuffle state.
+     */
     private suspend fun lastSession(): MediaSession.MediaItemsWithStartPosition? {
         val last = settings.lastSession.first() ?: return null
         val context = PlayContext.of(last.contextKind, last.contextId) ?: return null
-        val queue = queues.build(context)
-        val index = queue.items.indexOfFirst { it.mediaId == last.songId.toString() }
+        val songId = last.songId.toString()
+        val saved = withContext(queueDispatcher) { queueStore.load() }
+        val savedItems = saved?.let { queues.songs(it.songIds) }?.takeIf { items -> items.any { it.mediaId == songId } }
+        val items: List<MediaItem>
+        if (saved != null && savedItems != null) {
+            items = savedItems
+            player.playlistMetadata = queues.metadata(context)
+            // The order only fits if every song is still there.
+            pendingOrder = saved.shuffleOrder?.takeIf { savedItems.size == saved.songIds.size && it.size == savedItems.size }
+        } else {
+            val queue = queues.build(context)
+            items = queue.items
+            player.playlistMetadata = queue.metadata
+            pendingOrder = null
+        }
+        val index = items.indexOfFirst { it.mediaId == songId }
         if (index < 0) return null // the song was deleted or its folder turned off
-        player.playlistMetadata = queue.metadata
         pendingShuffle = last.shuffle
-        return MediaSession.MediaItemsWithStartPosition(queue.items, index, last.positionMs)
+        return MediaSession.MediaItemsWithStartPosition(items, index, last.positionMs)
+    }
+
+    /** The queue as it stands, for [queueStore]. */
+    private fun queueSnapshot(): SavedQueue? {
+        val count = player.mediaItemCount
+        if (count == 0) return null
+        val ids = (0 until count).mapNotNull { player.getMediaItemAt(it).mediaId.toLongOrNull() }
+        if (ids.size != count) return null
+        return SavedQueue(ids, if (player.shuffleModeEnabled) playOrder().toIntArray() else null)
+    }
+
+    private fun saveQueueSoon() {
+        savingQueue?.cancel()
+        savingQueue = scope.launch {
+            delay(300)
+            val queue = queueSnapshot() ?: return@launch
+            withContext(queueDispatcher) { queueStore.save(queue) }
+        }
+    }
+
+    /**
+     * Adds songs after the current one ([next]) or at the end, in play order: shuffled, they're
+     * appended to the list and placed in the shuffle order, so the songs around them keep theirs.
+     * With nothing loaded they become the queue and start playing.
+     */
+    private suspend fun enqueue(items: List<MediaItem>, next: Boolean, context: PlayContext) {
+        if (player.mediaItemCount == 0) {
+            player.setMediaItems(items)
+            player.playlistMetadata = queues.metadata(context)
+            player.shuffleModeEnabled = false
+            player.prepare()
+            player.play()
+            return
+        }
+        if (!player.shuffleModeEnabled) {
+            player.addMediaItems(if (next) player.currentMediaItemIndex + 1 else player.mediaItemCount, items)
+            return
+        }
+        val before = playOrder()
+        val position = before.indexOf(player.currentMediaItemIndex)
+        val start = player.mediaItemCount
+        player.addMediaItems(items)
+        val added = (start until start + items.size).toList()
+        val order = if (next) before.take(position + 1) + added + before.drop(position + 1) else before + added
+        player.setShuffleOrder(DefaultShuffleOrder(order.toIntArray(), Random.nextLong()))
+    }
+
+    /** A new shuffle order, or the saved one when a shuffled session is being restored. */
+    private fun shuffleOrRestoreOrder() {
+        val saved = pendingOrder
+        pendingOrder = null
+        if (saved != null && saved.size == player.mediaItemCount) {
+            player.setShuffleOrder(DefaultShuffleOrder(saved, Random.nextLong()))
+        } else {
+            reshuffle()
+        }
     }
 
     /**
@@ -254,16 +337,20 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
-            if (shuffleModeEnabled) reshuffle()
+            if (shuffleModeEnabled) shuffleOrRestoreOrder()
             updateMediaButtons()
             save()
+            saveQueueSoon()
         }
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) measureUpcoming()
-            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED && pendingShuffle && !timeline.isEmpty) {
+            if (reason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) return
+            measureUpcoming()
+            saveQueueSoon()
+            if (pendingShuffle && !timeline.isEmpty) {
                 pendingShuffle = false
-                if (player.shuffleModeEnabled) reshuffle() else player.shuffleModeEnabled = true
+                // Either way the order comes from shuffleOrRestoreOrder, which uses pendingOrder.
+                if (player.shuffleModeEnabled) shuffleOrRestoreOrder() else player.shuffleModeEnabled = true
             }
         }
 
@@ -370,6 +457,7 @@ class PlaybackService : MediaLibraryService() {
                 .add(SessionCommand(Commands.TOGGLE_SHUFFLE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.CYCLE_REPEAT, Bundle.EMPTY))
                 .add(SessionCommand(Commands.MOVE_IN_QUEUE, Bundle.EMPTY))
+                .add(SessionCommand(Commands.ENQUEUE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.RESTORE, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
@@ -398,6 +486,19 @@ class PlaybackService : MediaLibraryService() {
             Commands.TOGGLE_SHUFFLE -> {
                 player.shuffleModeEnabled = !player.shuffleModeEnabled
                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            Commands.ENQUEUE -> scope.future {
+                val kind = EnqueueArgs.kind(args)
+                val id = EnqueueArgs.id(args)
+                val context = if (kind == EnqueueArgs.KIND_SONG) PlayContext.AllSongs else PlayContext.of(kind, id)
+                val items = when {
+                    kind == EnqueueArgs.KIND_SONG -> queues.songs(listOf(id))
+                    context != null -> queues.build(context).items
+                    else -> emptyList()
+                }
+                if (items.isEmpty() || context == null) return@future SessionResult(SessionError.ERROR_BAD_VALUE)
+                enqueue(items, EnqueueArgs.next(args), context)
+                SessionResult(SessionResult.RESULT_SUCCESS)
             }
             Commands.MOVE_IN_QUEUE -> {
                 val moved = moveInQueue(args.getInt(QueueArgs.FROM, -1), args.getInt(QueueArgs.TO, -1))

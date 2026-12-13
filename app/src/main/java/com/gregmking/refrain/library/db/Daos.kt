@@ -39,6 +39,9 @@ interface SongDao {
     @Query("SELECT * FROM song ORDER BY sortTitle")
     fun observeAll(): Flow<List<SongEntity>>
 
+    @Query("SELECT * FROM song WHERE id IN (:ids)")
+    suspend fun byIds(ids: List<Long>): List<SongEntity>
+
     @Query("SELECT * FROM song WHERE albumId = :albumId ORDER BY discNo, trackNo, sortTitle")
     suspend fun forAlbum(albumId: Long): List<SongEntity>
 

@@ -35,6 +35,8 @@ import com.gregmking.refrain.core.ui.PlayShuffleButtons
 import com.gregmking.refrain.core.ui.count
 import com.gregmking.refrain.core.ui.runningTime
 import com.gregmking.refrain.core.ui.trackLength
+import com.gregmking.refrain.feature.actions.ActionTarget
+import com.gregmking.refrain.feature.actions.LocalMediaActions
 
 /** Album page: big cover, title, artist link, Play/Shuffle, numbered tracks by disc. */
 @Composable
@@ -49,10 +51,16 @@ fun AlbumScreen(
     val songs by vm.songs.collectAsStateWithLifecycle()
     val discs = songs.groupBy { it.discNo ?: 1 }.toSortedMap()
     val multiDisc = discs.size > 1
+    val actions = LocalMediaActions.current
+    val art = album?.let { vm.smallArt(it.artKey) }
 
     AlbumTheme(album?.seedColor) {
     Surface(color = MaterialTheme.colorScheme.page) {
-    DetailScaffold(onBack, contentPadding) {
+    DetailScaffold(
+        onBack,
+        contentPadding,
+        onMore = album?.let { a -> { actions(ActionTarget.Album(a.id, a.artistId, a.title, a.artistName, art)) } },
+    ) {
         item(contentType = "header") {
             val a = album ?: return@item
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -101,6 +109,7 @@ fun AlbumScreen(
                     index = i,
                     count = tracks.size,
                     onClick = { vm.playSong(s.id) },
+                    onLongClick = { actions(ActionTarget.Song(s.id, s.albumId, s.artistId, s.title, s.artist, art)) },
                     showArt = false,
                     leading = {
                         Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {

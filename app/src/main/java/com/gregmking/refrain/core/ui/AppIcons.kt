@@ -12,6 +12,9 @@ object AppIcons {
     @DrawableRes val Repeat = R.drawable.ic_repeat
     @DrawableRes val RepeatOne = R.drawable.ic_repeat_one
     @DrawableRes val Queue = R.drawable.ic_queue_music
+    @DrawableRes val PlayNext = R.drawable.ic_playlist_play
+    @DrawableRes val AddToQueue = R.drawable.ic_playlist_add
+    @DrawableRes val MoreVert = R.drawable.ic_more_vert
     @DrawableRes val DragHandle = R.drawable.ic_drag_handle
     @DrawableRes val RemoveFromQueue = R.drawable.ic_playlist_remove
     @DrawableRes val Person = R.drawable.ic_person

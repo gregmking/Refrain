@@ -67,6 +67,15 @@ class PlayerConnection @Inject constructor(
         }
     }
 
+    /** Adds a song (kind [EnqueueArgs.KIND_SONG]), album or artist after the current song or at the end. */
+    fun enqueue(kind: String, id: Long, next: Boolean) {
+        connect()
+        scope.launch(Dispatchers.Main) {
+            val controller = _player.filterNotNull().first() as MediaController
+            controller.sendCustomCommand(SessionCommand(Commands.ENQUEUE, Bundle.EMPTY), EnqueueArgs.bundle(kind, id, next))
+        }
+    }
+
     fun play(playContext: PlayContext, startSongId: Long? = null, shuffle: Boolean = false) {
         connect()
         scope.launch(Dispatchers.Main) {

@@ -3,7 +3,10 @@ package com.gregmking.refrain.feature.player
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
+import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.library.LibraryRepository
+import com.gregmking.refrain.playback.EnqueueArgs
+import com.gregmking.refrain.playback.PlayContext
 import com.gregmking.refrain.playback.PlayerConnection
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,4 +28,10 @@ class PlayerViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     fun connect() = connection.connect()
+
+    fun enqueue(target: ActionTarget, next: Boolean) = when (target) {
+        is ActionTarget.Song -> connection.enqueue(EnqueueArgs.KIND_SONG, target.id, next)
+        is ActionTarget.Album -> connection.enqueue(PlayContext.KIND_ALBUM, target.id, next)
+        is ActionTarget.Artist -> connection.enqueue(PlayContext.KIND_ARTIST, target.id, next)
+    }
 }
