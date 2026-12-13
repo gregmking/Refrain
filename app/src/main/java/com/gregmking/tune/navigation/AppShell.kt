@@ -1,5 +1,7 @@
 package com.gregmking.tune.navigation
 
+import com.gregmking.tune.core.motion.rememberExitFadeNavEntryDecorator
+import androidx.compose.animation.ExitTransition
 import kotlinx.coroutines.CoroutineStart
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
@@ -215,16 +217,18 @@ private fun LibraryShell() {
             onBack = { pop() },
             sharedTransitionScope = this@SharedTransitionLayout,
             transitionSpec = {
-                (fadeIn(effects) + scaleIn(effects, initialScale = 0.96f)) togetherWith fadeOut(fastEffects)
+                (fadeIn(effects) + scaleIn(effects, initialScale = 0.96f)) togetherWith ExitTransition.None
             },
             popTransitionSpec = {
-                fadeIn(effects) togetherWith (fadeOut(fastEffects) + scaleOut(effects, targetScale = 0.96f))
+                fadeIn(effects) togetherWith scaleOut(effects, targetScale = 0.96f)
             },
             predictivePopTransitionSpec = { _ ->
                 fadeIn(tween(PREDICTIVE_MS)) togetherWith
-                    (scaleOut(tween(PREDICTIVE_MS), targetScale = 0.9f) + fadeOut(tween(PREDICTIVE_MS)))
+                    scaleOut(tween(PREDICTIVE_MS), targetScale = 0.9f)
             },
+            // The leaving page's fade lives here, so it can let touches through once faded.
             entryDecorators = listOf(
+                rememberExitFadeNavEntryDecorator(fastEffects, tween(PREDICTIVE_MS)),
                 rememberSaveableStateHolderNavEntryDecorator(),
                 rememberViewModelStoreNavEntryDecorator(),
             ),
