@@ -142,6 +142,8 @@ private fun LibraryShell() {
     val seeds by playerVm.seeds.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { playerVm.connect() }
     var nowPlaying by rememberSaveable { mutableStateOf(false) }
+    // While a finger is on the seek bar the sheet is locked in place.
+    var scrubbing by remember { mutableStateOf(false) }
     // Now Playing is a sheet over the whole app (02 §3), moved by one offset: opening, closing
     // and dragging all drive the same value. It follows the finger 1:1 as Android's own sheets
     // do, and on release the finger's speed carries straight into the animation, so a flick
@@ -313,7 +315,7 @@ private fun LibraryShell() {
                 .draggable(
                     sheetDragState,
                     Orientation.Vertical,
-                    enabled = nowPlaying,
+                    enabled = nowPlaying && !scrubbing,
                     onDragStarted = { sheetOffset.stop(); rawDrag = sheetOffset.value },
                     onDragStopped = { velocity ->
                         val close = velocity > flingSpeed ||
@@ -341,6 +343,7 @@ private fun LibraryShell() {
                     clip = p > 0f
                 },
             onCollapse = { nowPlaying = false },
+            onScrubbing = { scrubbing = it },
             onAlbum = { id -> nowPlaying = false; if (backStack.lastOrNull() != AlbumRoute(id)) push(AlbumRoute(id)) },
             onArtist = { id -> nowPlaying = false; if (backStack.lastOrNull() != ArtistRoute(id)) push(ArtistRoute(id)) },
         )

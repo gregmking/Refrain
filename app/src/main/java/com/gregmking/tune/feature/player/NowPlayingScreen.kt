@@ -114,6 +114,8 @@ fun NowPlayingScreen(
     onAlbum: (Long) -> Unit,
     onArtist: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    /** A finger is on the seek bar: the page must not move until it lifts. */
+    onScrubbing: (Boolean) -> Unit = {},
 ) {
     val item = rememberCurrentMediaItemState(player)
     val metadata = item.mediaMetadata
@@ -393,6 +395,7 @@ fun NowPlayingScreen(
                 playing = !playPause.showPlay,
                 onSeek = { player.seekTo((it * duration).toLong()) },
                 onScrub = { scrub = it },
+                onTouch = onScrubbing,
                 valueText = "${trackLength(position)} of ${trackLength(duration)}",
             )
             Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {

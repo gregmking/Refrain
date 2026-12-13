@@ -1,5 +1,8 @@
 package com.gregmking.tune.feature.player
 
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.mutableIntStateOf
 import com.gregmking.tune.core.haptics.rememberHaptics
@@ -52,6 +55,7 @@ fun WavySeekBar(
     valueText: String,
     modifier: Modifier = Modifier,
     onScrub: (Float?) -> Unit = {},
+    onTouch: (Boolean) -> Unit = {},
 ) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     val haptics = rememberHaptics()
@@ -72,6 +76,7 @@ fun WavySeekBar(
     )
     val seek by rememberUpdatedState(onSeek)
     val scrub by rememberUpdatedState(onScrub)
+    val touch by rememberUpdatedState(onTouch)
     val active = MaterialTheme.colorScheme.primary
     val inactive = MaterialTheme.colorScheme.secondaryContainer
 
@@ -84,6 +89,21 @@ fun WavySeekBar(
                 stateDescription = valueText
                 progressBarRangeInfo = ProgressBarRangeInfo(shown, 0f..1f)
                 setProgress { seek(it.coerceIn(0f, 1f)); true }
+            }
+            .pointerInput(Unit) {
+                // Reports a finger on the bar from the moment it lands until it lifts, without
+                // taking the touch, so Now Playing can hold still for the whole scrub.
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    touch(true)
+                    try {
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                        } while (event.changes.any { it.pressed })
+                    } finally {
+                        touch(false)
+                    }
+                }
             }
             .pointerInput(Unit) {
                 detectTapGestures { haptics.press(); seek((it.x / size.width).coerceIn(0f, 1f)) }
