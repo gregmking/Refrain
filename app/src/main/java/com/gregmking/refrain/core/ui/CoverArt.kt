@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -24,12 +25,15 @@ fun CoverArt(
     shape: Shape,
     size: Dp,
     modifier: Modifier = Modifier,
+    /** Behind the image while it loads. Now Playing passes none: when the page is scaled the cover's
+     *  edge falls between pixels, and a light backdrop would show along it as a hairline. */
+    backdrop: Color = MaterialTheme.colorScheme.secondaryContainer,
 ) {
     Box(
         modifier
             .size(size)
             .clip(shape)
-            .background(MaterialTheme.colorScheme.secondaryContainer),
+            .background(if (file == null) MaterialTheme.colorScheme.secondaryContainer else backdrop),
         contentAlignment = Alignment.Center,
     ) {
         if (file == null) {

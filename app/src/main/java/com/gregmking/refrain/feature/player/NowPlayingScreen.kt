@@ -245,6 +245,7 @@ fun NowPlayingScreen(
                 shape,
                 side,
                 if (lyricsShown > 0.01f) Modifier.blur(LYRICS_BLUR * lyricsShown) else Modifier,
+                backdrop = Color.Transparent,
             )
             // The cover's own edges soften into the blurred reflections above and below it (see
             // CoverReflection): only its last strips, so the rest of the cover is untouched.
