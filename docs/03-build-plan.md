@@ -7,7 +7,7 @@ _Phase 3 of planning · 2026-12-12 · builds on [01-research-and-proposal.md](01
 - **Scope is frozen** to what's in the decisions table (01 §6) and the mockups. Anything new goes on a "later" list, not into a milestone.
 - **Every milestone ends in something installable** on your Pixel and a short checklist to sign off on.
 - **No network permission.** The app never declares `INTERNET`. Fonts and icons are bundled. This is a privacy guarantee anyone can verify from the manifest. *(Revised 2026-12-13: `INTERNET` was added for lyrics. The only request is an LRCLIB lookup of a song's artist, title, album and length; answers are cached on the phone.)*
-- **Identity:** app name **Tune**, package **`com.gregmking.tune`**, public repo **github.com/gregmking/Tune**. Use `gregmking` for every identifier.
+- **Identity:** app name **Refrain**, package **`com.gregmking.refrain`**, public repo **github.com/gregmking/Refrain**. Use `gregmking` for every identifier.
 
 ---
 
@@ -46,7 +46,7 @@ Bundled assets: **Google Sans Flex** (OFL) as a variable font in `res/font`, and
 A single `:app` module plus `:baselineprofile`. The app is small enough that more modules would cost more than they save. Inside `:app`, packages enforce the layers:
 
 ```
-com.gregmking.tune
+com.gregmking.refrain
 ├── core/
 │   ├── design/      Theme, typography, color (dynamic + album), shapes
 │   ├── motion/      Named spring tokens (Motion.sheetDrag, Motion.artworkSwipe, …)
@@ -187,17 +187,17 @@ Baseline Profile, R8 full mode, macrobenchmark targets met, accessibility pass, 
 Real name, icon (adaptive and themed/monochrome), a release signing key (backed up somewhere safe: losing it means you can never update the installed app without uninstalling), versioning, `adb install` / direct APK install. Write a `README` covering how to build, install and update.
 **Done when:** the release APK is installed as your daily music player.
 
-**Status (2026-12-12):** the release build (1.0.0, R8-optimized, 6.7 MB, no internet permission) is signed with your own key and installed on the Pixel as Tune; it cold-starts in about 100 ms. The icon is a music note on the cookie shape from the Welcome screen, with a themed (monochrome) layer. Debug builds now install beside it as Tune Debug. The README covers the key, installing and updating.
+**Status (2026-12-12):** the release build (1.0.0, R8-optimized, 6.7 MB, no internet permission) is signed with your own key and installed on the Pixel as Refrain; it cold-starts in about 100 ms. The icon is a music note on the cookie shape from the Welcome screen, with a themed (monochrome) layer. Debug builds now install beside it as Refrain Debug. The README covers the key, installing and updating.
 
 ## 9. Decisions still needed (none block M0)
 
 | # | Decision | Needed by |
 |---|---|---|
-| A | ~~App name and package id~~ Decided: Tune, `com.gregmking.tune` | Done |
+| A | ~~App name and package id~~ Decided: Refrain, `com.gregmking.refrain` (renamed from Tune on 2026-12-13, before publishing: "Tune" is crowded on Play and can't be told apart in search) | Done |
 | B | ~~App icon concept~~ Music note on the 12-sided cookie shape from the Welcome screen | Done |
 | C | Swipe-to-skip gestures on mini player and Now Playing artwork (proposed in 02) | M5 |
 | D | ~~Audio output chip~~ Built as in the mockup: shows the current output, opens Android's output switcher | Done |
-| E | ~~Repo~~ Decided: public `gregmking/Tune` on GitHub, with regular commits | Done |
+| E | ~~Repo~~ Decided: public `gregmking/Refrain` on GitHub, with regular commits | Done |
 
 ## 10. Later list (explicitly out of scope)
 

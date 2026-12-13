@@ -1,0 +1,356 @@
+package com.gregmking.refrain.playback
+
+import android.os.SystemClock
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import com.gregmking.refrain.playback.loudness.NormalizationProcessor
+import com.gregmking.refrain.playback.loudness.LoudnessStore
+import com.gregmking.refrain.playback.loudness.LoudnessAnalyzer
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import android.content.Context
+import android.util.Log
+import androidx.media3.common.PlaybackException
+import android.app.PendingIntent
+import android.content.Intent
+import android.os.Bundle
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
+import androidx.media3.session.CommandButton
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.gregmking.refrain.MainActivity
+import com.gregmking.refrain.settings.LastSession
+import com.gregmking.refrain.settings.SettingsRepository
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.guava.future
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+import kotlin.random.Random
+
+/**
+ * Owns the one ExoPlayer and its media session (01 §6). Everything outside the app (media
+ * controls, lock screen, Bluetooth and headset buttons, resumption from the shade) talks to
+ * this session; the app's own UI does too, through [PlayerConnection].
+ *
+ * A library service rather than a plain session service only so the system can ask it for the
+ * most recent song after a reboot; it offers no browsable tree.
+ */
+@AndroidEntryPoint
+class PlaybackService : MediaLibraryService() {
+
+    @Inject lateinit var queues: QueueBuilder
+    @Inject lateinit var settings: SettingsRepository
+    @Inject lateinit var loudness: LoudnessStore
+    @Inject lateinit var analyzer: LoudnessAnalyzer
+
+    private val scope = MainScope()
+    private lateinit var player: ExoPlayer
+    private var session: MediaLibrarySession? = null
+
+    /** Shuffle to switch on once a resumed playlist has been set (see [onPlaybackResumption]). */
+    private var pendingShuffle = false
+
+    /** Measures upcoming songs while normalization is on; one song at a time, in the background. */
+    private var measuring: Job? = null
+    private val measureDispatcher = Dispatchers.IO.limitedParallelism(1)
+
+    override fun onCreate() {
+        super.onCreate()
+        // Normalization runs inside the audio sink, after its usual processors (see NormalizationProcessor).
+        val normalizer = NormalizationProcessor(loudness)
+        val renderers = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+                DefaultAudioSink.Builder(context).setAudioProcessorChain(NormalizationProcessor.chain(normalizer)).build()
+        }
+        player = ExoPlayer.Builder(this, renderers)
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
+                /* handleAudioFocus = */ true,
+            )
+            .setHandleAudioBecomingNoisy(true) // pause when headphones disconnect
+            .setWakeMode(C.WAKE_MODE_LOCAL)
+            .build()
+        player.addListener(listener)
+
+        val open = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        session = MediaLibrarySession.Builder(this, player, Callback())
+            .setSessionActivity(open)
+            .build()
+        updateShuffleButton()
+
+        scope.launch {
+            settings.normalizeVolume.collect { on ->
+                loudness.enabled = on
+                measureUpcoming()
+            }
+        }
+
+        // Remember the position every 10 s while playing, so a crash or reboot loses little.
+        scope.launch {
+            while (true) {
+                delay(10_000)
+                if (player.isPlaying) save()
+            }
+        }
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
+
+    override fun onDestroy() {
+        save()
+        session?.run {
+            player.release()
+            release()
+        }
+        session = null
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private suspend fun playContext(context: PlayContext, startSongId: Long?, shuffle: Boolean) {
+        val queue = queues.build(context)
+        if (queue.items.isEmpty()) return
+        val start = when {
+            startSongId != null -> queue.items.indexOfFirst { it.mediaId == startSongId.toString() }.coerceAtLeast(0)
+            shuffle -> Random.nextInt(queue.items.size)
+            else -> 0
+        }
+        player.setMediaItems(queue.items, start, 0)
+        player.playlistMetadata = queue.metadata
+        if (shuffle && player.shuffleModeEnabled) reshuffle() else player.shuffleModeEnabled = shuffle
+        player.prepare()
+        player.play()
+    }
+
+    /** The saved session rebuilt as a playlist; also sets its label and queues its shuffle state. */
+    private suspend fun lastSession(): MediaSession.MediaItemsWithStartPosition? {
+        val last = settings.lastSession.first() ?: return null
+        val context = PlayContext.of(last.contextKind, last.contextId) ?: return null
+        val queue = queues.build(context)
+        val index = queue.items.indexOfFirst { it.mediaId == last.songId.toString() }
+        if (index < 0) return null // the song was deleted or its folder turned off
+        player.playlistMetadata = queue.metadata
+        pendingShuffle = last.shuffle
+        return MediaSession.MediaItemsWithStartPosition(queue.items, index, last.positionMs)
+    }
+
+    /**
+     * A shuffled order that starts at the current song, so nothing is skipped: ExoPlayer's
+     * default order is random throughout, and playback stops at its last entry.
+     */
+    private fun reshuffle() {
+        val count = player.mediaItemCount
+        if (count == 0) return
+        val current = player.currentMediaItemIndex
+        val rest = (0 until count).filter { it != current }.shuffled()
+        player.setShuffleOrder(DefaultShuffleOrder(intArrayOf(current) + rest.toIntArray(), Random.nextLong()))
+    }
+
+    /**
+     * With normalization on, measures the songs that haven't been yet: the current one first,
+     * then the rest of the queue in the order it will play. Each takes about a second and is
+     * remembered, so a library is measured once, a little at a time, as it's listened to.
+     */
+    private fun measureUpcoming() {
+        measuring?.cancel()
+        if (!loudness.enabled || player.currentTimeline.isEmpty) return
+        val timeline = player.currentTimeline
+        val window = Timeline.Window()
+        val order = ArrayList<MediaItem>()
+        var index = player.currentMediaItemIndex
+        while (index != C.INDEX_UNSET && order.size < timeline.windowCount) {
+            order += timeline.getWindow(index, window).mediaItem
+            index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+        }
+        measuring = scope.launch(measureDispatcher) {
+            for (item in order) {
+                val uri = item.localConfiguration?.uri ?: continue
+                val size = analyzer.fileSize(uri) ?: continue
+                if (!loudness.needs(item.mediaId, size)) continue
+                val started = SystemClock.elapsedRealtime()
+                val measured = analyzer.measure(uri) ?: continue
+                loudness.put(item.mediaId, size, measured)
+                Log.i(
+                    "Loudness",
+                    "Song ${item.mediaId}: %.1f LUFS, peak %.1f dBFS, gain %+.1f dB (%d ms)".format(
+                        measured.lufs, measured.peakDb, measured.gainDb, SystemClock.elapsedRealtime() - started,
+                    ),
+                )
+            }
+        }
+    }
+
+    private val listener = object : Player.Listener {
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            if (shuffleModeEnabled) reshuffle()
+            updateShuffleButton()
+            save()
+        }
+
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) measureUpcoming()
+            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED && pendingShuffle && !timeline.isEmpty) {
+                pendingShuffle = false
+                if (player.shuffleModeEnabled) reshuffle() else player.shuffleModeEnabled = true
+            }
+        }
+
+        /**
+         * A song that can't be played (deleted while queued, moved, corrupt): drop it from the
+         * queue and carry on with the next one instead of stopping the music.
+         */
+        override fun onPlayerError(error: PlaybackException) {
+            Log.w(TAG, "Skipping unplayable song ${player.currentMediaItem?.mediaId}", error)
+            if (player.mediaItemCount <= 1) {
+                player.stop()
+                player.clearMediaItems()
+                return
+            }
+            val keepPlaying = player.playWhenReady
+            player.removeMediaItem(player.currentMediaItemIndex)
+            player.prepare()
+            player.playWhenReady = keepPlaying
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            save()
+            measureUpcoming()
+        }
+        override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) save() }
+    }
+
+    private fun save() {
+        val item = player.currentMediaItem ?: return
+        val songId = item.mediaId.toLongOrNull() ?: return
+        val extras = player.playlistMetadata.extras ?: return
+        val kind = extras.getString(PlaybackExtras.CONTEXT_KIND) ?: return
+        val snapshot = LastSession(
+            contextKind = kind,
+            contextId = extras.getLong(PlaybackExtras.CONTEXT_ID),
+            songId = songId,
+            positionMs = player.currentPosition,
+            shuffle = player.shuffleModeEnabled,
+        )
+        scope.launch { settings.setLastSession(snapshot) }
+    }
+
+    /** Shuffle as a custom button in the system media controls. */
+    private fun updateShuffleButton() {
+        val on = player.shuffleModeEnabled
+        val button = CommandButton.Builder(if (on) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF)
+            .setDisplayName(if (on) "Turn shuffle off" else "Turn shuffle on")
+            .setSessionCommand(SessionCommand(Commands.TOGGLE_SHUFFLE, Bundle.EMPTY))
+            .setSlots(CommandButton.SLOT_OVERFLOW)
+            .build()
+        session?.setMediaButtonPreferences(ImmutableList.of(button))
+    }
+
+    private inner class Callback : MediaLibrarySession.Callback {
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                .add(SessionCommand(Commands.PLAY_CONTEXT, Bundle.EMPTY))
+                .add(SessionCommand(Commands.TOGGLE_SHUFFLE, Bundle.EMPTY))
+                .add(SessionCommand(Commands.RESTORE, Bundle.EMPTY))
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(commands)
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> = when (customCommand.customAction) {
+            Commands.PLAY_CONTEXT -> scope.future {
+                val context = PlayArgs.context(args) ?: return@future SessionResult(SessionResult.RESULT_ERROR_BAD_VALUE)
+                playContext(context, PlayArgs.start(args), PlayArgs.shuffle(args))
+                SessionResult(SessionResult.RESULT_SUCCESS)
+            }
+            // The app opened with nothing loaded: show the last session, paused.
+            Commands.RESTORE -> scope.future {
+                if (player.mediaItemCount == 0) {
+                    lastSession()?.let { player.setMediaItems(it.mediaItems, it.startIndex, it.startPositionMs); player.prepare() }
+                }
+                SessionResult(SessionResult.RESULT_SUCCESS)
+            }
+            Commands.TOGGLE_SHUFFLE -> {
+                player.shuffleModeEnabled = !player.shuffleModeEnabled
+                Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            else -> super.onCustomCommand(session, controller, customCommand, args)
+        }
+
+        /** Play from the shade, a headset button or the app after a restart: rebuild the last session. */
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            isForPlayback: Boolean,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
+            lastSession() ?: error("Nothing to resume")
+        }
+
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> {
+            val id = if (params?.isRecent == true) RECENT_ROOT else ROOT
+            val root = MediaItem.Builder()
+                .setMediaId(id)
+                .setMediaMetadata(MediaMetadata.Builder().setIsBrowsable(true).setIsPlayable(false).build())
+                .build()
+            return Futures.immediateFuture(LibraryResult.ofItem(root, params))
+        }
+
+        /** The system's "recent" root holds just the last song, for the resume card in the shade. */
+        override fun onGetChildren(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
+            val items = if (parentId == RECENT_ROOT) {
+                player.currentMediaItem?.let { listOf(it) } ?: run {
+                    val last = settings.lastSession.first()
+                    val context = last?.let { PlayContext.of(it.contextKind, it.contextId) }
+                    context?.let { queues.build(it).items.firstOrNull { item -> item.mediaId == last.songId.toString() } }
+                        ?.let { listOf(it) }.orEmpty()
+                }
+            } else emptyList()
+            LibraryResult.ofItemList(ImmutableList.copyOf(items), params)
+        }
+    }
+
+    private companion object {
+        const val ROOT = "root"
+        const val RECENT_ROOT = "recent"
+    }
+}
+
+private const val TAG = "PlaybackService"

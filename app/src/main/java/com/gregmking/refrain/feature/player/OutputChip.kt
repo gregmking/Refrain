@@ -1,0 +1,88 @@
+package com.gregmking.refrain.feature.player
+
+import android.content.Context
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.media.MediaRouter2
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.gregmking.refrain.core.ui.AppIcons
+import android.media.AudioAttributes as PlatformAudioAttributes
+
+/** Where audio is going ("Pixel Buds Pro 2", "This phone"). Tap opens Android's output switcher. */
+@Composable
+fun OutputChip(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var output by remember { mutableStateOf(currentOutput(context)) }
+    DisposableEffect(context) {
+        val audio = context.getSystemService(AudioManager::class.java)
+        val callback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>?) { output = currentOutput(context) }
+            override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>?) { output = currentOutput(context) }
+        }
+        audio.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
+        onDispose { audio.unregisterAudioDeviceCallback(callback) }
+    }
+    // The switcher is a system dialog; pick up its choice when we come back.
+    LifecycleResumeEffect(Unit) {
+        output = currentOutput(context)
+        onPauseOrDispose { }
+    }
+    Surface(
+        onClick = { MediaRouter2.getInstance(context).showSystemOutputSwitcher() },
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.height(40.dp),
+    ) {
+        Row(
+            Modifier.padding(PaddingValues(start = 12.dp, end = 16.dp)),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(painterResource(if (output.headphones) AppIcons.Headphones else AppIcons.MobileSpeaker), contentDescription = null, modifier = Modifier.size(20.dp))
+            Text(output.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+private data class Output(val name: String, val headphones: Boolean)
+
+private fun currentOutput(context: Context): Output {
+    val audio = context.getSystemService(AudioManager::class.java)
+    val music = PlatformAudioAttributes.Builder().setUsage(PlatformAudioAttributes.USAGE_MEDIA).build()
+    val device = audio.getAudioDevicesForAttributes(music).firstOrNull() ?: return Output("This phone", false)
+    return when (device.type) {
+        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> Output("This phone", false)
+        AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET ->
+            Output(device.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Headphones", true)
+        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_HEARING_AID ->
+            Output(device.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Bluetooth", true)
+        else -> Output(device.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Speaker", false)
+    }
+}

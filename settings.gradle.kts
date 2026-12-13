@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Tune"
+rootProject.name = "Refrain"
 include(":app")

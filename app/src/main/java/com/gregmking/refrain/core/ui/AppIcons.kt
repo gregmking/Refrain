@@ -1,0 +1,44 @@
+package com.gregmking.refrain.core.ui
+
+import androidx.annotation.DrawableRes
+import com.gregmking.refrain.R
+
+/** Material Symbols Rounded, bundled as vector drawables. Outline + filled where a selected state needs it. */
+object AppIcons {
+    @DrawableRes val Search = R.drawable.ic_search
+    @DrawableRes val Settings = R.drawable.ic_settings
+    @DrawableRes val ArrowBack = R.drawable.ic_arrow_back
+    @DrawableRes val Shuffle = R.drawable.ic_shuffle
+    @DrawableRes val Person = R.drawable.ic_person
+    @DrawableRes val PersonFilled = R.drawable.ic_person_fill
+    @DrawableRes val Album = R.drawable.ic_album
+    @DrawableRes val AlbumFilled = R.drawable.ic_album_fill
+    @DrawableRes val MusicNote = R.drawable.ic_music_note
+    @DrawableRes val MusicNoteFilled = R.drawable.ic_music_note_fill
+    @DrawableRes val GridView = R.drawable.ic_grid_view
+    @DrawableRes val ViewList = R.drawable.ic_view_list
+    @DrawableRes val Folder = R.drawable.ic_folder
+    @DrawableRes val Refresh = R.drawable.ic_refresh
+    @DrawableRes val ChevronRight = R.drawable.ic_chevron_right
+    @DrawableRes val LibraryMusic = R.drawable.ic_library_music
+    @DrawableRes val PlayArrowFilled = R.drawable.ic_play_arrow_fill
+    @DrawableRes val Close = R.drawable.ic_close
+    @DrawableRes val Contrast = R.drawable.ic_contrast
+    @DrawableRes val Palette = R.drawable.ic_palette
+    @DrawableRes val Info = R.drawable.ic_info
+    @DrawableRes val Description = R.drawable.ic_description
+    @DrawableRes val Sync = R.drawable.ic_sync
+    @DrawableRes val FolderOpen = R.drawable.ic_folder_open
+    @DrawableRes val Check = R.drawable.ic_check
+    @DrawableRes val GraphicEqFilled = R.drawable.ic_graphic_eq_fill
+    @DrawableRes val PauseFilled = R.drawable.ic_pause_fill
+    @DrawableRes val SkipPreviousFilled = R.drawable.ic_skip_previous_fill
+    @DrawableRes val SkipNextFilled = R.drawable.ic_skip_next_fill
+    @DrawableRes val KeyboardArrowDown = R.drawable.ic_keyboard_arrow_down
+    @DrawableRes val Headphones = R.drawable.ic_headphones
+    @DrawableRes val MobileSpeaker = R.drawable.ic_mobile_speaker
+    @DrawableRes val VolumeDown = R.drawable.ic_volume_down
+    @DrawableRes val VolumeUp = R.drawable.ic_volume_up
+    @DrawableRes val VolumeOff = R.drawable.ic_volume_off
+    @DrawableRes val Lyrics = R.drawable.ic_lyrics
+}

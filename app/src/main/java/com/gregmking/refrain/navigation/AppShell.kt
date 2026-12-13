@@ -1,0 +1,360 @@
+package com.gregmking.refrain.navigation
+
+import androidx.compose.runtime.derivedStateOf
+import kotlin.math.roundToInt
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.foundation.layout.offset
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.unit.IntOffset
+import com.gregmking.refrain.core.motion.rememberExitFadeNavEntryDecorator
+import androidx.compose.animation.ExitTransition
+import kotlinx.coroutines.CoroutineStart
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.launch
+import com.gregmking.refrain.core.motion.rubberBand
+import com.gregmking.refrain.core.motion.ThresholdLatch
+import com.gregmking.refrain.core.haptics.rememberHaptics
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import com.gregmking.refrain.feature.player.MiniPlayer
+import com.gregmking.refrain.feature.player.NowPlayingScreen
+import com.gregmking.refrain.feature.player.PlayerViewModel
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.ui.NavDisplay
+import com.gregmking.refrain.core.motion.Motion
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.getValue
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import com.gregmking.refrain.core.design.page
+import com.gregmking.refrain.feature.detail.AlbumScreen
+import com.gregmking.refrain.feature.detail.ArtistScreen
+import com.gregmking.refrain.feature.library.AlbumsTab
+import com.gregmking.refrain.feature.library.ArtistsTab
+import com.gregmking.refrain.feature.library.LibraryViewModel
+import com.gregmking.refrain.feature.library.SongsTab
+import com.gregmking.refrain.feature.onboarding.OnboardingFlow
+import com.gregmking.refrain.feature.settings.LicensesScreen
+import com.gregmking.refrain.feature.settings.FoldersScreen
+import com.gregmking.refrain.library.LibraryRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import com.gregmking.refrain.feature.search.SearchScreen
+import com.gregmking.refrain.feature.settings.SettingsScreen
+
+/**
+ * App frame: one back stack (Navigation 3), the bottom nav on library screens,
+ * and edge-to-edge content. The mini player and Now Playing sheet join this in M3.
+ */
+@HiltViewModel
+class ShellViewModel @Inject constructor(val library: LibraryRepository) : ViewModel()
+
+/** Shows onboarding until audio access is granted, then the library. Re-checks on every resume. */
+@Composable
+fun AppShell(shell: ShellViewModel = hiltViewModel()) {
+    val granted by shell.library.hasPermission.collectAsStateWithLifecycle()
+    // null until settings load, so a set-up library never flashes the welcome screen.
+    val onboarded by shell.library.onboarded.collectAsStateWithLifecycle(initialValue = null)
+    LifecycleResumeEffect(Unit) {
+        shell.library.refreshPermission()
+        onPauseOrDispose { }
+    }
+    val fade = Motion.fade<Float>()
+    // Surface provides the page color and the matching content color for everything below.
+    Surface(color = MaterialTheme.colorScheme.page) {
+        val ready = onboarded ?: return@Surface
+        AnimatedContent(
+            targetState = granted && ready,
+            transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
+            label = "first-run-gate",
+        ) { ok ->
+            if (ok) LibraryShell() else OnboardingFlow(granted)
+        }
+    }
+}
+
+/**
+ * App frame: one back stack (Navigation 3), the bottom nav on library screens,
+ * the mini player, Now Playing over everything, and edge-to-edge content.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun LibraryShell() {
+    val backStack = rememberNavBackStack(ArtistsRoute)
+    val current = backStack.lastOrNull()
+    // The newest tab root in the stack is the selected tab.
+    val currentTab = backStack.asReversed().firstNotNullOfOrNull { key -> Tab.entries.firstOrNull { it.route == key } }
+        ?: Tab.Artists
+    // The bar stays on library pages and their detail pages; full-screen pages hide it.
+    val showNav = current !is SearchRoute && current !is SettingsRoute && current !is FoldersRoute && current !is LicensesRoute
+    // One library view model shared by the three tabs.
+    val library: LibraryViewModel = hiltViewModel()
+    val playerVm: PlayerViewModel = hiltViewModel()
+    val player by playerVm.player.collectAsStateWithLifecycle()
+    val seeds by playerVm.seeds.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { playerVm.connect() }
+    var nowPlaying by rememberSaveable { mutableStateOf(false) }
+    // While a finger is on the seek bar the sheet is locked in place.
+    var scrubbing by remember { mutableStateOf(false) }
+    // Now Playing is a sheet over the whole app (02 §3), moved by one offset: opening, closing
+    // and dragging all drive the same value. It follows the finger 1:1 as Android's own sheets
+    // do, and on release the finger's speed carries straight into the animation, so a flick
+    // keeps going rather than restarting from a standstill. Letting go closes it after a
+    // downward flick or past the collapse point (a tick marks it); otherwise it settles back.
+    val scope = rememberCoroutineScope()
+    val haptics = rememberHaptics()
+    val density = LocalDensity.current
+    val screenHeight = LocalWindowInfo.current.containerSize.height.toFloat().coerceAtLeast(1f)
+    val sheetOffset = remember { Animatable(if (nowPlaying) 0f else screenHeight) }
+    val backProgress = remember { Animatable(0f) }
+    val collapseLatch = remember(haptics) { ThresholdLatch { haptics.threshold() } }
+    // Critically damped: no bounce at the top edge, and released velocity carries through.
+    // Medium stiffness keeps the close short, so the sheet clears the screen (and stops covering
+    // what you tap next) quickly; it ends within half a pixel instead of creeping at the bottom.
+    val sheetSpec = remember { spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium, visibilityThreshold = 0.5f) }
+    var releaseVelocity by remember { mutableFloatStateOf(0f) }
+    var sheetShown by remember { mutableStateOf(nowPlaying) }
+    // Opening the app while music plays goes straight to Now Playing, already open on the first
+    // frame. Once per launch: rotating or coming back from the background keeps what you had.
+    var launchChecked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(player) {
+        val p = player ?: return@LaunchedEffect
+        if (launchChecked) return@LaunchedEffect
+        launchChecked = true
+        if (p.isPlaying && !nowPlaying) {
+            sheetOffset.snapTo(0f)
+            nowPlaying = true
+        }
+    }
+    LaunchedEffect(nowPlaying) {
+        if (nowPlaying) {
+            sheetShown = true
+            backProgress.snapTo(0f)
+            collapseLatch.reset()
+            sheetOffset.animateTo(0f, sheetSpec)
+        } else if (sheetShown) {
+            val velocity = releaseVelocity.coerceAtLeast(0f)
+            releaseVelocity = 0f
+            sheetOffset.animateTo(screenHeight, sheetSpec, initialVelocity = velocity)
+            sheetShown = false
+            backProgress.snapTo(0f)
+        }
+    }
+    var rawDrag by remember { mutableFloatStateOf(0f) }
+    val sheetDragState = rememberDraggableState { delta ->
+        rawDrag += delta
+        // Down follows the finger 1:1; up resists, since there's nowhere to go.
+        val shown = if (rawDrag >= 0f) rawDrag else rubberBand(rawDrag, screenHeight * 0.04f)
+        // Snap now, not on a later frame: a queued snap landing after the finger lifts would
+        // cancel the settle animation and leave the sheet stuck where it was let go.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { sheetOffset.snapTo(shown) }
+        collapseLatch.update(rawDrag > screenHeight * COLLAPSE_AT)
+    }
+
+    // Page transitions (02 §3): forward pages fade and grow in, back pages shrink away; during
+    // a predictive back swipe the page follows the gesture.
+    // Effects springs only: a page scaling with overshoot reads as a bounce, not a fade-through.
+    val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val fastEffects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+
+    // Like Google's own apps: Artists is the start destination, so back from another
+    // tab returns to Artists before leaving the app.
+    fun selectTab(tab: Tab) {
+        if (backStack.lastOrNull() == tab.route) return
+        backStack.clear()
+        backStack.add(ArtistsRoute)
+        if (tab != Tab.Artists) backStack.add(tab.route)
+    }
+    fun push(route: NavKey) = backStack.add(route)
+    fun pop() { backStack.removeLastOrNull() }
+
+    Box(Modifier.fillMaxSize()) {
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.page,
+        bottomBar = {
+            AnimatedVisibility(
+                visible = showNav,
+                enter = expandVertically(Motion.surface()),
+                exit = shrinkVertically(Motion.surface()),
+            ) {
+              Column {
+                player?.let { MiniPlayer(it, seeds, expanded = nowPlaying, onOpen = { nowPlaying = true }) }
+                ShortNavigationBar {
+                    Tab.entries.forEach { tab ->
+                        val selected = tab == currentTab
+                        ShortNavigationBarItem(
+                            selected = selected,
+                            onClick = { selectTab(tab) },
+                            icon = {
+                                Icon(
+                                    painterResource(if (selected) tab.selectedIcon else tab.icon),
+                                    contentDescription = null,
+                                )
+                            },
+                            label = { Text(tab.label) },
+                        )
+                    }
+                }
+              }
+            }
+        },
+    ) { padding ->
+        NavDisplay(
+            backStack = backStack,
+            onBack = { pop() },
+            transitionSpec = {
+                (fadeIn(effects) + scaleIn(effects, initialScale = 0.96f)) togetherWith ExitTransition.None
+            },
+            popTransitionSpec = {
+                fadeIn(effects) togetherWith scaleOut(effects, targetScale = 0.96f)
+            },
+            predictivePopTransitionSpec = { _ ->
+                fadeIn(tween(PREDICTIVE_MS)) togetherWith
+                    scaleOut(tween(PREDICTIVE_MS), targetScale = 0.9f)
+            },
+            // The leaving page's fade lives here, so it can let touches through once faded.
+            entryDecorators = listOf(
+                rememberExitFadeNavEntryDecorator(fastEffects, tween(PREDICTIVE_MS)),
+                rememberSaveableStateHolderNavEntryDecorator(),
+                rememberViewModelStoreNavEntryDecorator(),
+            ),
+            modifier = Modifier,
+            entryProvider = entryProvider {
+                entry<ArtistsRoute> { ArtistsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }, { push(ArtistRoute(it)) }) }
+                entry<AlbumsRoute> { AlbumsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }, { push(AlbumRoute(it)) }) }
+                entry<SongsRoute> { SongsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }) }
+                entry<SearchRoute> { SearchScreen(onBack = ::pop, onArtist = { push(ArtistRoute(it)) }, onAlbum = { push(AlbumRoute(it)) }) }
+                entry<SettingsRoute> { SettingsScreen(onBack = ::pop, onFolders = { push(FoldersRoute) }, onLicenses = { push(LicensesRoute) }) }
+                entry<LicensesRoute> { LicensesScreen(onBack = ::pop) }
+                entry<FoldersRoute> { FoldersScreen(onBack = ::pop) }
+                entry<ArtistRoute> { key -> ArtistScreen(key.id, padding, onBack = ::pop, onAlbum = { push(AlbumRoute(it)) }) }
+                entry<AlbumRoute> { key -> AlbumScreen(key.id, padding, onBack = ::pop, onArtist = { push(ArtistRoute(it)) }) }
+            },
+        )
+    }
+
+    // Now Playing covers the whole app, nav bar included. It moves by placement (offset), so
+    // touches always land on what's visible: as it slides away, the page above takes touches.
+    val sheetPlayer = player
+    if (sheetShown && sheetPlayer != null) {
+        // Registered here, when Now Playing opens, so it outranks the page navigation's own
+        // back handler; otherwise the swipe would pop the page hidden underneath instead.
+        PredictiveBackHandler(enabled = nowPlaying) { events ->
+            try {
+                events.collect {
+                    backProgress.snapTo(it.progress)
+                    collapseLatch.update(it.progress > COLLAPSE_AT)
+                }
+                nowPlaying = false
+            } catch (e: CancellationException) {
+                collapseLatch.reset()
+                scope.launch { backProgress.animateTo(0f, sheetSpec) }
+                throw e
+            }
+        }
+        val flingSpeed = with(density) { SHEET_FLING_VELOCITY.toPx() }
+        // Mostly on screen: its colors, not the page's, sit under the status and nav bars.
+        // Derived, so dragging the sheet doesn't recompose the shell every frame.
+        val sheetCoversBars by remember(screenHeight) { derivedStateOf { nowPlaying && sheetOffset.value < screenHeight / 2 } }
+        NowPlayingScreen(
+            sheetPlayer,
+            seeds,
+            // Mostly on screen: its colors, not the page's, sit under the status and nav bars.
+            coversSystemBars = sheetCoversBars,
+            modifier = Modifier
+                // Before the offset, so drag deltas are measured against the screen, not the
+                // moving sheet. Off while closing, so it never catches touches meant for the page.
+                .draggable(
+                    sheetDragState,
+                    Orientation.Vertical,
+                    enabled = nowPlaying && !scrubbing,
+                    onDragStarted = { sheetOffset.stop(); rawDrag = sheetOffset.value },
+                    onDragStopped = { velocity ->
+                        val close = velocity > flingSpeed ||
+                            (rawDrag > screenHeight * COLLAPSE_AT && velocity > -flingSpeed)
+                        if (close) {
+                            releaseVelocity = velocity
+                            nowPlaying = false
+                        } else {
+                            collapseLatch.reset()
+                            sheetOffset.animateTo(0f, sheetSpec, initialVelocity = velocity)
+                        }
+                    },
+                )
+                .offset { IntOffset(0, sheetOffset.value.roundToInt()) }
+                .graphicsLayer {
+                    // Predictive back: the system's sheet treatment, shrinking a little with the swipe.
+                    val back = backProgress.value
+                    val s = 1f - 0.1f * back
+                    scaleX = s
+                    scaleY = s
+                    translationY = 48.dp.toPx() * back
+                    // Corners round as soon as it moves, so it reads as a card.
+                    val p = maxOf(back, sheetOffset.value / screenHeight).coerceIn(0f, 1f)
+                    shape = RoundedCornerShape(32.dp * (p * 4f).coerceAtMost(1f))
+                    clip = p > 0f
+                },
+            onCollapse = { nowPlaying = false },
+            onScrubbing = { scrubbing = it },
+            onAlbum = { id -> nowPlaying = false; if (backStack.lastOrNull() != AlbumRoute(id)) push(AlbumRoute(id)) },
+            onArtist = { id -> nowPlaying = false; if (backStack.lastOrNull() != ArtistRoute(id)) push(ArtistRoute(id)) },
+        )
+    }
+    }
+}
+
+private const val PREDICTIVE_MS = 300
+
+/** A release faster than this closes (down) or keeps open (up) Now Playing: Material's sheet value. */
+private val SHEET_FLING_VELOCITY = 125.dp
+
+/** How far (fraction of the screen) Now Playing must be pulled down before release closes it. */
+private const val COLLAPSE_AT = 0.22f

@@ -1,0 +1,71 @@
+package com.gregmking.refrain.playback
+
+import android.os.Bundle
+
+/**
+ * What the user asked to play: an album, an artist or the whole library. The UI never builds
+ * queues itself; it sends one of these and the service builds the playlist (01 §6).
+ */
+sealed interface PlayContext {
+    data object AllSongs : PlayContext
+    data class Album(val id: Long) : PlayContext
+    data class Artist(val id: Long) : PlayContext
+
+    val kind: String get() = when (this) {
+        AllSongs -> KIND_SONGS
+        is Album -> KIND_ALBUM
+        is Artist -> KIND_ARTIST
+    }
+    val refId: Long get() = when (this) {
+        AllSongs -> 0
+        is Album -> id
+        is Artist -> id
+    }
+
+    companion object {
+        const val KIND_SONGS = "songs"
+        const val KIND_ALBUM = "album"
+        const val KIND_ARTIST = "artist"
+
+        fun of(kind: String?, id: Long): PlayContext? = when (kind) {
+            KIND_SONGS -> AllSongs
+            KIND_ALBUM -> Album(id)
+            KIND_ARTIST -> Artist(id)
+            else -> null
+        }
+    }
+}
+
+/** Arguments of the "play context" session command. */
+internal object PlayArgs {
+    private const val KIND = "kind"
+    private const val ID = "id"
+    private const val START = "start"
+    private const val SHUFFLE = "shuffle"
+
+    fun bundle(context: PlayContext, startSongId: Long?, shuffle: Boolean) = Bundle().apply {
+        putString(KIND, context.kind)
+        putLong(ID, context.refId)
+        putLong(START, startSongId ?: -1)
+        putBoolean(SHUFFLE, shuffle)
+    }
+
+    fun context(b: Bundle) = PlayContext.of(b.getString(KIND), b.getLong(ID))
+    fun start(b: Bundle) = b.getLong(START, -1).takeIf { it >= 0 }
+    fun shuffle(b: Bundle) = b.getBoolean(SHUFFLE)
+}
+
+/** Session commands shared by the service and its controllers. */
+internal object Commands {
+    const val PLAY_CONTEXT = "com.gregmking.refrain.PLAY_CONTEXT"
+    const val TOGGLE_SHUFFLE = "com.gregmking.refrain.TOGGLE_SHUFFLE"
+    const val RESTORE = "com.gregmking.refrain.RESTORE"
+}
+
+/** Extras on each song's MediaMetadata, and on the playlist metadata. */
+object PlaybackExtras {
+    const val ALBUM_ID = "albumId"
+    const val ARTIST_ID = "artistId"
+    const val CONTEXT_KIND = "contextKind"
+    const val CONTEXT_ID = "contextId"
+}

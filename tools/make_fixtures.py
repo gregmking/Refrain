@@ -1,5 +1,5 @@
 """
-Generates a small library of tagged test tones that exercise Tune's library engine:
+Generates a small library of tagged test tones that exercise Refrain's library engine:
 every container format Android plays, missing tags, a two-disc album, an untagged
 compilation, accents, and embedded artwork.
 
@@ -14,7 +14,7 @@ import sys
 
 FFMPEG, OUT = sys.argv[1], sys.argv[2]
 
-ARTIST = "Tune Fixtures"
+ARTIST = "Refrain Fixtures"
 
 # (relative path, tags or None for no tags at all, embed cover?)
 TRACKS = [
@@ -37,8 +37,8 @@ TRACKS = [
 ]
 
 EXPECTED = """
-Artists: Guest One/Guest Two do NOT appear as artists; "Various Artists", "Tune Fixtures", "Ólafur Fixture", "Unknown artist" do.
-Tune Fixtures: Format Test (2026, 5 songs, art), Two Disc Set (2024, 2 songs, disc 1 first, art).
+Artists: Guest One/Guest Two do NOT appear as artists; "Various Artists", "Refrain Fixtures", "Ólafur Fixture", "Unknown artist" do.
+Refrain Fixtures: Format Test (2026, 5 songs, art), Two Disc Set (2024, 2 songs, disc 1 first, art).
 Unknown artist: Untagged Album (2019) with "No Tags At All".
 Various Artists: Fixture Compilation (2 songs).
 Search "olafur" -> Ólafur Fixture; "ca plane" -> Ça plane.

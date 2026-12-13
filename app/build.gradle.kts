@@ -11,7 +11,7 @@ plugins {
 }
 
 android {
-    namespace = "com.gregmking.tune"
+    namespace = "com.gregmking.refrain"
     // Android 17 QPR2 (37.2): current Compose libraries require at least 37.1.
     compileSdk {
         version = release(37) {
@@ -20,7 +20,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.gregmking.tune"
+        applicationId = "com.gregmking.refrain"
         minSdk = 36
         targetSdk = 37
         // Bump versionName for each release; versionCode follows it (1.2.3 -> 10203), so an
@@ -45,7 +45,7 @@ android {
 
     buildTypes {
         debug {
-            // Debug builds install beside the release build as "Tune Debug", with their own data.
+            // Debug builds install beside the release build as "Refrain Debug", with their own data.
             // ./gradlew installDebug -PfirstRunTest installs another separate copy, for testing
             // the first-run flow without resetting either.
             applicationIdSuffix = if (project.hasProperty("firstRunTest")) ".firstrun" else ".debug"

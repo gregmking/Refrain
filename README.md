@@ -1,4 +1,4 @@
-# Tune
+# Refrain
 
 A local-files music player for Pixel phones, designed to feel first-party: Material 3 Expressive, dynamic color, spring motion and haptics. No streaming, no accounts, no ads. It goes online for one thing only: looking up lyrics on [LRCLIB](https://lrclib.net), sending just the song's artist, title, album and length.
 
@@ -17,8 +17,8 @@ There are two builds, and they install side by side with separate libraries and 
 
 | Build | App name | Package | Use |
 |---|---|---|---|
-| Release | Tune | `com.gregmking.tune` | Your everyday player. Optimized with R8, signed with your own key. |
-| Debug | Tune Debug | `com.gregmking.tune.debug` | Development. Android Studio's Run button installs this one. |
+| Release | Refrain | `com.gregmking.refrain` | Your everyday player. Optimized with R8, signed with your own key. |
+| Debug | Refrain Debug | `com.gregmking.refrain.debug` | Development. Android Studio's Run button installs this one. |
 
 Phone over Wi-Fi: on the phone, open **Settings › System › Developer options › Wireless debugging**, then use **Pair device with pairing code** and run `adb pair <ip:port>` followed by `adb connect <ip:port>`.
 
@@ -30,17 +30,19 @@ Android only installs an update over an app signed with the same key. **Back the
 
    ```powershell
    New-Item -ItemType Directory -Force "$env:USERPROFILE\.android-signing"
-   & "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -v -keystore "$env:USERPROFILE\.android-signing\tune-release.jks" -alias tune -keyalg RSA -keysize 4096 -validity 36500
+   & "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -v -keystore "$env:USERPROFILE\.android-signing\refrain-release.jks" -alias refrain -keyalg RSA -keysize 4096 -validity 36500
    ```
 
 2. Create `keystore.properties` in this folder (git ignores it):
 
    ```properties
-   storeFile=C:/Users/<you>/.android-signing/tune-release.jks
+   storeFile=C:/Users/<you>/.android-signing/refrain-release.jks
    storePassword=<password>
-   keyAlias=tune
+   keyAlias=refrain
    keyPassword=<password>
    ```
+
+   The file name and alias are only labels: a key made earlier under other names (such as `tune-release.jks`) keeps working, as long as `keystore.properties` points at it.
 
 ### Install or update the release build
 
@@ -56,12 +58,12 @@ Updates install over the previous version and keep your library and settings. Be
 .\gradlew.bat installDebug
 ```
 
-`.\gradlew.bat installDebug -PfirstRunTest` installs a third copy (`com.gregmking.tune.firstrun`) for testing first run without touching the others.
+`.\gradlew.bat installDebug -PfirstRunTest` installs a third copy (`com.gregmking.refrain.firstrun`) for testing first run without touching the others.
 
 ## Layout
 
 ```
-app/src/main/java/com/gregmking/tune/
+app/src/main/java/com/gregmking/refrain/
   core/design    theme, Google Sans Flex typography
   core/motion    named spring tokens
   core/haptics   haptic vocabulary

@@ -1,0 +1,60 @@
+package com.gregmking.refrain.playback
+
+import android.content.ComponentName
+import android.content.Context
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionToken
+import com.gregmking.refrain.di.ApplicationScope
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * The app's handle on [PlaybackService]: one MediaController for the whole process.
+ * Screens ask it to play a context; Now Playing and the mini player read [player].
+ */
+@Singleton
+class PlayerConnection @Inject constructor(
+    @ApplicationContext private val context: Context,
+    @ApplicationScope private val scope: CoroutineScope,
+) {
+    private val _player = MutableStateFlow<MediaController?>(null)
+    val player: StateFlow<Player?> = _player.asStateFlow()
+    private var connecting = false // touched on the main thread only
+
+    /** Connects once. If nothing is loaded, restores the last session paused, so the mini player shows it. */
+    fun connect() {
+        if (connecting) return
+        connecting = true
+        scope.launch(Dispatchers.Main) {
+            val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+            val controller = MediaController.Builder(context, token).buildAsync().await()
+            if (controller.mediaItemCount == 0) {
+                controller.sendCustomCommand(SessionCommand(Commands.RESTORE, android.os.Bundle.EMPTY), android.os.Bundle.EMPTY)
+            }
+            _player.value = controller
+        }
+    }
+
+    fun play(playContext: PlayContext, startSongId: Long? = null, shuffle: Boolean = false) {
+        connect()
+        scope.launch(Dispatchers.Main) {
+            val controller = _player.filterNotNull().first() as MediaController
+            controller.sendCustomCommand(
+                SessionCommand(Commands.PLAY_CONTEXT, android.os.Bundle.EMPTY),
+                PlayArgs.bundle(playContext, startSongId, shuffle),
+            )
+        }
+    }
+}
