@@ -39,8 +39,9 @@ object AppModule {
     @Provides @Singleton
     fun database(@ApplicationContext context: Context): RefrainDatabase =
         Room.databaseBuilder(context, RefrainDatabase::class.java, "refrain.db")
-            // The library is a cache of what's on the device: if the schema changes, rebuild it by rescanning.
-            .fallbackToDestructiveMigration(dropAllTables = true)
+            // Upgrades always migrate (see RefrainDatabase), so the folder choices survive. Only a
+            // downgrade, which a release never does, starts over with an empty database.
+            .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
             .build()
 
     @Provides @Singleton
