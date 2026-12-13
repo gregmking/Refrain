@@ -39,7 +39,7 @@ object SongResolver {
             artist = pick(file.artist, store.artist) ?: TagNormalizer.UNKNOWN_ARTIST,
             album = pick(file.album, storeAlbum)
                 ?: folder?.let(TagNormalizer::albumFromFolderName)
-                ?: "Unknown album",
+                ?: TagNormalizer.UNKNOWN_ALBUM,
             albumArtistTag = pick(file.albumArtist, store.albumArtist),
             trackNo = TagNormalizer.parseNumber(file.track) ?: TagNormalizer.parseNumber(store.track),
             discNo = TagNormalizer.parseNumber(file.disc) ?: TagNormalizer.parseNumber(store.disc),

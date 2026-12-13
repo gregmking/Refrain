@@ -13,18 +13,27 @@ data class LyricLine(val timeMs: Long, val text: String)
 /**
  * LRC, the timed-lyrics format LRCLIB and most taggers use: `[mm:ss.xx]text`, one or more
  * timestamps per line, optional `[offset:±ms]`, and other `[tag:…]` lines that are ignored.
+ * Enhanced LRC's per-word `<mm:ss.xx>` marks are dropped, leaving the line's words.
  */
 object Lrc {
     private val stamp = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]""")
     private val offsetTag = Regex("""^\[offset:\s*([+-]?\d+)\s*]""", RegexOption.IGNORE_CASE)
+    private val wordStamp = Regex("""<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>""")
+
+    /** No real file shifts its lyrics by more than this; a bigger offset is a typo. */
+    private const val MAX_OFFSET_MS = 10 * 60_000L
 
     /** The synced lines, sorted by time, or null if [text] has no timestamps at all. */
     fun parse(text: String): List<LyricLine>? {
         var offset = 0L
         val lines = mutableListOf<LyricLine>()
         for (raw in text.lineSequence()) {
-            val line = raw.trim()
-            offsetTag.find(line)?.let { offset = it.groupValues[1].toLong(); continue }
+            // trim() leaves a byte-order mark, which would hide the first line's timestamp.
+            val line = raw.trim().removePrefix("\uFEFF")
+            offsetTag.find(line)?.let { m ->
+                offset = m.groupValues[1].toLongOrNull()?.coerceIn(-MAX_OFFSET_MS, MAX_OFFSET_MS) ?: 0L
+                continue
+            }
             var rest = line
             val times = mutableListOf<Long>()
             while (true) {
@@ -37,10 +46,11 @@ object Lrc {
                     else -> frac.toLong()
                 }
                 times += min.toLong() * 60_000 + sec.toLong() * 1_000 + fraction
-                rest = rest.substring(match.range.last + 1)
+                // Some files put a space between a line's timestamps.
+                rest = rest.substring(match.range.last + 1).trimStart()
             }
             if (times.isEmpty()) continue
-            val words = rest.trim()
+            val words = rest.replace(wordStamp, "").replace(Regex(" {2,}"), " ").trim()
             // A positive offset means the lyrics come earlier, per the LRC convention.
             times.forEach { lines += LyricLine((it - offset).coerceAtLeast(0), words) }
         }

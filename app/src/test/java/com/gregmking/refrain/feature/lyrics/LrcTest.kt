@@ -43,4 +43,25 @@ class LrcTest {
         assertEquals(1, Lrc.activeIndex(lines, 4_999))
         assertEquals(2, Lrc.activeIndex(lines, 60_000))
     }
+
+    @Test fun survivesAnAbsurdOffset() {
+        val lines = Lrc.parse("[offset:99999999999999999999999]\n[00:01.00]x")!!
+        assertEquals(1_000L, lines.single().timeMs) // too large to be real: ignored
+    }
+
+    @Test fun readsTheFirstLineBehindAByteOrderMark() {
+        val lines = Lrc.parse("\uFEFF[00:01.00]first\n[00:02.00]second")!!
+        assertEquals(listOf("first", "second"), lines.map { it.text })
+    }
+
+    @Test fun acceptsSpacesBetweenTimestamps() {
+        val lines = Lrc.parse("[00:10.00] [00:20.00] chorus")!!
+        assertEquals(listOf(10_000L, 20_000L), lines.map { it.timeMs })
+        assertEquals("chorus", lines.first().text)
+    }
+
+    @Test fun dropsEnhancedWordTimestamps() {
+        val line = Lrc.parse("[00:01.00]<00:01.00> Hello <00:01.50> world")!!.single()
+        assertEquals("Hello world", line.text)
+    }
 }

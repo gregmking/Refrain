@@ -52,7 +52,7 @@ Refrain needs Android 16 or newer.
 
 Refrain has no accounts, ads, analytics or crash reporting. Your library, settings and covers stay on your phone and aren't backed up or copied anywhere.
 
-It goes online for one thing only: when a song has no synced lyrics in its file, Refrain asks LRCLIB for them, sending the song's title, artist, album and length. You can turn this off in **Settings › Playback › Look up lyrics online**, and Refrain then makes no internet connections at all. The full [privacy policy](PRIVACY.md) has the details.
+It goes online for one thing only: when you open the lyrics for a song that has no synced lyrics in its file, Refrain asks LRCLIB for them, sending the song's title, artist, album and length. You can turn this off in **Settings › Playback › Look up lyrics online**, and Refrain then makes no internet connections at all. The full [privacy policy](PRIVACY.md) has the details.
 
 ## Permissions
 

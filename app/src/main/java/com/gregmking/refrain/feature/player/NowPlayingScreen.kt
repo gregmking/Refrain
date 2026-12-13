@@ -164,14 +164,18 @@ fun NowPlayingScreen(
     val seed = metadata.albumId?.let(seeds::get) ?: edges?.bottom?.average?.toArgb()
     val pageDark = edges?.darkPage ?: appDark
     // The status bar sits on the cover's top-edge colors: dark icons over a light top.
-    // Lyrics: looked up as soon as the song changes, so they're ready when the view opens.
+    // Lyrics: looked up only while the lyrics view is open, so nothing about what's playing
+    // leaves the phone unless the user asks to see them.
+    var showLyrics by rememberSaveable { mutableStateOf(false) }
     val lyricsVm: LyricsViewModel = hiltViewModel()
     val lyrics by lyricsVm.state.collectAsStateWithLifecycle()
     val songId = item.mediaItem?.mediaId
-    LaunchedEffect(songId, metadata.title, metadata.artist) {
+    LaunchedEffect(showLyrics, songId, metadata.title, metadata.artist) {
         val title = metadata.title?.toString()
         val artist = metadata.artist?.toString()
-        if (songId != null && title != null && artist != null) {
+        if (!showLyrics) {
+            lyricsVm.hide()
+        } else if (songId != null && title != null && artist != null) {
             lyricsVm.show(
                 LyricsRequest(
                     uri = songId.toLongOrNull()?.let { ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it) },
@@ -183,7 +187,6 @@ fun NowPlayingScreen(
             )
         }
     }
-    var showLyrics by rememberSaveable { mutableStateOf(false) }
     var showQueue by rememberSaveable { mutableStateOf(false) }
     val lyricsShown by animateFloatAsState(
         if (showLyrics) 1f else 0f, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "lyrics",

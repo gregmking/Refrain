@@ -9,6 +9,7 @@ import java.text.Normalizer
 object TagNormalizer {
 
     const val UNKNOWN_ARTIST = "Unknown artist"
+    const val UNKNOWN_ALBUM = "Unknown album"
     const val VARIOUS_ARTISTS = "Various Artists"
 
     /** Trims and collapses blank values (including "<unknown>", which MediaStore uses) to null. */

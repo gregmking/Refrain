@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -29,9 +30,10 @@ sealed interface LyricsState {
 }
 
 /**
- * The current song's lyrics, looked up as soon as the song changes so the view is ready when
- * it's opened. With no connection it waits and tries again the moment one comes back; when
- * LRCLIB fails it tries again after a short wait, waiting longer each time.
+ * The current song's lyrics, looked up only while the lyrics view is open ([show], then [hide]
+ * when it closes, which also stops any waiting retry). With no connection it waits and tries
+ * again the moment one comes back; when LRCLIB fails it tries again after a short wait, waiting
+ * longer each time. Reopening a song already looked up reads the answer from the phone.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -40,11 +42,15 @@ class LyricsViewModel @Inject constructor(
     settings: SettingsRepository,
 ) : ViewModel() {
     private val request = MutableStateFlow<LyricsRequest?>(null)
+    private val open = MutableStateFlow(false)
     private val retries = MutableStateFlow(0)
 
-    val state: StateFlow<LyricsState> = combine(request, settings.lyricsOnline, retries) { song, online, _ -> song to online }
-        .flatMapLatest { (song, lookUpOnline) ->
-            if (song == null) flowOf<LyricsState>(LyricsState.NotFound) else flow<LyricsState> {
+    val state: StateFlow<LyricsState> = combine(request, open, settings.lyricsOnline, retries) { song, open, online, _ ->
+        Triple(song, open, online)
+    }
+        .flatMapLatest { (song, open, lookUpOnline) ->
+            // Closed: no work, and the last state stays for the view's fade-out.
+            if (!open) emptyFlow() else if (song == null) flowOf<LyricsState>(LyricsState.Loading) else flow<LyricsState> {
                 var wait = FIRST_RETRY_MS
                 while (true) {
                     emit(LyricsState.Loading)
@@ -67,7 +73,12 @@ class LyricsViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LyricsState.Loading)
 
-    fun show(song: LyricsRequest) { if (request.value != song) request.value = song }
+    fun show(song: LyricsRequest) {
+        request.value = song
+        open.value = true
+    }
+
+    fun hide() { open.value = false }
 
     fun retry() { retries.value++ }
 

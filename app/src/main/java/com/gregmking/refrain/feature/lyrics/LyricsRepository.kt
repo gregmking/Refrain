@@ -16,6 +16,7 @@ import androidx.media3.extractor.metadata.id3.BinaryFrame
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import androidx.media3.extractor.metadata.vorbis.VorbisComment
 import androidx.media3.inspector.MetadataRetriever
+import com.gregmking.refrain.library.model.TagNormalizer
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -109,7 +110,9 @@ class LyricsRepository @Inject constructor(@ApplicationContext private val conte
             ?: embedded
             ?: if (remote.instrumental) Lyrics.Instrumental else null
             ?: remote.plain?.let(Lrc::lyricsOf)
-        best?.let { LyricsResult.Found(it) } ?: LyricsResult.NotFound
+        // An answer saved while lookups were on says nothing once they're off: then "none" means
+        // "not looked up", not "LRCLIB doesn't have them".
+        best?.let { LyricsResult.Found(it) } ?: if (lookUpOnline) LyricsResult.NotFound else LyricsResult.LookupOff
     }
 
     // --- Embedded lyrics: ID3 USLT (MP3), ©lyr (M4A), LYRICS comments (FLAC, Ogg) ---
@@ -173,14 +176,19 @@ class LyricsRepository @Inject constructor(@ApplicationContext private val conte
 
     private fun fetch(song: LyricsRequest): Entry {
         val seconds = (song.durationMs / 1000.0).roundToLong()
-        val exact = get(
-            "/api/get?track_name=${enc(song.title)}&artist_name=${enc(song.artist)}" +
-                (song.album?.let { "&album_name=${enc(it)}" } ?: "") + "&duration=$seconds",
-        )
-        if (exact != null) return entry(JSONObject(exact))
+        // The library's stand-ins for missing tags would only mislead a match: leave them out.
+        val artist = song.artist.takeIf { it.isNotBlank() && it != TagNormalizer.UNKNOWN_ARTIST }
+        val album = song.album?.takeIf { it.isNotBlank() && it != TagNormalizer.UNKNOWN_ALBUM }
+        if (artist != null) {
+            val exact = get(
+                "/api/get?track_name=${enc(song.title)}&artist_name=${enc(artist)}" +
+                    (album?.let { "&album_name=${enc(it)}" } ?: "") + "&duration=$seconds",
+            )
+            if (exact != null) return entry(JSONObject(exact))
+        }
         // No exact match (often a different album name): search, and accept only a song of the
         // same length, preferring synced lyrics.
-        val search = get("/api/search?track_name=${enc(song.title)}&artist_name=${enc(song.artist)}")
+        val search = get("/api/search?track_name=${enc(song.title)}" + (artist?.let { "&artist_name=${enc(it)}" } ?: ""))
             ?: return Entry(null, null, false)
         val results = JSONArray(search)
         val candidates = (0 until results.length()).map { results.getJSONObject(it) }

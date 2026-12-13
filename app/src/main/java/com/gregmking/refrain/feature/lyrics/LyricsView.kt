@@ -88,7 +88,12 @@ private fun SyncedLyrics(lines: List<LyricLine>, positionMs: () -> Long, onSeek:
     val dragged by list.interactionSource.collectIsDraggedAsState()
     var touchedAt by remember { mutableLongStateOf(0L) }
     var placed by remember(lines) { mutableStateOf(false) }
-    LaunchedEffect(dragged) { touchedAt = if (dragged) Long.MAX_VALUE else SystemClock.uptimeMillis() }
+    // Held while a finger scrolls, and timed from when it lets go: not from the view opening,
+    // which would hold auto-scroll back for the first few seconds every time.
+    LaunchedEffect(dragged) {
+        if (dragged) touchedAt = Long.MAX_VALUE
+        else if (touchedAt == Long.MAX_VALUE) touchedAt = SystemClock.uptimeMillis()
+    }
     LaunchedEffect(active, lines) {
         val target = active.coerceAtLeast(0)
         when {
