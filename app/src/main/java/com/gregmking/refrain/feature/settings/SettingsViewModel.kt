@@ -6,6 +6,7 @@ import com.gregmking.refrain.core.design.ThemeMode
 import com.gregmking.refrain.library.LibraryRepository
 import com.gregmking.refrain.library.db.FolderEntity
 import com.gregmking.refrain.library.scan.ScanState
+import com.gregmking.refrain.playback.PlayerConnection
 import com.gregmking.refrain.settings.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
@@ -19,6 +20,7 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     private val library: LibraryRepository,
     private val settings: SettingsRepository,
+    private val playback: PlayerConnection,
 ) : ViewModel() {
     val folders: StateFlow<List<FolderEntity>?> = library.folders.state(null)
     val lastSyncedAt: StateFlow<Long?> = library.lastSyncedAt.state(null)
@@ -29,6 +31,7 @@ class SettingsViewModel @Inject constructor(
 
     fun setFolderEnabled(path: String, enabled: Boolean) = library.setFolderEnabled(path, enabled)
     fun rescan() = library.rescan()
+    fun audioSession(): Int = playback.audioSession()
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { settings.setThemeMode(mode) }
     fun setNormalizeVolume(on: Boolean) = viewModelScope.launch { settings.setNormalizeVolume(on) }
     fun setLyricsOnline(on: Boolean) = viewModelScope.launch { settings.setLyricsOnline(on) }

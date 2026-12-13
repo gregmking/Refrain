@@ -67,6 +67,9 @@ internal object Commands {
 
     /** Adds a song, album or artist after the current song or at the end ([EnqueueArgs]). */
     const val ENQUEUE = "com.gregmking.refrain.ENQUEUE"
+
+    /** Starts or stops the sleep timer ([SleepArgs]). */
+    const val SET_SLEEP_TIMER = "com.gregmking.refrain.SET_SLEEP_TIMER"
 }
 
 /** Arguments of [Commands.ENQUEUE]. A song, or an album or artist as a [PlayContext] kind. */

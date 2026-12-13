@@ -15,10 +15,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -37,6 +40,13 @@ class PlayerConnection @Inject constructor(
     val player: StateFlow<Player?> = _player.asStateFlow()
     private var connecting = false // touched on the main thread only
 
+    private val extras = MutableStateFlow(Bundle.EMPTY)
+    val sleepTimer: StateFlow<SleepTimer> = extras.map(SessionExtras::sleepTimer)
+        .stateIn(scope, SharingStarted.Eagerly, SleepTimer.OFF)
+
+    /** The player's audio session, for an equalizer; 0 until connected. */
+    fun audioSession(): Int = SessionExtras.audioSession(extras.value)
+
     /**
      * Connects once. If nothing is loaded, restores the last session paused, so the mini player
      * shows it. A failed connection is tried again a moment later, so the app never ends up
@@ -50,7 +60,14 @@ class PlayerConnection @Inject constructor(
             var wait = 500L
             while (true) {
                 try {
-                    val controller = MediaController.Builder(context, token).buildAsync().await()
+                    val controller = MediaController.Builder(context, token)
+                        .setListener(object : MediaController.Listener {
+                            override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
+                                this@PlayerConnection.extras.value = extras
+                            }
+                        })
+                        .buildAsync().await()
+                    extras.value = controller.sessionExtras
                     if (controller.mediaItemCount == 0) {
                         controller.sendCustomCommand(SessionCommand(Commands.RESTORE, Bundle.EMPTY), Bundle.EMPTY)
                     }
@@ -73,6 +90,17 @@ class PlayerConnection @Inject constructor(
         scope.launch(Dispatchers.Main) {
             val controller = _player.filterNotNull().first() as MediaController
             controller.sendCustomCommand(SessionCommand(Commands.ENQUEUE, Bundle.EMPTY), EnqueueArgs.bundle(kind, id, next))
+        }
+    }
+
+    /** Minutes, [SleepArgs.END_OF_SONG] or [SleepArgs.OFF]. */
+    fun setSleepTimer(minutes: Int) = send(SessionCommand(Commands.SET_SLEEP_TIMER, Bundle.EMPTY), SleepArgs.bundle(minutes))
+
+    private fun send(command: SessionCommand, args: Bundle) {
+        connect()
+        scope.launch(Dispatchers.Main) {
+            val controller = _player.filterNotNull().first() as MediaController
+            controller.sendCustomCommand(command, args)
         }
     }
 

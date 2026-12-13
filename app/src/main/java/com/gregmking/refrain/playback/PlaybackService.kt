@@ -92,6 +92,12 @@ class PlaybackService : MediaLibraryService() {
     private var measuring: Job? = null
     private val measureDispatcher = Dispatchers.IO.limitedParallelism(1)
 
+    private var sleepTimer = SleepTimer.OFF
+    private var sleeping: Job? = null
+
+    /** The session equalizers were told about, to close the same one. */
+    private var announcedSession = C.AUDIO_SESSION_ID_UNSET
+
     override fun onCreate() {
         super.onCreate()
         // Normalization runs inside the audio sink, after its usual processors (see NormalizationProcessor).
@@ -119,6 +125,7 @@ class PlaybackService : MediaLibraryService() {
             .setSessionActivity(open)
             .build()
         updateMediaButtons()
+        announceAudioSession()
 
         scope.launch { player.repeatMode = settings.repeatMode.first() }
         scope.launch {
@@ -145,6 +152,7 @@ class PlaybackService : MediaLibraryService() {
         snapshot()?.let { last -> runBlocking { withTimeoutOrNull(1_000) { settings.setLastSession(last) } } }
         savingQueue?.cancel()
         queueSnapshot()?.let(queueStore::save)
+        if (announcedSession != C.AUDIO_SESSION_ID_UNSET) Equalizer.announce(this, announcedSession, open = false)
         session?.run {
             player.release()
             release()
@@ -330,7 +338,63 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    /** Starts the timer for [minutes], until the end of the song ([SleepArgs.END_OF_SONG]), or turns it off. */
+    private fun setSleepTimer(minutes: Int) {
+        sleeping?.cancel()
+        sleeping = null
+        player.pauseAtEndOfMediaItems = minutes == SleepArgs.END_OF_SONG
+        sleepTimer = when {
+            minutes == SleepArgs.END_OF_SONG -> SleepTimer(endOfSong = true)
+            minutes > 0 -> SleepTimer(endsAt = System.currentTimeMillis() + minutes * 60_000L)
+            else -> SleepTimer.OFF
+        }
+        if (sleepTimer.endsAt > 0) {
+            sleeping = scope.launch {
+                // Checks the clock rather than trusting one long delay, which stops while the phone sleeps.
+                while (true) {
+                    val left = sleepTimer.endsAt - System.currentTimeMillis()
+                    if (left <= 0) break
+                    delay(left.coerceAtMost(30_000))
+                }
+                // Fade out over a few seconds rather than cut off mid-phrase.
+                val volume = player.volume
+                if (player.isPlaying) {
+                    for (step in 1..FADE_STEPS) {
+                        player.volume = volume * (1f - step.toFloat() / FADE_STEPS)
+                        delay(FADE_MS / FADE_STEPS)
+                    }
+                }
+                player.pause()
+                player.volume = volume
+                sleeping = null
+                sleepTimer = SleepTimer.OFF
+                publishExtras()
+            }
+        }
+        publishExtras()
+    }
+
+    private fun publishExtras() {
+        session?.setSessionExtras(SessionExtras.bundle(sleepTimer, player.audioSessionId))
+    }
+
+    private fun announceAudioSession() {
+        val id = player.audioSessionId
+        if (id == announcedSession || id == C.AUDIO_SESSION_ID_UNSET) return
+        if (announcedSession != C.AUDIO_SESSION_ID_UNSET) Equalizer.announce(this, announcedSession, open = false)
+        Equalizer.announce(this, id, open = true)
+        announcedSession = id
+        publishExtras()
+    }
+
     private val listener = object : Player.Listener {
+        override fun onAudioSessionIdChanged(audioSessionId: Int) = announceAudioSession()
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            // "End of song" paused us: the timer is done.
+            if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && sleepTimer.endOfSong) setSleepTimer(SleepArgs.OFF)
+        }
+
         override fun onRepeatModeChanged(repeatMode: Int) {
             updateMediaButtons()
             scope.launch { settings.setRepeatMode(repeatMode) }
@@ -459,6 +523,7 @@ class PlaybackService : MediaLibraryService() {
                 .add(SessionCommand(Commands.MOVE_IN_QUEUE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.ENQUEUE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.RESTORE, Bundle.EMPTY))
+                .add(SessionCommand(Commands.SET_SLEEP_TIMER, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(commands)
@@ -503,6 +568,10 @@ class PlaybackService : MediaLibraryService() {
             Commands.MOVE_IN_QUEUE -> {
                 val moved = moveInQueue(args.getInt(QueueArgs.FROM, -1), args.getInt(QueueArgs.TO, -1))
                 Futures.immediateFuture(SessionResult(if (moved) SessionResult.RESULT_SUCCESS else SessionError.ERROR_BAD_VALUE))
+            }
+            Commands.SET_SLEEP_TIMER -> {
+                setSleepTimer(SleepArgs.minutes(args))
+                Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             Commands.CYCLE_REPEAT -> {
                 player.repeatMode = when (player.repeatMode) {
@@ -564,6 +633,8 @@ class PlaybackService : MediaLibraryService() {
         const val ROOT = "root"
         const val RECENT_ROOT = "recent"
         const val MAX_UNPLAYABLE_IN_A_ROW = 5
+        const val FADE_STEPS = 30
+        const val FADE_MS = 4_000L
     }
 }
 

@@ -339,7 +339,7 @@ fun NowPlayingScreen(
                         checkedContainerColor = c.primary,
                         checkedContentColor = c.onPrimary,
                     ),
-                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 12.dp),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 68.dp, top = 12.dp),
                 ) {
                     Icon(painterResource(AppIcons.Lyrics), contentDescription = stringResource(R.string.lyrics))
                 }
@@ -349,10 +349,17 @@ fun NowPlayingScreen(
                         containerColor = Color.Black.copy(alpha = 0.32f),
                         contentColor = Color.White,
                     ),
-                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 68.dp, top = 12.dp),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 124.dp, top = 12.dp),
                 ) {
                     Icon(painterResource(AppIcons.Queue), contentDescription = stringResource(R.string.queue))
                 }
+                NowPlayingMenu(
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = Color.Black.copy(alpha = 0.32f),
+                        contentColor = Color.White,
+                    ),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 12.dp),
+                )
                 FilledIconButton(
                     onClick = onCollapse,
                     colors = IconButtonDefaults.filledIconButtonColors(

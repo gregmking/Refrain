@@ -1,6 +1,8 @@
 package com.gregmking.refrain.feature.settings
 
 import android.text.format.DateUtils
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RawRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -65,6 +68,7 @@ import com.gregmking.refrain.core.ui.count
 import com.gregmking.refrain.core.ui.formatNumber
 import com.gregmking.refrain.core.ui.segmentShape
 import com.gregmking.refrain.library.scan.ScanState
+import com.gregmking.refrain.playback.Equalizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -85,6 +89,11 @@ fun SettingsScreen(
     val theme by vm.themeMode.collectAsStateWithLifecycle()
     val normalize by vm.normalizeVolume.collectAsStateWithLifecycle()
     val lyricsOnline by vm.lyricsOnline.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    // The equalizer row only shows when there's one to open (MusicFX on Pixels, or an app).
+    val hasEqualizer = remember { Equalizer.available(context) }
+    val playbackRows = if (hasEqualizer) 3 else 2
+    val equalizer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
     val haptics = rememberHaptics()
     val all = folders.orEmpty()
     val on = all.filter { it.enabled }
@@ -162,7 +171,7 @@ fun SettingsScreen(
             SettingRow(
                 icon = AppIcons.VolumeUp, title = stringResource(R.string.volume_normalization),
                 subtitle = stringResource(R.string.volume_normalization_summary),
-                index = 0, count = 2,
+                index = 0, count = playbackRows,
                 onClick = { toggle(!normalize) },
                 trailing = { CheckSwitch(normalize, toggle) },
             )
@@ -172,9 +181,18 @@ fun SettingsScreen(
             SettingRow(
                 icon = AppIcons.Lyrics, title = stringResource(R.string.lyrics_online),
                 subtitle = stringResource(R.string.lyrics_online_summary),
-                index = 1, count = 2,
+                index = 1, count = playbackRows,
                 onClick = { toggle(!lyricsOnline) },
                 trailing = { CheckSwitch(lyricsOnline, toggle) },
+            )
+        }
+        if (hasEqualizer) item {
+            SettingRow(
+                icon = AppIcons.Equalizer, title = stringResource(R.string.equalizer),
+                subtitle = stringResource(R.string.equalizer_summary),
+                index = 2, count = playbackRows,
+                onClick = { haptics.press(); runCatching { equalizer.launch(Equalizer.intent(context, vm.audioSession())) } },
+                trailing = { Icon(painterResource(AppIcons.OpenInNew), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             )
         }
 

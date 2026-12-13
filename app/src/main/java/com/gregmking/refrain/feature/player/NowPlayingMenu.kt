@@ -1,0 +1,172 @@
+package com.gregmking.refrain.feature.player
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Badge
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonColors
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.gregmking.refrain.R
+import com.gregmking.refrain.core.haptics.rememberHaptics
+import com.gregmking.refrain.core.ui.AppIcons
+import com.gregmking.refrain.playback.Equalizer
+import com.gregmking.refrain.playback.SleepArgs
+import com.gregmking.refrain.playback.SleepTimer
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** Now Playing's ⋮: the sleep timer and, where one is installed, the equalizer. A dot shows while the timer runs. */
+@Composable
+internal fun NowPlayingMenu(colors: IconButtonColors, modifier: Modifier = Modifier) {
+    val vm: PlayerViewModel = hiltViewModel()
+    val timer by vm.sleepTimer.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val hasEqualizer = remember { Equalizer.available(context) }
+    val equalizer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
+    var open by remember { mutableStateOf(false) }
+    var showSleep by rememberSaveable { mutableStateOf(false) }
+    val haptics = rememberHaptics()
+
+    Box(modifier) {
+        FilledIconButton(onClick = { open = true }, colors = colors) {
+            BadgedBox(badge = { if (timer.on) Badge(containerColor = MaterialTheme.colorScheme.primary) }) {
+                Icon(painterResource(AppIcons.MoreVert), contentDescription = stringResource(R.string.more_options))
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text(stringResource(R.string.sleep_timer))
+                        sleepStatus(timer)?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                },
+                leadingIcon = { Icon(painterResource(AppIcons.Bedtime), contentDescription = null) },
+                onClick = { open = false; showSleep = true },
+            )
+            if (hasEqualizer) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.equalizer)) },
+                    leadingIcon = { Icon(painterResource(AppIcons.Equalizer), contentDescription = null) },
+                    onClick = {
+                        open = false
+                        haptics.tick()
+                        runCatching { equalizer.launch(Equalizer.intent(context, vm.audioSession())) }
+                    },
+                )
+            }
+        }
+    }
+    if (showSleep) SleepTimerSheet(timer, onSet = vm::setSleepTimer, onDismiss = { showSleep = false })
+}
+
+/** "Stops in 23:41" or "Stops after this song"; null while off. Ticks each second. */
+@Composable
+internal fun sleepStatus(timer: SleepTimer): String? {
+    if (!timer.on) return null
+    if (timer.endOfSong) return stringResource(R.string.sleep_after_this_song)
+    val now by produceState(System.currentTimeMillis(), timer.endsAt) {
+        while (true) {
+            value = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
+    val seconds = ((timer.endsAt - now).coerceAtLeast(0) + 999) / 1000
+    return stringResource(R.string.sleep_stops_in, "%d:%02d".format(seconds / 60, seconds % 60))
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SleepTimerSheet(timer: SleepTimer, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val haptics = rememberHaptics()
+    fun pick(minutes: Int) {
+        haptics.tick()
+        onSet(minutes)
+        scope.launch { state.hide() }.invokeOnCompletion { onDismiss() }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
+        Column(Modifier.padding(bottom = 8.dp)) {
+            Text(
+                stringResource(R.string.sleep_timer),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
+            Text(
+                sleepStatus(timer) ?: stringResource(R.string.sleep_timer_summary),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (timer.on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 12.dp),
+            )
+            HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+            for (minutes in listOf(15, 30, 45)) {
+                SheetRow(pluralStringResource(R.plurals.minutes, minutes, minutes)) { pick(minutes) }
+            }
+            SheetRow(stringResource(R.string.one_hour)) { pick(60) }
+            SheetRow(stringResource(R.string.end_of_song), selected = timer.endOfSong) { pick(SleepArgs.END_OF_SONG) }
+            if (timer.on) {
+                HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+                SheetRow(stringResource(R.string.turn_off_timer), icon = AppIcons.TimerOff) { pick(SleepArgs.OFF) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetRow(label: String, @DrawableRes icon: Int? = null, selected: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.selected = selected }
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        if (icon != null) Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        if (selected) Icon(painterResource(AppIcons.Check), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+    }
+}

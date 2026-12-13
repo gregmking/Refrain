@@ -57,6 +57,19 @@
     <string name="turn_shuffle_off">Turn shuffle off</string>
     <string name="queue">Queue</string>
     <string name="sort">Sort</string>
+    <string name="sleep_timer">Sleep timer</string>
+    <string name="sleep_timer_summary">Pause playback after a while</string>
+    <string name="sleep_stops_in">Stops in %1$s</string>
+    <string name="sleep_after_this_song">Stops after this song</string>
+    <plurals name="minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <string name="one_hour">1 hour</string>
+    <string name="end_of_song">End of song</string>
+    <string name="turn_off_timer">Turn off timer</string>
+    <string name="equalizer">Equalizer</string>
+    <string name="equalizer_summary">Open the system equalizer</string>
     <string name="sort_by">Sort by</string>
     <string name="sort_name">Name</string>
     <string name="sort_most_songs">Most songs</string>

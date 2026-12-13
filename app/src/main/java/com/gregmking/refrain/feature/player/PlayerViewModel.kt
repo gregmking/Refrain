@@ -8,6 +8,7 @@ import com.gregmking.refrain.library.LibraryRepository
 import com.gregmking.refrain.playback.EnqueueArgs
 import com.gregmking.refrain.playback.PlayContext
 import com.gregmking.refrain.playback.PlayerConnection
+import com.gregmking.refrain.playback.SleepTimer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +29,10 @@ class PlayerViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     fun connect() = connection.connect()
+
+    val sleepTimer: StateFlow<SleepTimer> = connection.sleepTimer
+    fun setSleepTimer(minutes: Int) = connection.setSleepTimer(minutes)
+    fun audioSession(): Int = connection.audioSession()
 
     fun enqueue(target: ActionTarget, next: Boolean) = when (target) {
         is ActionTarget.Song -> connection.enqueue(EnqueueArgs.KIND_SONG, target.id, next)
