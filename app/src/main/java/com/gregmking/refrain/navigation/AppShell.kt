@@ -46,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
@@ -74,6 +75,9 @@ import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalMediaActions
 import com.gregmking.refrain.feature.actions.MediaAction
 import com.gregmking.refrain.feature.actions.MediaActionsSheet
+import com.gregmking.refrain.feature.actions.SongInfoSheet
+import com.gregmking.refrain.feature.actions.SongToolsViewModel
+import com.gregmking.refrain.feature.actions.rememberSongDelete
 import com.gregmking.refrain.feature.detail.AlbumScreen
 import com.gregmking.refrain.feature.detail.ArtistScreen
 import com.gregmking.refrain.feature.library.AlbumsTab
@@ -225,6 +229,17 @@ private fun LibraryShell() {
     val snackbars = remember { SnackbarHostState() }
     val playingNext = stringResource(R.string.playing_next)
     val addedToQueue = stringResource(R.string.added_to_queue)
+    val songDeleted = stringResource(R.string.song_deleted)
+    val songTools: SongToolsViewModel = hiltViewModel()
+    val context = LocalContext.current
+    var songInfoId by remember { mutableStateOf<Long?>(null) }
+    val deleteSong = rememberSongDelete { id ->
+        songTools.deleted(id)
+        scope.launch {
+            snackbars.currentSnackbarData?.dismiss()
+            snackbars.showSnackbar(songDeleted)
+        }
+    }
     fun act(target: ActionTarget, action: MediaAction) {
         when (action) {
             MediaAction.PlayNext, MediaAction.AddToQueue -> {
@@ -241,6 +256,9 @@ private fun LibraryShell() {
                 is ActionTarget.Album -> push(ArtistRoute(target.artistId))
                 is ActionTarget.Artist -> Unit
             }
+            MediaAction.SongInfo -> (target as? ActionTarget.Song)?.let { songInfoId = it.id }
+            MediaAction.Share -> (target as? ActionTarget.Song)?.let { songTools.share(context, it.id) }
+            MediaAction.Delete -> (target as? ActionTarget.Song)?.let { deleteSong(it.id) }
         }
     }
 
@@ -389,6 +407,7 @@ private fun LibraryShell() {
             onDismiss = { actionTarget = null },
         )
     }
+    songInfoId?.let { SongInfoSheet(it, onDismiss = { songInfoId = null }) }
     }
 }
 

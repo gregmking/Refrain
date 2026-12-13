@@ -4,18 +4,18 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Badge
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -47,16 +47,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.ui.AppIcons
+import com.gregmking.refrain.feature.actions.SongInfoSheet
+import com.gregmking.refrain.feature.actions.SongToolsViewModel
 import com.gregmking.refrain.playback.Equalizer
 import com.gregmking.refrain.playback.SleepArgs
 import com.gregmking.refrain.playback.SleepTimer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Now Playing's ⋮: the sleep timer and, where one is installed, the equalizer. A dot shows while the timer runs. */
+/** Now Playing's ⋮: song info and sharing for the current song, the sleep timer and, where one is installed, the equalizer. A dot shows while the timer runs. */
 @Composable
-internal fun NowPlayingMenu(colors: IconButtonColors, modifier: Modifier = Modifier) {
+internal fun NowPlayingMenu(songId: Long?, colors: IconButtonColors, modifier: Modifier = Modifier) {
     val vm: PlayerViewModel = hiltViewModel()
+    val songTools: SongToolsViewModel = hiltViewModel()
+    var showInfo by rememberSaveable { mutableStateOf(false) }
     val timer by vm.sleepTimer.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val hasEqualizer = remember { Equalizer.available(context) }
@@ -72,6 +76,19 @@ internal fun NowPlayingMenu(colors: IconButtonColors, modifier: Modifier = Modif
             }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (songId != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.song_info)) },
+                    leadingIcon = { Icon(painterResource(AppIcons.Info), contentDescription = null) },
+                    onClick = { open = false; showInfo = true },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.share)) },
+                    leadingIcon = { Icon(painterResource(AppIcons.Share), contentDescription = null) },
+                    onClick = { open = false; songTools.share(context, songId) },
+                )
+                HorizontalDivider()
+            }
             DropdownMenuItem(
                 text = {
                     Column {
@@ -97,6 +114,7 @@ internal fun NowPlayingMenu(colors: IconButtonColors, modifier: Modifier = Modif
             }
         }
     }
+    if (showInfo && songId != null) SongInfoSheet(songId, onDismiss = { showInfo = false })
     if (showSleep) SleepTimerSheet(timer, onSet = vm::setSleepTimer, onDismiss = { showSleep = false })
 }
 

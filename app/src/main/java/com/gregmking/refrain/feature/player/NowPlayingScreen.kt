@@ -354,6 +354,7 @@ fun NowPlayingScreen(
                     Icon(painterResource(AppIcons.Queue), contentDescription = stringResource(R.string.queue))
                 }
                 NowPlayingMenu(
+                    songId = remember(metadata) { player.currentMediaItem?.mediaId?.toLongOrNull() },
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = Color.Black.copy(alpha = 0.32f),
                         contentColor = Color.White,

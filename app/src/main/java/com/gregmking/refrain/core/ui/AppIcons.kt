@@ -16,6 +16,8 @@ object AppIcons {
     @DrawableRes val AddToQueue = R.drawable.ic_playlist_add
     @DrawableRes val MoreVert = R.drawable.ic_more_vert
     @DrawableRes val Sort = R.drawable.ic_sort
+    @DrawableRes val Share = R.drawable.ic_share
+    @DrawableRes val Delete = R.drawable.ic_delete
     @DrawableRes val Bedtime = R.drawable.ic_bedtime
     @DrawableRes val Equalizer = R.drawable.ic_equalizer
     @DrawableRes val TimerOff = R.drawable.ic_timer_off

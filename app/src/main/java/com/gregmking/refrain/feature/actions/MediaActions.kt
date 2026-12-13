@@ -70,7 +70,7 @@ sealed interface ActionTarget {
 val LocalMediaActions = staticCompositionLocalOf<(ActionTarget) -> Unit> { {} }
 
 /** What the actions sheet can do; the shell carries each one out. */
-enum class MediaAction { PlayNext, AddToQueue, GoToAlbum, GoToArtist }
+enum class MediaAction { PlayNext, AddToQueue, GoToAlbum, GoToArtist, SongInfo, Share, Delete }
 
 /**
  * The actions sheet: what was pressed at the top, then what can be done with it. "Go to" rows
@@ -121,6 +121,9 @@ fun MediaActionsSheet(
                 is ActionTarget.Song -> {
                     if (target.albumId != hereAlbumId) ActionRow(AppIcons.Album, R.string.go_to_album) { pick(MediaAction.GoToAlbum) }
                     if (target.artistId != hereArtistId) ActionRow(AppIcons.Person, R.string.go_to_artist) { pick(MediaAction.GoToArtist) }
+                    ActionRow(AppIcons.Info, R.string.song_info) { pick(MediaAction.SongInfo) }
+                    ActionRow(AppIcons.Share, R.string.share) { pick(MediaAction.Share) }
+                    ActionRow(AppIcons.Delete, R.string.delete) { pick(MediaAction.Delete) }
                 }
                 is ActionTarget.Album ->
                     if (target.artistId != hereArtistId) ActionRow(AppIcons.Person, R.string.go_to_artist) { pick(MediaAction.GoToArtist) }

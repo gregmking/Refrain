@@ -67,6 +67,7 @@ class LibraryRepository @Inject constructor(
     fun albumsBy(artistId: Long): Flow<List<AlbumEntity>> = db.albums().observeForArtist(artistId)
     fun songsBy(artistId: Long): Flow<List<SongEntity>> = db.songs().observeForArtist(artistId)
     fun songsOn(albumId: Long): Flow<List<SongEntity>> = db.songs().observeForAlbum(albumId)
+    suspend fun song(id: Long): SongEntity? = db.songs().byIds(listOf(id)).firstOrNull()
 
     /** Full-text search: every word must match the start of a word ("dark sid" finds "Dark Side"). */
     suspend fun search(query: String): SearchResults {
@@ -150,6 +151,9 @@ class LibraryRepository @Inject constructor(
         _hasPermission.value = granted
         if (granted && !was) requests.trySend(false)
     }
+
+    /** Check for changes now, as after deleting a file (a quick check, not a full re-read). */
+    fun refresh() { requests.trySend(false) }
 
     /** Manual Rescan in Settings: re-reads every file and cover. */
     fun rescan() { requests.trySend(true) }
