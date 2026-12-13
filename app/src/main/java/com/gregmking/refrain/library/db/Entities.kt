@@ -69,8 +69,11 @@ data class ArtistEntity(
     val artKey: String?,
 )
 
-/** Full-text search over artists, albums and songs. */
-// unicode61 with diacritics removed, so "olafur" finds "Ólafur" and "ca plane" finds "Ça plane".
+/**
+ * The search text of artists, albums and songs, folded by TagNormalizer.searchKey (lowercase, no
+ * accents) and matched anywhere with LIKE (see SearchQuery). Still an FTS table, as in earlier
+ * versions, so the schema didn't have to change; its word index isn't used.
+ */
 @Fts4(
     tokenizer = FtsOptions.TOKENIZER_UNICODE61,
     tokenizerArgs = ["remove_diacritics=2"],

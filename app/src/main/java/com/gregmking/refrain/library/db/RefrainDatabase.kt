@@ -4,6 +4,7 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.gregmking.refrain.library.model.TagNormalizer
 
 @Database(
     entities = [
@@ -15,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     // and artists are a cache of the device's music, so a migration may just recreate those
     // tables and let the next scan refill them, but it must keep the folders table and the
     // tables in UserData.kt: those are the user's choices.
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class RefrainDatabase : RoomDatabase() {
@@ -51,7 +52,25 @@ abstract class RefrainDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+        /**
+         * 8: search matches anywhere in a name, so the search text is stored folded (lowercase,
+         * no accents) instead of leaning on the full-text tokenizer. Folds what's stored now, so
+         * search works before the next change to the library rebuilds it.
+         */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val rows = buildList {
+                    db.query("SELECT rowid, text FROM search").use { c ->
+                        while (c.moveToNext()) add(c.getLong(0) to c.getString(1).orEmpty())
+                    }
+                }
+                rows.forEach { (id, text) ->
+                    db.execSQL("UPDATE search SET text = ? WHERE rowid = ?", arrayOf<Any>(TagNormalizer.searchKey(text), id))
+                }
+            }
+        }
+
+        val MIGRATIONS = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
     }
 
     abstract fun folders(): FolderDao

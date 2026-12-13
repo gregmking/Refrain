@@ -213,9 +213,10 @@ class LibraryScanner @Inject constructor(
 
         var row = 1
         val entries = buildList {
-            artists.forEach { add(SearchEntry(row++, it.name, "artist", it.id)) }
-            albums.forEach { add(SearchEntry(row++, "${it.title} ${it.artistName}", "album", it.id)) }
-            updatedSongs.forEach { add(SearchEntry(row++, "${it.title} ${it.artist}", "song", it.id)) }
+            fun key(text: String) = TagNormalizer.searchKey(text)
+            artists.forEach { add(SearchEntry(row++, key(it.name), "artist", it.id)) }
+            albums.forEach { add(SearchEntry(row++, key("${it.title} ${it.artistName}"), "album", it.id)) }
+            updatedSongs.forEach { add(SearchEntry(row++, key("${it.title} ${it.artist}"), "song", it.id)) }
         }
         db.search().clear()
         entries.chunked(500).forEach { db.search().insertAll(it) }

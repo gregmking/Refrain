@@ -131,6 +131,30 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun from7_foldsSearchText() {
+        createFromSchema(7) { db ->
+            db.execSQL("INSERT INTO search (rowid, text, kind, refId) VALUES (1, 'Ólafur Arnalds', 'artist', 4)")
+            db.execSQL("INSERT INTO search (rowid, text, kind, refId) VALUES (2, 'Ça plane pour moi Plastic Bertrand', 'song', 7)")
+        }
+
+        val room = Room.databaseBuilder(context, RefrainDatabase::class.java, name)
+            .addMigrations(*RefrainDatabase.MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val db = room.openHelper.writableDatabase // migrates and validates
+            db.query("SELECT text FROM search ORDER BY rowid").use { c ->
+                c.moveToFirst()
+                assertEquals("olafur arnalds", c.getString(0))
+                c.moveToNext()
+                assertEquals("ca plane pour moi plastic bertrand", c.getString(0))
+            }
+        } finally {
+            room.close()
+        }
+    }
+
     /** The database exactly as [version] created it, from its exported schema, then [fill]. */
     private fun createFromSchema(version: Int, fill: (SQLiteDatabase) -> Unit) {
         val schema = JSONObject(File("schemas/${RefrainDatabase::class.java.name}/$version.json").readText())

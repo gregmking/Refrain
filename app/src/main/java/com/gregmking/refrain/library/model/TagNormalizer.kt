@@ -87,5 +87,18 @@ object TagNormalizer {
     }
 
     /** Case- and accent-insensitive identity used when grouping (not for display). */
+    /**
+     * Text as search compares it: lowercase, accents removed ("Ólafur" -> "olafur", "Ça" -> "ca").
+     * The search index stores names this way and queries are folded the same.
+     */
+    fun searchKey(text: String): String =
+        Normalizer.normalize(text, Normalizer.Form.NFD).replace(combiningMarks, "").lowercase(java.util.Locale.ROOT)
+
+    /** A search query's words, each folded by [searchKey]: "Dark Sid" -> ["dark", "sid"]. */
+    fun searchWords(query: String): List<String> =
+        searchKey(query).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+
+    private val combiningMarks = Regex("\\p{Mn}+")
+
     fun identity(name: String): String = sortKey(name).removePrefix(AFTER_LETTERS).replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
 }

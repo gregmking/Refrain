@@ -2,7 +2,9 @@ package com.gregmking.refrain.library.db
 
 import androidx.room.Dao
 import androidx.room.Query
+import androidx.room.RawQuery
 import androidx.room.Upsert
+import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -65,11 +67,9 @@ interface SongDao {
     )
     fun observeForArtist(artistId: Long): Flow<List<SongEntity>>
 
-    @Query(
-        """SELECT song.* FROM song JOIN search ON search.refId = song.id
-           WHERE search MATCH :match AND search.kind = 'song' ORDER BY song.sortTitle LIMIT :limit""",
-    )
-    suspend fun search(match: String, limit: Int): List<SongEntity>
+    /** Built by [SearchQuery]. */
+    @RawQuery
+    suspend fun search(query: SupportSQLiteQuery): List<SongEntity>
 }
 
 @Dao
@@ -89,11 +89,9 @@ interface AlbumDao {
     @Query("SELECT * FROM album WHERE artistId = :artistId ORDER BY year IS NULL, year DESC, sortTitle")
     fun observeForArtist(artistId: Long): Flow<List<AlbumEntity>>
 
-    @Query(
-        """SELECT album.* FROM album JOIN search ON search.refId = album.id
-           WHERE search MATCH :match AND search.kind = 'album' ORDER BY album.sortTitle LIMIT :limit""",
-    )
-    suspend fun search(match: String, limit: Int): List<AlbumEntity>
+    /** Built by [SearchQuery]. */
+    @RawQuery
+    suspend fun search(query: SupportSQLiteQuery): List<AlbumEntity>
 
     /** New art invalidates the seed color; the scanner recomputes it. */
     @Query("UPDATE album SET artKey = :artKey, seedColor = NULL WHERE id = :id")
@@ -111,11 +109,9 @@ interface ArtistDao {
     @Query("SELECT * FROM artist WHERE id = :id")
     fun observe(id: Long): Flow<ArtistEntity?>
 
-    @Query(
-        """SELECT artist.* FROM artist JOIN search ON search.refId = artist.id
-           WHERE search MATCH :match AND search.kind = 'artist' ORDER BY artist.sortName LIMIT :limit""",
-    )
-    suspend fun search(match: String, limit: Int): List<ArtistEntity>
+    /** Built by [SearchQuery]. */
+    @RawQuery
+    suspend fun search(query: SupportSQLiteQuery): List<ArtistEntity>
 
     @Query("DELETE FROM artist") suspend fun deleteAll()
     @Upsert suspend fun upsertAll(artists: List<ArtistEntity>)

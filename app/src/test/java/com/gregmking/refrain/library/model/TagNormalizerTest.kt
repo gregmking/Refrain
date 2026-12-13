@@ -67,4 +67,18 @@ class TagNormalizerTest {
         val ids = (1..10_000).map { TagNormalizer.stableId("album $it") }.toSet()
         assertTrue(ids.size == 10_000)
     }
+
+    @Test
+    fun searchKey_foldsCaseAndAccents() {
+        assertEquals("olafur arnalds", TagNormalizer.searchKey("Ólafur Arnalds"))
+        assertEquals("ca plane", TagNormalizer.searchKey("Ça plane"))
+        assertEquals("beyonce", TagNormalizer.searchKey("BEYONCÉ"))
+    }
+
+    @Test
+    fun searchWords_splitsOnAnythingButLettersAndDigits() {
+        assertEquals(listOf("summer", "of", "69"), TagNormalizer.searchWords("Summer of '69"))
+        assertEquals(listOf("don", "t", "stop"), TagNormalizer.searchWords("Don't  stop!"))
+        assertEquals(emptyList<String>(), TagNormalizer.searchWords("  -- "))
+    }
 }

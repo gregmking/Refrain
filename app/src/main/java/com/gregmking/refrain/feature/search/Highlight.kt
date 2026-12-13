@@ -16,8 +16,8 @@ fun queryWords(query: String): List<String> =
     query.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }.map { w -> w.map(::fold).joinToString("") }
 
 /**
- * Bolds the start of each word in [text] that a query word matches, the same way
- * the full-text index matches: case- and accent-insensitive, at the start of a word.
+ * Bolds each place in [text] that a query word matches, the same way search matches:
+ * case- and accent-insensitive, anywhere in the text ("light" in "Lanternlight").
  */
 fun highlight(text: String, words: List<String>, color: Color): AnnotatedString {
     if (words.isEmpty()) return AnnotatedString(text)
@@ -28,8 +28,7 @@ fun highlight(text: String, words: List<String>, color: Color): AnnotatedString 
         while (true) {
             val at = folded.indexOf(word, from)
             if (at < 0) break
-            val wordStart = at == 0 || !folded[at - 1].isLetterOrDigit()
-            if (wordStart) for (i in at until (at + word.length).coerceAtMost(text.length)) marks[i] = true
+            for (i in at until (at + word.length).coerceAtMost(text.length)) marks[i] = true
             from = at + 1
         }
     }

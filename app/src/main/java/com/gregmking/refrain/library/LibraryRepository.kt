@@ -15,7 +15,9 @@ import com.gregmking.refrain.library.db.AlbumEntity
 import com.gregmking.refrain.library.db.ArtistEntity
 import com.gregmking.refrain.library.db.FolderEntity
 import com.gregmking.refrain.library.db.RefrainDatabase
+import com.gregmking.refrain.library.db.SearchQuery
 import com.gregmking.refrain.library.db.SongEntity
+import com.gregmking.refrain.library.model.TagNormalizer
 import com.gregmking.refrain.library.scan.ArtworkStore
 import com.gregmking.refrain.library.scan.LibraryScanner
 import com.gregmking.refrain.library.scan.MediaStoreSource
@@ -69,15 +71,18 @@ class LibraryRepository @Inject constructor(
     fun songsOn(albumId: Long): Flow<List<SongEntity>> = db.songs().observeForAlbum(albumId)
     suspend fun song(id: Long): SongEntity? = db.songs().byIds(listOf(id)).firstOrNull()
 
-    /** Full-text search: every word must match the start of a word ("dark sid" finds "Dark Side"). */
+    /**
+     * Search: every word must appear somewhere in the name, ignoring case and accents ("light"
+     * finds "Lanternlight", "olafur" finds "Ólafur"). Names with a word starting with the first
+     * word typed come first.
+     */
     suspend fun search(query: String): SearchResults {
-        val words = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }
+        val words = TagNormalizer.searchWords(query)
         if (words.isEmpty()) return SearchResults.Empty
-        val match = words.joinToString(" ") { "$it*" }
         return SearchResults(
-            artists = db.artists().search(match, 5),
-            albums = db.albums().search(match, 20),
-            songs = db.songs().search(match, 50),
+            artists = db.artists().search(SearchQuery.build(SearchQuery.Kind.Artist, words, 5)),
+            albums = db.albums().search(SearchQuery.build(SearchQuery.Kind.Album, words, 20)),
+            songs = db.songs().search(SearchQuery.build(SearchQuery.Kind.Song, words, 50)),
         )
     }
 
