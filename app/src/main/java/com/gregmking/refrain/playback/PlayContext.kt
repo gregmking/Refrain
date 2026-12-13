@@ -66,6 +66,7 @@ internal object Commands {
 object PlaybackExtras {
     const val ALBUM_ID = "albumId"
     const val ARTIST_ID = "artistId"
+    const val FILE_SIZE = "fileSize"
     const val CONTEXT_KIND = "contextKind"
     const val CONTEXT_ID = "contextId"
 }

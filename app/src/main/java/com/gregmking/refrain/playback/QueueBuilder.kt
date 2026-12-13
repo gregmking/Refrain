@@ -9,7 +9,9 @@ import com.gregmking.refrain.library.db.AlbumEntity
 import com.gregmking.refrain.library.db.SongEntity
 import com.gregmking.refrain.library.db.RefrainDatabase
 import com.gregmking.refrain.library.scan.ArtworkStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -21,7 +23,8 @@ class QueueBuilder @Inject constructor(
     private val db: RefrainDatabase,
     private val artwork: ArtworkStore,
 ) {
-    suspend fun build(context: PlayContext): Queue {
+    /** Built off the main thread: a whole library is thousands of items. */
+    suspend fun build(context: PlayContext): Queue = withContext(Dispatchers.IO) {
         val albums = db.albums().getAll().associateBy { it.id }
         val (songs, label, name) = when (context) {
             PlayContext.AllSongs -> Triple(db.songs().observeAll().first(), "PLAYING FROM", "Songs")
@@ -40,11 +43,13 @@ class QueueBuilder @Inject constructor(
                 putLong(PlaybackExtras.CONTEXT_ID, context.refId)
             })
             .build()
-        return Queue(songs.map { item(it, albums[it.albumId]) }, metadata)
+        // Each album's cover is looked up once, not once per song.
+        val art = HashMap<Long, Uri?>()
+        Queue(songs.map { item(it, albums[it.albumId], art) }, metadata)
     }
 
-    private fun item(song: SongEntity, album: AlbumEntity?): MediaItem {
-        val art: Uri? = album?.artKey?.let { artwork.large(it) }?.takeIf { it.exists() }?.toUri()
+    private fun item(song: SongEntity, album: AlbumEntity?, art: HashMap<Long, Uri?>): MediaItem {
+        val cover = art.getOrPut(song.albumId) { album?.artKey?.let { artwork.large(it) }?.takeIf { it.exists() }?.toUri() }
         val metadata = MediaMetadata.Builder()
             .setTitle(song.title)
             .setArtist(song.artist)
@@ -54,13 +59,14 @@ class QueueBuilder @Inject constructor(
             .setDiscNumber(song.discNo)
             .setReleaseYear(song.year)
             .setDurationMs(song.durationMs)
-            .setArtworkUri(art)
+            .setArtworkUri(cover)
             .setIsPlayable(true)
             .setIsBrowsable(false)
             .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
             .setExtras(Bundle().apply {
                 putLong(PlaybackExtras.ALBUM_ID, song.albumId)
                 putLong(PlaybackExtras.ARTIST_ID, song.artistId)
+                putLong(PlaybackExtras.FILE_SIZE, song.size)
             })
             .build()
         return MediaItem.Builder()

@@ -1,6 +1,10 @@
+@file:OptIn(UnstableApi::class)
+
 package com.gregmking.refrain.playback.loudness
 
+import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Timeline
 import androidx.media3.common.audio.AudioProcessor
@@ -8,7 +12,9 @@ import androidx.media3.common.audio.AudioProcessor.AudioFormat
 import androidx.media3.common.audio.AudioProcessor.StreamMetadata
 import androidx.media3.common.audio.AudioProcessorChain
 import androidx.media3.common.audio.BaseAudioProcessor
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import com.gregmking.refrain.playback.PlaybackExtras
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -33,8 +39,8 @@ class NormalizationProcessor(private val store: LoudnessStore) : BaseAudioProces
     }
 
     override fun onFlush(metadata: StreamMetadata) {
-        val mediaId = mediaIdOf(metadata)
-        songGain = store.measuredGain(mediaId)
+        val item = mediaItemOf(metadata)
+        songGain = store.measuredGain(item?.mediaId, item?.mediaMetadata?.extras?.getLong(PlaybackExtras.FILE_SIZE)?.takeIf { it > 0 })
         gain = target() // a new song or a seek: no glide
     }
 
@@ -69,12 +75,12 @@ class NormalizationProcessor(private val store: LoudnessStore) : BaseAudioProces
     private fun framesFor(delta: Float): Int =
         (kotlin.math.abs(delta) * inputAudioFormat.sampleRate).toInt().coerceAtLeast(1)
 
-    private fun mediaIdOf(metadata: StreamMetadata): String? {
+    private fun mediaItemOf(metadata: StreamMetadata): MediaItem? {
         val uid = metadata.periodUid ?: return null
         val timeline = metadata.timeline
         if (timeline.isEmpty) return null
         val period = timeline.getPeriodByUid(uid, Timeline.Period())
-        return timeline.getWindow(period.windowIndex, Timeline.Window()).mediaItem.mediaId
+        return timeline.getWindow(period.windowIndex, Timeline.Window()).mediaItem
     }
 
     companion object {
