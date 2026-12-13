@@ -15,8 +15,13 @@
     <string name="seconds_short">%1$d s</string>
     <string name="crossfade_off">Songs play back to back, without gaps where the album has none.</string>
     <plurals name="crossfade_summary">
-        <item quantity="one">Starts the next song %1$d second before this one ends. Skips stay instant, and albums played in order are never crossfaded.</item>
-        <item quantity="other">Starts the next song %1$d seconds before this one ends. Skips stay instant, and albums played in order are never crossfaded.</item>
+        <item quantity="one">Starts the next song %1$d second before this one ends. Skips stay instant, and albums played in order and very short songs are never crossfaded.</item>
+        <item quantity="other">Starts the next song %1$d seconds before this one ends. Skips stay instant, and albums played in order and very short songs are never crossfaded.</item>
+    </plurals>
+    <!-- The crossfade length as TalkBack reads it. -->
+    <plurals name="seconds_long">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
     </plurals>
     <string name="albums">Albums</string>
     <string name="artists">Artists</string>
@@ -166,6 +171,8 @@
     <string name="playing_next">Playing next</string>
     <string name="added_to_queue">Added to queue</string>
     <string name="now_playing">Now playing</string>
+    <!-- TalkBack, on the current song in a list while playback is paused. -->
+    <string name="now_playing_paused">Paused</string>
     <string name="up_next">Up next</string>
     <string name="nothing_up_next">Nothing up next</string>
     <string name="remove_from_queue">Remove from queue</string>
@@ -242,7 +249,10 @@
     <string name="music_folders_summary">%1$s of %2$s · %3$s</string>
     <string name="music_folders_intro">Refrain includes music from the folders you turn on. New files in them show up on their own.</string>
     <!-- A folder's song count and its path. -->
-    <string name="folder_summary">%1$s · /%2$s</string>
+    <!-- %1$s is a song count ("12 songs"), %2$s the folder's path ("/Music"). -->
+    <string name="folder_summary">%1$s · %2$s</string>
+    <!-- Songs saved straight into the phone's storage, outside any folder. -->
+    <string name="storage_root">Main storage</string>
     <string name="rescan_library">Rescan library</string>
     <string name="rescan_reading">Reading %1$s of %2$s…</string>
     <string name="rescan_artwork">Updating album art…</string>

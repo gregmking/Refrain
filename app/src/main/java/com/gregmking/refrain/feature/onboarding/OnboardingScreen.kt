@@ -28,6 +28,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -124,8 +128,21 @@ private fun WelcomeStep(onPermissionResult: () -> Unit) {
     // After two refusals Android stops showing the dialog; then the button opens app settings.
     val blocked = denied && (context as? Activity)?.shouldShowRequestPermissionRationale(Manifest.permission.READ_MEDIA_AUDIO) == false
 
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 28.dp)) {
-        WelcomeArt(Modifier.fillMaxWidth().weight(1f))
+    // Scrolls when the screen is short (landscape, large text), so Get started is always reachable.
+    // At least screen height, so on a normal screen the art still takes up all the spare room
+    // (a weighted child in an unbounded column shares out the minimum height).
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val screen = maxHeight
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .heightIn(min = screen)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = 28.dp),
+    ) {
+        // Too short for the art (landscape on a phone): the words and button come first.
+        if (screen >= MIN_HEIGHT_FOR_ART) WelcomeArt(Modifier.fillMaxWidth().weight(1f)) else Spacer(Modifier.height(24.dp))
         Text(
             stringResource(R.string.welcome_title),
             style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp),
@@ -155,6 +172,7 @@ private fun WelcomeStep(onPermissionResult: () -> Unit) {
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 16.dp),
         )
+    }
     }
 }
 
@@ -274,3 +292,5 @@ private fun ScanningStep(vm: OnboardingViewModel) {
         )
     }
 }
+
+private val MIN_HEIGHT_FOR_ART = 560.dp

@@ -65,6 +65,8 @@ class QueueBuilder @Inject constructor(
 
     /** The queue's label ("Playing from album · …") and the context it came from. */
     suspend fun metadata(playContext: PlayContext): MediaMetadata = withContext(Dispatchers.IO) {
+        // Folders are opened by path, which their id can't be turned back into without the library.
+        val folderPath = (playContext as? PlayContext.Folder)?.let { Folders.pathOf(db.songs().getAll(), it.id) }
         val (label, name) = when (playContext) {
             PlayContext.AllSongs -> R.string.playing_from to context.getString(R.string.songs)
             is PlayContext.Album -> R.string.playing_from_album to (db.albums().observe(playContext.id).first()?.title ?: "")
@@ -78,7 +80,7 @@ class QueueBuilder @Inject constructor(
             is PlayContext.Genre -> R.string.playing_from_genre to
                 (Genres.all(db.songs().getAll()).firstOrNull { it.id == playContext.id }?.name ?: "")
             is PlayContext.Folder -> R.string.playing_from_folder to
-                (Folders.pathOf(db.songs().getAll(), playContext.id)?.let(Folders::name)?.ifEmpty { null } ?: context.getString(R.string.folders))
+                (folderPath?.let(Folders::name)?.ifEmpty { null } ?: context.getString(R.string.folders))
         }
         MediaMetadata.Builder()
             .setTitle(name)
@@ -86,6 +88,7 @@ class QueueBuilder @Inject constructor(
             .setExtras(Bundle().apply {
                 putString(PlaybackExtras.CONTEXT_KIND, playContext.kind)
                 putLong(PlaybackExtras.CONTEXT_ID, playContext.refId)
+                folderPath?.let { putString(PlaybackExtras.CONTEXT_PATH, it) }
             })
             .build()
     }

@@ -10,6 +10,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -18,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import kotlin.coroutines.coroutineContext
 import kotlin.random.Random
 
 /** The song loaded in the player, and whether it's playing (rather than paused). */
@@ -40,9 +42,12 @@ private val Rest = floatArrayOf(0.45f, 0.8f, 0.6f)
 fun NowPlayingBars(playing: Boolean, color: Color, modifier: Modifier = Modifier, size: Dp = 18.dp) {
     val bars = remember { Rest.map { Animatable(it) } }
     LaunchedEffect(playing) {
+        // With Remove animations on, every animation ends in one frame, and this loop would pick
+        // a new height every frame: a fast flicker. Hold the bars still instead.
+        val still = (coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f) == 0f
         bars.forEachIndexed { i, bar ->
             launch {
-                if (!playing) {
+                if (!playing || still) {
                     bar.animateTo(Rest[i], tween(250, easing = FastOutSlowInEasing))
                     return@launch
                 }

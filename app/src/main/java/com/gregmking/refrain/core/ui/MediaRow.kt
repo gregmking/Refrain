@@ -58,14 +58,13 @@ fun MediaRow(
     /** With [current]: the bars move while it plays and rest while paused. */
     playing: Boolean = false,
 ) {
-    val nowPlayingLabel = stringResource(R.string.now_playing)
+    val nowPlayingLabel = stringResource(if (playing) R.string.now_playing else R.string.now_playing_paused)
     Surface(
         shape = segmentShape(index, count),
         color = MaterialTheme.colorScheme.listItem,
         modifier = modifier
             .fillMaxWidth()
-            .padding(bottom = SegmentGap)
-            .then(if (current) Modifier.semantics { stateDescription = nowPlayingLabel } else Modifier),
+            .padding(bottom = SegmentGap),
     ) {
         Row(
             modifier = Modifier
@@ -75,6 +74,8 @@ fun MediaRow(
                     onLongClick = onLongClick,
                     onLongClickLabel = onLongClick?.let { stringResource(R.string.more_options) },
                 )
+                // On the clickable node, which is the one TalkBack lands on and reads.
+                .then(if (current) Modifier.semantics { stateDescription = nowPlayingLabel } else Modifier)
                 .heightIn(min = if (showArt) artSize + 16.dp else 56.dp)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,

@@ -52,12 +52,16 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -208,9 +212,8 @@ fun SettingsScreen(
             SettingRow(
                 icon = AppIcons.VolumeUp, title = stringResource(R.string.volume_normalization),
                 subtitle = stringResource(R.string.volume_normalization_summary),
-                index = 0, count = playbackRows,
-                onClick = { toggle(!normalize) },
-                trailing = { CheckSwitch(normalize, toggle) },
+                index = 0, count = playbackRows, onClick = null,
+                checked = normalize, onCheckedChange = toggle,
             )
         }
         item {
@@ -222,9 +225,8 @@ fun SettingsScreen(
             SettingRow(
                 icon = AppIcons.Lyrics, title = stringResource(R.string.lyrics_online),
                 subtitle = stringResource(R.string.lyrics_online_summary),
-                index = 2, count = playbackRows,
-                onClick = { toggle(!lyricsOnline) },
-                trailing = { CheckSwitch(lyricsOnline, toggle) },
+                index = 2, count = playbackRows, onClick = null,
+                checked = lyricsOnline, onCheckedChange = toggle,
             )
         }
         if (hasEqualizer) item {
@@ -397,7 +399,6 @@ private fun LazyListScope.group(@StringRes label: Int) = item {
     )
 }
 
-/** Settings row: primary-tinted icon, title, subtitle, optional trailing control. */
 /** Crossfade length, 0 (off) to [MAX_CROSSFADE_SECONDS], saved when the slider is let go. */
 @Composable
 private fun CrossfadeRow(saved: Int, index: Int, count: Int, onChange: (Int) -> Unit) {
@@ -426,18 +427,28 @@ private fun CrossfadeRow(saved: Int, index: Int, count: Int, onChange: (Int) -> 
                     )
                 }
             }
+            val label = stringResource(R.string.crossfade)
+            val value = if (seconds == 0) stringResource(R.string.off) else pluralStringResource(R.plurals.seconds_long, seconds, seconds)
             Slider(
                 value = seconds.toFloat(),
                 onValueChange = { seconds = it.roundToInt() },
                 onValueChangeFinished = { onChange(seconds) },
                 valueRange = 0f..MAX_CROSSFADE_SECONDS.toFloat(),
                 steps = MAX_CROSSFADE_SECONDS - 1,
-                modifier = Modifier.padding(start = 40.dp),
+                // Read as "Crossfade, 6 seconds", not a bare percentage.
+                modifier = Modifier.padding(start = 40.dp).semantics {
+                    contentDescription = label
+                    stateDescription = value
+                },
             )
         }
     }
 }
 
+/**
+ * Settings row: primary-tinted icon, title, subtitle, optional trailing control. With [checked]
+ * the whole row is one switch (TalkBack reads it once, as a switch) and [onCheckedChange] runs.
+ */
 @Composable
 private fun SettingRow(
     icon: Int?,
@@ -447,12 +458,15 @@ private fun SettingRow(
     count: Int,
     onClick: (() -> Unit)?,
     trailing: @Composable () -> Unit = {},
+    checked: Boolean? = null,
+    onCheckedChange: (Boolean) -> Unit = {},
 ) {
     val shape = segmentShape(index, count)
     val modifier = Modifier.fillMaxWidth().padding(bottom = SegmentGap)
+    val toggle = if (checked != null) Modifier.toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange) else Modifier
     val content: @Composable () -> Unit = {
         Row(
-            Modifier.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 14.dp),
+            toggle.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -463,10 +477,10 @@ private fun SettingRow(
                     Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            trailing()
+            if (checked != null) CheckSwitch(checked, null) else trailing()
         }
     }
-    if (onClick != null) {
+    if (onClick != null && checked == null) {
         Surface(onClick = onClick, shape = shape, color = MaterialTheme.colorScheme.listItem, modifier = modifier, content = content)
     } else {
         Surface(shape = shape, color = MaterialTheme.colorScheme.listItem, modifier = modifier, content = content)

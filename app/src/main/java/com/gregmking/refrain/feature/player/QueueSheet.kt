@@ -236,7 +236,7 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit) {
                             action = {
                                 Box(
                                     Modifier
-                                        .size(40.dp)
+                                        .size(48.dp) // the minimum touch target
                                         .draggableHandle(
                                             onDragStarted = { dragFrom = position(entry); haptics.threshold() },
                                             onDragStopped = {

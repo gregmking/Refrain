@@ -186,7 +186,7 @@ fun PlaylistScreen(
                         handle = {
                             Box(
                                 Modifier
-                                    .size(40.dp)
+                                    .size(48.dp) // the minimum touch target
                                     // The handle owns its touches: holding it before dragging mustn't
                                     // count as a long press on the row, which opens the actions sheet.
                                     .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() } }

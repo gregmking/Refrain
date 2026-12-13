@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,6 +57,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -64,6 +66,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -299,8 +303,12 @@ private fun LibraryShell() {
         LocalSnackbars provides snackbars,
         LocalNowPlaying provides nowPlayingSong,
     ) {
+    // Mostly on screen: Now Playing's colors, not the page's, sit under the status and nav bars,
+    // and the library underneath is hidden from TalkBack, which would otherwise wander into it.
+    // Derived, so dragging the sheet doesn't recompose the shell every frame.
+    val sheetCovers by remember(screenHeight) { derivedStateOf { nowPlaying && sheetOffset.value < screenHeight / 2 } }
     Box(Modifier.fillMaxSize()) {
-    Row(Modifier.fillMaxSize()) {
+    Row(Modifier.fillMaxSize().semantics { if (sheetCovers) hideFromAccessibility() }) {
     AnimatedVisibility(
         visible = wide && showNav,
         enter = expandHorizontally(Motion.surface()),
@@ -325,7 +333,8 @@ private fun LibraryShell() {
         containerColor = MaterialTheme.colorScheme.page,
         // The rail already keeps clear of the side the system bars or cutout are on.
         modifier = if (wide && showNav) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier,
-        snackbarHost = { SnackbarHost(snackbars) },
+        // While Now Playing is open its own host shows them, above the sheet (see below).
+        snackbarHost = { if (!nowPlaying) SnackbarHost(snackbars) },
         bottomBar = {
             AnimatedVisibility(
                 visible = showNav,
@@ -420,14 +429,10 @@ private fun LibraryShell() {
             }
         }
         val flingSpeed = with(density) { SHEET_FLING_VELOCITY.toPx() }
-        // Mostly on screen: its colors, not the page's, sit under the status and nav bars.
-        // Derived, so dragging the sheet doesn't recompose the shell every frame.
-        val sheetCoversBars by remember(screenHeight) { derivedStateOf { nowPlaying && sheetOffset.value < screenHeight / 2 } }
         NowPlayingScreen(
             sheetPlayer,
             seeds,
-            // Mostly on screen: its colors, not the page's, sit under the status and nav bars.
-            coversSystemBars = sheetCoversBars,
+            coversSystemBars = sheetCovers,
             modifier = Modifier
                 // Before the offset, so drag deltas are measured against the screen, not the
                 // moving sheet. Off while closing, so it never catches touches meant for the page.
@@ -466,6 +471,15 @@ private fun LibraryShell() {
             onAlbum = { id -> nowPlaying = false; if (backStack.lastOrNull() != AlbumRoute(id)) push(AlbumRoute(id)) },
             onArtist = { id -> nowPlaying = false; if (backStack.lastOrNull() != ArtistRoute(id)) push(ArtistRoute(id)) },
             onPlaylist = { id -> nowPlaying = false; if (backStack.lastOrNull() != PlaylistRoute(id)) push(PlaylistRoute(id)) },
+            onGenre = { id -> nowPlaying = false; if (backStack.lastOrNull() != GenreRoute(id)) push(GenreRoute(id)) },
+            onFolder = { path -> nowPlaying = false; if (backStack.lastOrNull() != FolderRoute(path)) push(FolderRoute(path)) },
+        )
+    }
+    // Snackbars raised from Now Playing ("Added to playlist") would otherwise sit under it, unseen.
+    if (nowPlaying) {
+        SnackbarHost(
+            snackbars,
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
         )
     }
     }

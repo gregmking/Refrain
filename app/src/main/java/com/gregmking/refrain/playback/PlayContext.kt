@@ -115,6 +115,9 @@ object PlaybackExtras {
     const val FILE_SIZE = "fileSize"
     const val CONTEXT_KIND = "contextKind"
     const val CONTEXT_ID = "contextId"
+
+    /** A folder's path, on the playlist metadata of a folder's queue. */
+    const val CONTEXT_PATH = "contextPath"
 }
 
 /** Arguments of [Commands.MOVE_IN_QUEUE]: positions in play order, counted from its start. */

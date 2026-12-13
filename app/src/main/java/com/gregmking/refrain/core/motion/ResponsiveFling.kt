@@ -10,7 +10,9 @@ import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.TargetedFlingBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 
@@ -32,6 +34,10 @@ fun rememberResponsiveFling(): TargetedFlingBehavior {
 
 private val STOP_BELOW = 60.dp // per second
 
+private object FullSpeed : MotionDurationScale {
+    override val scaleFactor = 1f
+}
+
 private class ResponsiveFling(
     private val decay: DecayAnimationSpec<Float>,
     private val stopBelow: Float,
@@ -46,14 +52,19 @@ private class ResponsiveFling(
         }
         var left = initialVelocity
         var last = 0f
-        AnimationState(0f, initialVelocity).animateDecay(decay) {
-            val delta = value - last
-            val consumed = scrollBy(delta)
-            last = value
-            left = velocity
-            when {
-                abs(delta - consumed) > 0.5f -> cancelAnimation() // hit the end: overscroll takes `left`
-                abs(velocity) < stopBelow -> { left = 0f; cancelAnimation() }
+        // A fling follows the finger's speed, so it isn't an animation Remove animations should
+        // skip: at a duration scale of 0 the list would jump to where the fling ends. Compose's
+        // own fling runs at full scale the same way.
+        withContext(FullSpeed) {
+            AnimationState(0f, initialVelocity).animateDecay(decay) {
+                val delta = value - last
+                val consumed = scrollBy(delta)
+                last = value
+                left = velocity
+                when {
+                    abs(delta - consumed) > 0.5f -> cancelAnimation() // hit the end: overscroll takes `left`
+                    abs(velocity) < stopBelow -> { left = 0f; cancelAnimation() }
+                }
             }
         }
         onRemainingDistanceUpdated(0f)

@@ -143,6 +143,8 @@ fun NowPlayingScreen(
     onArtist: (Long) -> Unit,
     modifier: Modifier = Modifier,
     onPlaylist: (Long) -> Unit = {},
+    onGenre: (Long) -> Unit = {},
+    onFolder: (String) -> Unit = {},
     /** A finger is on the seek bar: the page must not move until it lifts. */
     onScrubbing: (Boolean) -> Unit = {},
 ) {
@@ -233,6 +235,8 @@ fun NowPlayingScreen(
         is PlayContext.Album -> { { onAlbum(sourceId) } }
         is PlayContext.Artist -> { { onArtist(sourceId) } }
         is PlayContext.Playlist -> { { onPlaylist(sourceId) } }
+        is PlayContext.Genre -> { { onGenre(sourceId) } }
+        is PlayContext.Folder -> source.extras?.getString(PlaybackExtras.CONTEXT_PATH)?.let { path -> { onFolder(path) } }
         else -> null
     }
 
