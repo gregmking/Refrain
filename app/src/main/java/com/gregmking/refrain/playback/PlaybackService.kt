@@ -1,52 +1,59 @@
+@file:OptIn(UnstableApi::class)
+
 package com.gregmking.refrain.playback
 
-import android.os.SystemClock
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.Dispatchers
-import com.gregmking.refrain.playback.loudness.NormalizationProcessor
-import com.gregmking.refrain.playback.loudness.LoudnessStore
-import com.gregmking.refrain.playback.loudness.LoudnessAnalyzer
-import androidx.media3.exoplayer.audio.DefaultAudioSink
-import androidx.media3.exoplayer.audio.AudioSink
-import androidx.media3.exoplayer.DefaultRenderersFactory
-import android.content.Context
-import android.util.Log
-import androidx.media3.common.PlaybackException
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
+import android.util.Log
+import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
 import androidx.media3.session.CommandButton
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.gregmking.refrain.MainActivity
+import com.gregmking.refrain.playback.loudness.LoudnessAnalyzer
+import com.gregmking.refrain.playback.loudness.LoudnessStore
+import com.gregmking.refrain.playback.loudness.NormalizationProcessor
 import com.gregmking.refrain.settings.LastSession
 import com.gregmking.refrain.settings.SettingsRepository
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import kotlin.random.Random
 
 /**
- * Owns the one ExoPlayer and its media session (01 §6). Everything outside the app (media
+ * Owns the one ExoPlayer and its media session. Everything outside the app (media
  * controls, lock screen, Bluetooth and headset buttons, resumption from the shade) talks to
  * this session; the app's own UI does too, through [PlayerConnection].
  *
@@ -67,6 +74,9 @@ class PlaybackService : MediaLibraryService() {
 
     /** Shuffle to switch on once a resumed playlist has been set (see [onPlaybackResumption]). */
     private var pendingShuffle = false
+
+    /** Songs dropped in a row for being unplayable; past a few, the problem isn't the songs. */
+    private var unplayableInARow = 0
 
     /** Measures upcoming songs while normalization is on; one song at a time, in the background. */
     private var measuring: Job? = null
@@ -101,6 +111,7 @@ class PlaybackService : MediaLibraryService() {
         updateShuffleButton()
 
         scope.launch {
+            loudness.load()
             settings.normalizeVolume.collect { on ->
                 loudness.enabled = on
                 measureUpcoming()
@@ -119,7 +130,8 @@ class PlaybackService : MediaLibraryService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     override fun onDestroy() {
-        save()
+        // Written before returning: the scope is cancelled next, which would drop a queued save.
+        snapshot()?.let { last -> runBlocking { withTimeoutOrNull(1_000) { settings.setLastSession(last) } } }
         session?.run {
             player.release()
             release()
@@ -222,7 +234,16 @@ class PlaybackService : MediaLibraryService() {
          * queue and carry on with the next one instead of stopping the music.
          */
         override fun onPlayerError(error: PlaybackException) {
-            Log.w(TAG, "Skipping unplayable song ${player.currentMediaItem?.mediaId}", error)
+            // Only a problem with the song itself drops it. Anything else (the audio output, the
+            // system) would fail the same way for every song and empty the queue one by one, so
+            // playback just stops where it is and Play tries again. The same goes for a long run
+            // of unplayable songs, such as storage that went away.
+            if (!error.isTheSong() || ++unplayableInARow > MAX_UNPLAYABLE_IN_A_ROW) {
+                Log.w(TAG, "Playback stopped", error)
+                unplayableInARow = 0
+                return
+            }
+            Log.w(TAG, "Skipping an unplayable song", error)
             if (player.mediaItemCount <= 1) {
                 player.stop()
                 player.clearMediaItems()
@@ -238,23 +259,44 @@ class PlaybackService : MediaLibraryService() {
             save()
             measureUpcoming()
         }
-        override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) save() }
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) unplayableInARow = 0 else save()
+        }
     }
 
     private fun save() {
-        val item = player.currentMediaItem ?: return
-        val songId = item.mediaId.toLongOrNull() ?: return
-        val extras = player.playlistMetadata.extras ?: return
-        val kind = extras.getString(PlaybackExtras.CONTEXT_KIND) ?: return
-        val snapshot = LastSession(
+        val last = snapshot() ?: return
+        scope.launch { settings.setLastSession(last) }
+    }
+
+    /** Where playback is now, or null with nothing loaded. */
+    private fun snapshot(): LastSession? {
+        val item = player.currentMediaItem ?: return null
+        val songId = item.mediaId.toLongOrNull() ?: return null
+        val extras = player.playlistMetadata.extras ?: return null
+        val kind = extras.getString(PlaybackExtras.CONTEXT_KIND) ?: return null
+        return LastSession(
             contextKind = kind,
             contextId = extras.getLong(PlaybackExtras.CONTEXT_ID),
             songId = songId,
             positionMs = player.currentPosition,
             shuffle = player.shuffleModeEnabled,
         )
-        scope.launch { settings.setLastSession(snapshot) }
     }
+
+    /** Whether an error comes from the song's file (missing, unreadable, corrupt or unsupported). */
+    private fun PlaybackException.isTheSong(): Boolean = errorCode in 2000..2999 || // file and I/O
+        errorCode in 3000..3999 || // parsing
+        errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
+        errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ||
+        errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+
+    /**
+     * Refrain itself and the system's trusted controllers (System UI, Bluetooth and car
+     * connections, apps the user allowed to control media) get everything. Any other app gets
+     * the standard playback controls only: not the app's own commands, and not the library.
+     */
+    private fun MediaSession.ControllerInfo.isOurs() = packageName == this@PlaybackService.packageName || isTrusted
 
     /** Shuffle as a custom button in the system media controls. */
     private fun updateShuffleButton() {
@@ -269,6 +311,11 @@ class PlaybackService : MediaLibraryService() {
 
     private inner class Callback : MediaLibrarySession.Callback {
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            if (!controller.isOurs()) {
+                return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                    .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS)
+                    .build()
+            }
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
                 .add(SessionCommand(Commands.PLAY_CONTEXT, Bundle.EMPTY))
                 .add(SessionCommand(Commands.TOGGLE_SHUFFLE, Bundle.EMPTY))
@@ -286,7 +333,7 @@ class PlaybackService : MediaLibraryService() {
             args: Bundle,
         ): ListenableFuture<SessionResult> = when (customCommand.customAction) {
             Commands.PLAY_CONTEXT -> scope.future {
-                val context = PlayArgs.context(args) ?: return@future SessionResult(SessionResult.RESULT_ERROR_BAD_VALUE)
+                val context = PlayArgs.context(args) ?: return@future SessionResult(SessionError.ERROR_BAD_VALUE)
                 playContext(context, PlayArgs.start(args), PlayArgs.shuffle(args))
                 SessionResult(SessionResult.RESULT_SUCCESS)
             }
@@ -318,6 +365,7 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<MediaItem>> {
+            if (!browser.isOurs()) return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED))
             val id = if (params?.isRecent == true) RECENT_ROOT else ROOT
             val root = MediaItem.Builder()
                 .setMediaId(id)
@@ -335,6 +383,7 @@ class PlaybackService : MediaLibraryService() {
             pageSize: Int,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
+            if (!browser.isOurs()) return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
             val items = if (parentId == RECENT_ROOT) {
                 player.currentMediaItem?.let { listOf(it) } ?: run {
                     val last = settings.lastSession.first()
@@ -350,6 +399,7 @@ class PlaybackService : MediaLibraryService() {
     private companion object {
         const val ROOT = "root"
         const val RECENT_ROOT = "recent"
+        const val MAX_UNPLAYABLE_IN_A_ROW = 5
     }
 }
 

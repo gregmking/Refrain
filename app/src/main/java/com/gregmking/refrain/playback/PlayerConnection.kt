@@ -2,6 +2,8 @@ package com.gregmking.refrain.playback
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Bundle
+import android.util.Log
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
@@ -9,7 +11,9 @@ import androidx.media3.session.SessionToken
 import com.gregmking.refrain.di.ApplicationScope
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,17 +37,33 @@ class PlayerConnection @Inject constructor(
     val player: StateFlow<Player?> = _player.asStateFlow()
     private var connecting = false // touched on the main thread only
 
-    /** Connects once. If nothing is loaded, restores the last session paused, so the mini player shows it. */
+    /**
+     * Connects once. If nothing is loaded, restores the last session paused, so the mini player
+     * shows it. A failed connection is tried again a moment later, so the app never ends up
+     * without a player until it's restarted.
+     */
     fun connect() {
         if (connecting) return
         connecting = true
         scope.launch(Dispatchers.Main) {
             val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-            val controller = MediaController.Builder(context, token).buildAsync().await()
-            if (controller.mediaItemCount == 0) {
-                controller.sendCustomCommand(SessionCommand(Commands.RESTORE, android.os.Bundle.EMPTY), android.os.Bundle.EMPTY)
+            var wait = 500L
+            while (true) {
+                try {
+                    val controller = MediaController.Builder(context, token).buildAsync().await()
+                    if (controller.mediaItemCount == 0) {
+                        controller.sendCustomCommand(SessionCommand(Commands.RESTORE, Bundle.EMPTY), Bundle.EMPTY)
+                    }
+                    _player.value = controller
+                    return@launch
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("PlayerConnection", "Couldn't connect to playback; trying again", e)
+                    delay(wait)
+                    wait = (wait * 2).coerceAtMost(10_000)
+                }
             }
-            _player.value = controller
         }
     }
 
@@ -52,7 +72,7 @@ class PlayerConnection @Inject constructor(
         scope.launch(Dispatchers.Main) {
             val controller = _player.filterNotNull().first() as MediaController
             controller.sendCustomCommand(
-                SessionCommand(Commands.PLAY_CONTEXT, android.os.Bundle.EMPTY),
+                SessionCommand(Commands.PLAY_CONTEXT, Bundle.EMPTY),
                 PlayArgs.bundle(playContext, startSongId, shuffle),
             )
         }
