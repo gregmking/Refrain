@@ -2,9 +2,6 @@
 
 A local-files music player for Pixel phones, designed to feel first-party: Material 3 Expressive, dynamic color, spring motion and haptics. No streaming, no accounts, no ads. It goes online for one thing only: looking up lyrics on [LRCLIB](https://lrclib.net), sending just the song's artist, title, album and length.
 
-- Planning: [docs/01-research-and-proposal.md](docs/01-research-and-proposal.md), [docs/02-motion-and-haptics.md](docs/02-motion-and-haptics.md), [docs/03-build-plan.md](docs/03-build-plan.md)
-- Mockups: [design canvas](https://claude.ai/artifact/M2FiLhP7gZyGKjQF59kSAp) (source in `mockups/project/`)
-
 ## Requirements
 
 - Android Studio (latest stable), which brings its own JDK
@@ -74,7 +71,11 @@ app/src/main/java/com/gregmking/refrain/
 
 ## App icon
 
-The end-repeat sign from sheet music (the bars that send a player back to the refrain): light bars and amber dots on deep indigo, `#2E2470`. The launcher icon is an adaptive icon with a monochrome layer, so it follows the themed-icons setting. Sources: `app/src/main/res/drawable/ic_launcher_*.xml`; the 512 px Play Store icon is `branding/play-icon-512.png`.
+The end-repeat sign from sheet music (the bars that send a player back to the refrain): light bars and amber dots on deep indigo, `#2E2470`. The launcher icon is an adaptive icon with a monochrome layer, so it follows the themed-icons setting. Sources: `app/src/main/res/drawable/ic_launcher_*.xml`; the Play Store icon is in the store listing below.
+
+## Store listing
+
+The Google Play listing lives in `fastlane/metadata/android/en-US/` in the standard fastlane layout: title, short and full description, the 512 px icon, the feature graphic and phone screenshots. Fastlane `supply`, Gradle Play Publisher and F-Droid all read this layout, or upload the files by hand in Play Console.
 
 ## Bundled assets & licenses
 

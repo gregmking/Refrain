@@ -1,0 +1,1 @@
+A simple music player for the music files on your phone. No ads, no accounts.
