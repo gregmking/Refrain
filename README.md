@@ -13,10 +13,10 @@
 </p>
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="200" alt="Now Playing with the album art at full size">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="200" alt="Now Playing in colors taken from the cover">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="200" alt="Synced lyrics">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="200" alt="Now Playing with a light cover">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="200" alt="Now Playing in colors taken from the album cover">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="200" alt="The Albums tab">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="200" alt="Synced lyrics, highlighted as the song plays">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="200" alt="An artist page with their albums">
 </p>
 
 ## About
@@ -38,7 +38,7 @@ Refrain plays the music you already have: the MP3, FLAC, M4A, Ogg and other audi
 - **Tablets, foldables and landscape**, with a navigation rail and a two-pane Now Playing
 - **Swipe the mini player** to skip, or swipe it up to open Now Playing
 - **Picks up where you left off**, with the same song, queue and position
-- **System media controls**, Bluetooth and the lock screen, with a shuffle button
+- **System media controls**, Bluetooth and the lock screen, with shuffle and repeat buttons
 - **Music folders**: choose which folders count as your library
 - **Light and dark theme**, dynamic color from your wallpaper and a themed icon
 

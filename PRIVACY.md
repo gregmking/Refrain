@@ -42,4 +42,4 @@ If this policy changes, the new version will be posted here with a new effective
 
 ## Contact
 
-Questions about this policy can be asked by opening an issue at [github.com/gregmking/Refrain](https://github.com/gregmking/Refrain/issues).
+Questions about this policy: email [development@gregmking.com](mailto:development@gregmking.com), or open an issue at [github.com/gregmking/Refrain](https://github.com/gregmking/Refrain/issues).

@@ -1,0 +1,1 @@
+First release. Plays the music files on your phone: artists, albums, songs, genres and folders, playlists and liked songs, synced lyrics, a queue you can reorder, gapless playback with optional crossfade, volume normalization, a sleep timer and Android Auto. No ads, no accounts.
