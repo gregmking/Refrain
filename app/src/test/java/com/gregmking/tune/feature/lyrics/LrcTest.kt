@@ -1,0 +1,46 @@
+package com.gregmking.tune.feature.lyrics
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LrcTest {
+    @Test fun parsesCentisecondsMillisecondsAndNoFraction() {
+        val lines = Lrc.parse("[00:01.50]a\n[00:02.250]b\n[01:03]c")!!
+        assertEquals(listOf(1_500L, 2_250L, 63_000L), lines.map { it.timeMs })
+        assertEquals(listOf("a", "b", "c"), lines.map { it.text })
+    }
+
+    @Test fun repeatsLinesWithSeveralTimestampsAndSorts() {
+        val lines = Lrc.parse("[00:10.00][00:02.00]chorus\n[00:05.00]verse")!!
+        assertEquals(listOf(2_000L, 5_000L, 10_000L), lines.map { it.timeMs })
+        assertEquals("chorus", lines.first().text)
+    }
+
+    @Test fun ignoresTagsAndAppliesOffset() {
+        val lines = Lrc.parse("[ar:Someone]\n[offset:+500]\n[00:01.00]x")!!
+        assertEquals(1, lines.size)
+        assertEquals(500L, lines.single().timeMs)
+    }
+
+    @Test fun keepsEmptyLinesAsBreaks() {
+        val lines = Lrc.parse("[00:01.00]x\n[00:04.00]\n[00:06.00]y")!!
+        assertEquals("", lines[1].text)
+    }
+
+    @Test fun plainTextIsNotSynced() {
+        assertNull(Lrc.parse("just\nwords"))
+        val lyrics = Lrc.lyricsOf("\njust\nwords\n\n")
+        assertTrue(lyrics is Lyrics.Plain)
+        assertEquals(listOf("just", "words"), (lyrics as Lyrics.Plain).lines)
+    }
+
+    @Test fun activeIndexIsTheLastStartedLine() {
+        val lines = Lrc.parse("[00:01.00]a\n[00:03.00]b\n[00:05.00]c")!!
+        assertEquals(-1, Lrc.activeIndex(lines, 500))
+        assertEquals(0, Lrc.activeIndex(lines, 1_000))
+        assertEquals(1, Lrc.activeIndex(lines, 4_999))
+        assertEquals(2, Lrc.activeIndex(lines, 60_000))
+    }
+}

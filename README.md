@@ -1,6 +1,6 @@
 # Tune
 
-A local-files music player for Pixel phones, designed to feel first-party: Material 3 Expressive, dynamic color, spring motion and haptics. No streaming, no accounts, no ads, and no internet permission.
+A local-files music player for Pixel phones, designed to feel first-party: Material 3 Expressive, dynamic color, spring motion and haptics. No streaming, no accounts, no ads. It goes online for one thing only: looking up lyrics on [LRCLIB](https://lrclib.net), sending just the song's artist, title, album and length.
 
 - Planning: [docs/01-research-and-proposal.md](docs/01-research-and-proposal.md), [docs/02-motion-and-haptics.md](docs/02-motion-and-haptics.md), [docs/03-build-plan.md](docs/03-build-plan.md)
 - Mockups: [design canvas](https://claude.ai/artifact/M2FiLhP7gZyGKjQF59kSAp) (source in `mockups/project/`)

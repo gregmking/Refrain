@@ -112,6 +112,7 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.session)
     implementation(libs.androidx.media3.ui.compose)
+    implementation(libs.androidx.media3.inspector) // reads lyrics embedded in song files
     implementation(libs.kotlinx.coroutines.guava)
     implementation(libs.material.color.utilities)
 

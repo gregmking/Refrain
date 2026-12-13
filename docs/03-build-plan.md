@@ -6,7 +6,7 @@ _Phase 3 of planning · 2026-12-12 · builds on [01-research-and-proposal.md](01
 
 - **Scope is frozen** to what's in the decisions table (01 §6) and the mockups. Anything new goes on a "later" list, not into a milestone.
 - **Every milestone ends in something installable** on your Pixel and a short checklist to sign off on.
-- **No network permission.** The app never declares `INTERNET`. Fonts and icons are bundled. This is a privacy guarantee anyone can verify from the manifest.
+- **No network permission.** The app never declares `INTERNET`. Fonts and icons are bundled. This is a privacy guarantee anyone can verify from the manifest. *(Revised 2026-12-13: `INTERNET` was added for lyrics. The only request is an LRCLIB lookup of a song's artist, title, album and length; answers are cached on the phone.)*
 - **Identity:** app name **Tune**, package **`com.gregmking.tune`**, public repo **github.com/gregmking/Tune**. Use `gregmking` for every identifier.
 
 ---

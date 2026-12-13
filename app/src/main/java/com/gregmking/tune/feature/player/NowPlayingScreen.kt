@@ -1,5 +1,21 @@
 package com.gregmking.tune.feature.player
 
+import com.gregmking.tune.feature.lyrics.LyricsViewModel
+import com.gregmking.tune.feature.lyrics.LyricsView
+import com.gregmking.tune.feature.lyrics.LyricsRequest
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.blur
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.FilledIconToggleButton
+import androidx.compose.animation.core.animateFloatAsState
+import android.provider.MediaStore
+import android.content.ContentUris
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.gregmking.tune.core.design.ArtEdges
@@ -112,26 +128,57 @@ fun NowPlayingScreen(
     val edges by rememberArtEdges(artFile)
     val appDark = MaterialTheme.colorScheme.isDark
     // Covers with no usable seed (grey, black, white) still get a light or dark neutral scheme.
-    val seed = metadata.albumId?.let(seeds::get) ?: edges?.bottom?.toArgb()
+    val seed = metadata.albumId?.let(seeds::get) ?: edges?.bottom?.average?.toArgb()
     val pageDark = edges?.darkPage ?: appDark
+    // The status bar sits on the cover's top-edge colors: dark icons over a light top.
+    // Lyrics: looked up as soon as the song changes, so they're ready when the view opens.
+    val lyricsVm: LyricsViewModel = hiltViewModel()
+    val lyrics by lyricsVm.state.collectAsStateWithLifecycle()
+    val songId = item.mediaItem?.mediaId
+    LaunchedEffect(songId, metadata.title, metadata.artist) {
+        val title = metadata.title?.toString()
+        val artist = metadata.artist?.toString()
+        if (songId != null && title != null && artist != null) {
+            lyricsVm.show(
+                LyricsRequest(
+                    uri = songId.toLongOrNull()?.let { ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it) },
+                    title = title,
+                    artist = artist,
+                    album = metadata.albumTitle?.toString(),
+                    durationMs = metadata.durationMs ?: player.duration.coerceAtLeast(0),
+                ),
+            )
+        }
+    }
+    var showLyrics by rememberSaveable { mutableStateOf(false) }
+    val lyricsShown by animateFloatAsState(
+        if (showLyrics) 1f else 0f, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "lyrics",
+    )
 
-    // While the sheet covers the screen both system bars sit on its page, so their icons follow
-    // the page's light or dark. Otherwise (and once the sheet is gone) they follow the app again.
+    // With lyrics showing, the whole page sits under the page-colored scrim, so the status bar
+    // icons follow the page.
+    val lightTop = if (showLyrics) !pageDark else edges?.top?.light ?: !pageDark
+
+    // While the sheet covers the screen the status bar icons follow the cover's top edge and the
+    // navigation bar's the page. Otherwise (and once the sheet is gone) they follow the app again.
     val view = LocalView.current
-    DisposableEffect(view, coversSystemBars, pageDark, appDark) {
+    DisposableEffect(view, coversSystemBars, lightTop, pageDark, appDark) {
         val controller = (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view) }
         fun appBars() = controller?.run { isAppearanceLightStatusBars = !appDark; isAppearanceLightNavigationBars = !appDark }
-        if (coversSystemBars) controller?.run { isAppearanceLightStatusBars = !pageDark; isAppearanceLightNavigationBars = !pageDark }
+        if (coversSystemBars) controller?.run { isAppearanceLightStatusBars = lightTop; isAppearanceLightNavigationBars = !pageDark }
         else appBars()
         onDispose { appBars() }
     }
 
     AlbumTheme(seed, dark = if (edges != null) pageDark else null) {
     val c = MaterialTheme.colorScheme
-    // The cover's bottom edge, left to right; animated with the scheme when the album changes.
-    val stops = List(ArtEdges.STOPS) { i ->
-        animateColorAsState(edges?.stops?.getOrNull(i) ?: c.surface, Motion.color(), label = "edge-stop").value
-    }
+    // The cover's edges, left to right; animated with the scheme when the album changes.
+    @Composable fun animated(color: Color?) = animateColorAsState(color ?: c.surface, Motion.color(), label = "edge").value
+    val bottomStops = List(ArtEdges.STOPS) { animated(edges?.bottom?.stops?.getOrNull(it)) }
+    val topStops = List(ArtEdges.STOPS) { animated(edges?.top?.stops?.getOrNull(it)) }
+    val bottomAverage = animated(edges?.bottom?.average)
+    // Protection for the status bar icons: a veil that lifts a light top or dims a dark one.
+    val veil by animateColorAsState(if (lightTop) Color.White else Color.Black, Motion.color(), label = "veil")
     var art by remember { mutableStateOf(Rect.Zero) }
     var belowTop by remember { mutableFloatStateOf(0f) }
 
@@ -150,29 +197,48 @@ fun NowPlayingScreen(
             .drawBehind {
                 drawRect(c.surface)
                 if (art.isEmpty) return@drawBehind
-                // Below the cover: its own bottom-edge colors carried straight down, fading into
-                // the page by the time they reach the title. The cover itself is left untouched.
+                // Above the cover: its top edge carried up under the status bar, behind the veil.
+                if (art.top > 0f) {
+                    val area = Size(size.width, art.top)
+                    drawRect(edgeBrush(topStops, art.left, art.right), size = area)
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to veil.copy(alpha = VEIL_TOP), 1f to veil.copy(alpha = VEIL_EDGE),
+                            endY = art.top,
+                        ),
+                        size = area,
+                    )
+                }
+                // Below the cover: its bottom edge carried straight down. The slices first settle
+                // into the edge's overall color, so no single detail streaks the page, then that
+                // fades into the page by the time it reaches the title.
                 val top = art.bottom
                 val bottom = maxOf(belowTop + EDGE_INTO_TEXT.toPx(), top + MIN_EDGE_FADE.toPx())
                 val area = Size(size.width, bottom - top)
+                val at = Offset(0f, top)
+                drawRect(edgeBrush(bottomStops, art.left, art.right), topLeft = at, size = area)
                 drawRect(
-                    Brush.horizontalGradient(
-                        *stops.mapIndexed { i, color -> (i + 0.5f) / stops.size to color }.toTypedArray(),
-                        startX = art.left, endX = art.right,
+                    Brush.verticalGradient(
+                        0f to bottomAverage.copy(alpha = 0f),
+                        0.45f to bottomAverage.copy(alpha = 0.85f),
+                        0.7f to bottomAverage,
+                        startY = top, endY = bottom,
                     ),
-                    topLeft = Offset(0f, top), size = area,
+                    topLeft = at, size = area,
                 )
                 drawRect(
                     Brush.verticalGradient(
                         0f to c.surface.copy(alpha = 0f),
-                        0.3f to c.surface.copy(alpha = 0.22f),
-                        0.6f to c.surface.copy(alpha = 0.62f),
-                        0.85f to c.surface.copy(alpha = 0.92f),
+                        0.25f to c.surface.copy(alpha = 0.08f),
+                        0.55f to c.surface.copy(alpha = 0.45f),
+                        0.8f to c.surface.copy(alpha = 0.85f),
                         1f to c.surface,
                         startY = top, endY = bottom,
                     ),
-                    topLeft = Offset(0f, top), size = area,
+                    topLeft = at, size = area,
                 )
+                // Lyrics: everything behind the controls goes under one page-colored scrim.
+                if (lyricsShown > 0f) drawRect(c.surface.copy(alpha = LYRICS_SCRIM * lyricsShown))
             },
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -186,7 +252,72 @@ fun NowPlayingScreen(
                     .aspectRatio(1f)
                     .onGloballyPositioned { art = it.boundsInParent().translate(0f, it.parentLayoutCoordinates?.positionInParent()?.y ?: 0f) },
             ) {
-                CoverArt(artFile, RectangleShape, maxWidth)
+                CoverArt(
+                    artFile,
+                    RectangleShape,
+                    maxWidth,
+                    if (lyricsShown > 0.01f) Modifier.blur(LYRICS_BLUR * lyricsShown) else Modifier,
+                )
+                // The cover's own edges ease into the colors above and below it: its last strip
+                // takes on the sampled bottom colors, its first strip the top colors and the veil.
+                // The rest of the cover is untouched.
+                Spacer(
+                    Modifier
+                        .matchParentSize()
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawBehind {
+                            val w = size.width
+                            val h = size.height
+                            val b = ART_BLEND_BOTTOM.toPx()
+                            drawRect(edgeBrush(bottomStops, 0f, w), topLeft = Offset(0f, h - b), size = Size(w, b))
+                            drawRect(
+                                Brush.verticalGradient(
+                                    0f to Color.Transparent,
+                                    0.5f to Color.Black.copy(alpha = 0.3f),
+                                    1f to Color.Black.copy(alpha = 0.9f),
+                                    startY = h - b, endY = h,
+                                ),
+                                topLeft = Offset(0f, h - b), size = Size(w, b), blendMode = BlendMode.DstIn,
+                            )
+                            val t = ART_BLEND_TOP.toPx()
+                            drawRect(edgeBrush(topStops, 0f, w), size = Size(w, t))
+                            drawRect(
+                                Brush.verticalGradient(
+                                    0f to Color.Black.copy(alpha = 0.85f),
+                                    1f to Color.Transparent,
+                                    endY = t,
+                                ),
+                                size = Size(w, t), blendMode = BlendMode.DstIn,
+                            )
+                            drawRect(
+                                Brush.verticalGradient(0f to veil.copy(alpha = VEIL_EDGE), 1f to veil.copy(alpha = 0f), endY = t),
+                                size = Size(w, t),
+                            )
+                        },
+                )
+                if (lyricsShown > 0f) {
+                    Box(Modifier.matchParentSize().graphicsLayer { alpha = lyricsShown }.background(c.surface.copy(alpha = LYRICS_SCRIM)))
+                    LyricsView(
+                        state = lyrics,
+                        positionMs = { progress.currentPositionMs },
+                        onSeek = { player.seekTo(it) },
+                        onRetry = lyricsVm::retry,
+                        modifier = Modifier.matchParentSize().graphicsLayer { alpha = lyricsShown },
+                    )
+                }
+                FilledIconToggleButton(
+                    checked = showLyrics,
+                    onCheckedChange = { haptics.toggle(it); showLyrics = it },
+                    colors = IconButtonDefaults.filledIconToggleButtonColors(
+                        containerColor = Color.Black.copy(alpha = 0.32f),
+                        contentColor = Color.White,
+                        checkedContainerColor = c.primary,
+                        checkedContentColor = c.onPrimary,
+                    ),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 12.dp),
+                ) {
+                    Icon(painterResource(AppIcons.Lyrics), contentDescription = "Lyrics")
+                }
                 FilledIconButton(
                     onClick = onCollapse,
                     colors = IconButtonDefaults.filledIconButtonColors(
@@ -314,7 +445,12 @@ fun NowPlayingScreen(
             }
         }
 
-        Box(Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 20.dp), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+        ) {
+            VolumeSlider(Modifier.weight(1f))
             OutputChip()
         }
         }
@@ -322,6 +458,24 @@ fun NowPlayingScreen(
     }
     }
 }
+
+/** How strongly the page color covers the art while lyrics show, and how much the art blurs. */
+private const val LYRICS_SCRIM = 0.84f
+private val LYRICS_BLUR = 40.dp
+
+/** A horizontal gradient through an edge's colors, each at the middle of its slice. */
+private fun edgeBrush(stops: List<Color>, startX: Float, endX: Float) = Brush.horizontalGradient(
+    *stops.mapIndexed { i, color -> (i + 0.5f) / stops.size to color }.toTypedArray(),
+    startX = startX, endX = endX,
+)
+
+/** How much of the cover's bottom eases into the colors below it. */
+private val ART_BLEND_BOTTOM = 72.dp
+/** How much of the cover's top eases into the status bar's colors. */
+private val ART_BLEND_TOP = 32.dp
+/** The status bar veil's strength at the screen's top edge and where it meets the cover. */
+private const val VEIL_TOP = 0.5f
+private const val VEIL_EDGE = 0.28f
 
 /** The cover's edge colors reach the page color this far into the text below. */
 private val EDGE_INTO_TEXT = 72.dp

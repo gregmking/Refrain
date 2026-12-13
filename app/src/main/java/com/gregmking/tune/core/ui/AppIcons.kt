@@ -37,4 +37,8 @@ object AppIcons {
     @DrawableRes val KeyboardArrowDown = R.drawable.ic_keyboard_arrow_down
     @DrawableRes val Headphones = R.drawable.ic_headphones
     @DrawableRes val MobileSpeaker = R.drawable.ic_mobile_speaker
+    @DrawableRes val VolumeDown = R.drawable.ic_volume_down
+    @DrawableRes val VolumeUp = R.drawable.ic_volume_up
+    @DrawableRes val VolumeOff = R.drawable.ic_volume_off
+    @DrawableRes val Lyrics = R.drawable.ic_lyrics
 }

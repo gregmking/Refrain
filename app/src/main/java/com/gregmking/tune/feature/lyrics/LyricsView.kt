@@ -1,0 +1,191 @@
+package com.gregmking.tune.feature.lyrics
+
+import android.os.SystemClock
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.gregmking.tune.core.haptics.rememberHaptics
+import com.gregmking.tune.core.ui.AppIcons
+
+/**
+ * Lyrics in the cover's place on Now Playing. Synced lyrics follow the song: the line being sung
+ * is bright, the rest dimmed, and the list keeps it a third of the way down. Scrolling by hand
+ * pauses that for a few seconds; tapping a line jumps the song there.
+ */
+@Composable
+fun LyricsView(
+    state: LyricsState,
+    positionMs: () -> Long,
+    onSeek: (Long) -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    when (state) {
+        LyricsState.Loading -> Message(modifier, loading = true)
+        LyricsState.NotFound -> Message(modifier, "No lyrics for this song", "LRCLIB doesn't have them yet.")
+        LyricsState.Offline -> Message(modifier, "No internet connection", "Lyrics will load when you're back online.", onRetry)
+        LyricsState.Failed -> Message(modifier, "Couldn't load lyrics", "LRCLIB didn't respond.", onRetry)
+        is LyricsState.Found -> when (val lyrics = state.lyrics) {
+            is Lyrics.Synced -> SyncedLyrics(lyrics.lines, positionMs, onSeek, modifier)
+            is Lyrics.Plain -> PlainLyrics(lyrics.lines, modifier)
+            Lyrics.Instrumental -> Message(modifier, "Instrumental", "This song has no lyrics.")
+        }
+    }
+}
+
+@Composable
+private fun SyncedLyrics(lines: List<LyricLine>, positionMs: () -> Long, onSeek: (Long) -> Unit, modifier: Modifier) {
+    val list = rememberLazyListState()
+    val haptics = rememberHaptics()
+    val active by remember(lines) { derivedStateOf { Lrc.activeIndex(lines, positionMs() + LEAD_MS) } }
+    val dragged by list.interactionSource.collectIsDraggedAsState()
+    var touchedAt by remember { mutableLongStateOf(0L) }
+    var placed by remember(lines) { mutableStateOf(false) }
+    LaunchedEffect(dragged) { touchedAt = if (dragged) Long.MAX_VALUE else SystemClock.uptimeMillis() }
+    LaunchedEffect(active, lines) {
+        val target = active.coerceAtLeast(0)
+        when {
+            !placed -> { list.scrollToItem(target); placed = true }
+            SystemClock.uptimeMillis() - touchedAt > HAND_SCROLL_PAUSE_MS -> list.animateScrollToItem(target)
+        }
+    }
+    BoxWithConstraints(modifier) {
+        LazyColumn(
+            state = list,
+            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = maxHeight * 0.3f, bottom = maxHeight * 0.6f),
+            modifier = Modifier.fillMaxSize().fadingEdges(),
+        ) {
+            itemsIndexed(lines) { i, line ->
+                val alpha by animateFloatAsState(
+                    if (i == active) 1f else DIM, MaterialTheme.motionScheme.fastEffectsSpec(), label = "lyric-line",
+                )
+                Text(
+                    line.text.ifEmpty { "♪" },
+                    style = LINE_STYLE(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { haptics.press(); onSeek(line.timeMs) }
+                        .graphicsLayer { this.alpha = alpha }
+                        .padding(vertical = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlainLyrics(lines: List<String>, modifier: Modifier) {
+    LazyColumn(
+        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 72.dp, bottom = 48.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier.fillMaxSize().fadingEdges(),
+    ) {
+        item {
+            Text(
+                "These lyrics aren't synced to the song",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+        }
+        itemsIndexed(lines) { _, line ->
+            Text(line.ifEmpty { " " }, style = LINE_STYLE().copy(fontSize = 22.sp, lineHeight = 29.sp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Message(
+    modifier: Modifier,
+    title: String = "",
+    detail: String = "",
+    onRetry: (() -> Unit)? = null,
+    loading: Boolean = false,
+) {
+    Column(
+        modifier.fillMaxSize().padding(horizontal = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (loading) {
+            LoadingIndicator()
+            return@Column
+        }
+        Icon(
+            painterResource(AppIcons.Lyrics),
+            contentDescription = null,
+            tint = LocalContentColor.current.copy(alpha = 0.6f),
+            modifier = Modifier.size(32.dp).padding(bottom = 4.dp),
+        )
+        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
+        Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        if (onRetry != null) TextButton(onClick = onRetry) { Text("Try again") }
+    }
+}
+
+/** Lines fade out at the top and bottom of the area instead of being cut off. */
+private fun Modifier.fadingEdges() = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        drawRect(
+            Brush.verticalGradient(
+                0f to Color.Transparent, 0.14f to Color.Black, 0.86f to Color.Black, 1f to Color.Transparent,
+            ),
+            blendMode = BlendMode.DstIn,
+        )
+    }
+
+@Composable
+private fun LINE_STYLE() = MaterialTheme.typography.headlineSmall.copy(
+    fontSize = 26.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp,
+)
+
+/** Lines light up this much before their timestamp, so they land with the singing, not after. */
+private const val LEAD_MS = 150L
+private const val HAND_SCROLL_PAUSE_MS = 3_000L
+private const val DIM = 0.38f
