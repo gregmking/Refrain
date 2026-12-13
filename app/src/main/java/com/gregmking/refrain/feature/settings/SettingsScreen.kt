@@ -1,16 +1,7 @@
 package com.gregmking.refrain.feature.settings
 
-import com.gregmking.refrain.core.motion.rememberResponsiveFling
-import androidx.compose.ui.unit.sp
-import androidx.compose.material3.LocalTextStyle
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.heading
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.LaunchedEffect
 import android.text.format.DateUtils
+import androidx.annotation.RawRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -28,35 +18,55 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gregmking.refrain.BuildConfig
+import com.gregmking.refrain.R
 import com.gregmking.refrain.core.design.ThemeMode
 import com.gregmking.refrain.core.design.listItem
 import com.gregmking.refrain.core.haptics.rememberHaptics
+import com.gregmking.refrain.core.motion.rememberResponsiveFling
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.SegmentGap
 import com.gregmking.refrain.core.ui.count
 import com.gregmking.refrain.core.ui.segmentShape
 import com.gregmking.refrain.library.scan.ScanState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-/** Settings (mockup: Settings): Library, Appearance, About. */
+private const val PRIVACY_POLICY_URL = "https://github.com/gregmking/Refrain/blob/main/PRIVACY.md"
+
+/** Settings: Library, Appearance, Playback, About. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsScreen(
@@ -87,7 +97,7 @@ fun SettingsScreen(
         }
         item {
             val scanning = scan != ScanState.Idle
-            // Confirm when a scan finishes (02 §3), not when it starts.
+            // Confirm when a scan finishes, not when it starts.
             val wasScanning = remember { booleanArrayOf(scanning) }
             LaunchedEffect(scanning) {
                 if (wasScanning[0] && !scanning) haptics.confirm()
@@ -162,18 +172,26 @@ fun SettingsScreen(
         }
 
         group("About")
-        item { SettingRow(icon = AppIcons.Info, title = "Version", subtitle = BuildConfig.VERSION_NAME, index = 0, count = 2, onClick = null) }
+        item { SettingRow(icon = AppIcons.Info, title = "Version", subtitle = BuildConfig.VERSION_NAME, index = 0, count = 3, onClick = null) }
+        item {
+            val uriHandler = LocalUriHandler.current
+            SettingRow(
+                icon = AppIcons.Privacy, title = "Privacy policy", subtitle = null,
+                index = 1, count = 3, onClick = { uriHandler.openUri(PRIVACY_POLICY_URL) },
+                trailing = { Icon(painterResource(AppIcons.OpenInNew), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+            )
+        }
         item {
             SettingRow(
                 icon = AppIcons.Description, title = "Open-source licenses", subtitle = null,
-                index = 1, count = 2, onClick = onLicenses,
+                index = 2, count = 3, onClick = onLicenses,
                 trailing = { Icon(painterResource(AppIcons.ChevronRight), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             )
         }
     }
 }
 
-/** Settings › Music folders (mockup: Folders). Every folder with audio, each with a switch. */
+/** Settings › Music folders. Every folder with audio, each with a switch. */
 @Composable
 fun FoldersScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) {
     val folders by vm.folders.collectAsStateWithLifecycle()
@@ -193,24 +211,68 @@ fun FoldersScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) {
     }
 }
 
-/** Settings › Open-source licenses. */
+/** A license whose full text ships with the app. */
+private enum class License(val title: String, @param:RawRes val text: Int) {
+    Apache("Apache License 2.0", R.raw.license_apache_2_0),
+    Mit("MIT License (MaterialKolor)", R.raw.license_mit_materialkolor),
+    Ofl("SIL Open Font License 1.1 (Google Sans Flex)", R.raw.license_ofl_google_sans_flex),
+}
+
+/** Everything bundled in the app, and its license. */
+private val Libraries = listOf(
+    "Android Jetpack: Compose, Material 3, Navigation 3, Lifecycle, Room, DataStore, Media3" to "Apache License 2.0",
+    "Kotlin, kotlinx.coroutines, kotlinx.serialization" to "Apache License 2.0",
+    "Dagger and Hilt" to "Apache License 2.0",
+    "Guava" to "Apache License 2.0",
+    "Coil" to "Apache License 2.0",
+    "Material Symbols" to "Apache License 2.0",
+    "MaterialKolor" to "MIT License; based on Material Color Utilities, Apache License 2.0",
+    "Google Sans Flex" to "SIL Open Font License 1.1",
+)
+
+/** Settings › Open-source licenses: what's bundled, then each license's full text. */
 @Composable
 fun LicensesScreen(onBack: () -> Unit) {
-    val entries = listOf(
-        "Google Sans Flex" to "SIL Open Font License 1.1",
-        "Material Symbols" to "Apache License 2.0",
-        "AndroidX and Jetpack Compose" to "Apache License 2.0",
-        "Material Components for Compose" to "Apache License 2.0",
-        "Room and DataStore" to "Apache License 2.0",
-        "Dagger and Hilt" to "Apache License 2.0",
-        "Kotlin, kotlinx.coroutines, kotlinx.serialization" to "Apache License 2.0",
-        "Coil" to "Apache License 2.0",
-    )
+    var open by rememberSaveable { mutableStateOf<License?>(null) }
     SubScreen("Open-source licenses", onBack) {
-        itemsIndexed(entries) { i, (name, license) ->
-            SettingRow(icon = null, title = name, subtitle = license, index = i, count = entries.size, onClick = null)
+        itemsIndexed(Libraries) { i, (name, license) ->
+            SettingRow(icon = null, title = name, subtitle = license, index = i, count = Libraries.size, onClick = null)
+        }
+        group("License texts")
+        License.entries.forEachIndexed { i, license ->
+            item(key = license.name) {
+                val expanded = open == license
+                SettingRow(
+                    icon = null, title = license.title, subtitle = null,
+                    index = i, count = License.entries.size,
+                    onClick = { open = if (expanded) null else license },
+                    trailing = {
+                        Icon(
+                            painterResource(AppIcons.KeyboardArrowDown),
+                            contentDescription = if (expanded) "Hide" else "Show",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.rotate(if (expanded) 180f else 0f),
+                        )
+                    },
+                )
+                if (expanded) LicenseText(license)
+            }
         }
     }
+}
+
+@Composable
+private fun LicenseText(license: License) {
+    val resources = LocalResources.current
+    val text by produceState("", license) {
+        value = withContext(Dispatchers.IO) { resources.openRawResource(license.text).bufferedReader().use { it.readText() } }
+    }
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+    )
 }
 
 internal fun lastSynced(at: Long): String {
@@ -252,7 +314,7 @@ private fun LazyListScope.group(label: String) = item {
     )
 }
 
-/** Settings row (mockup: Settings): primary-tinted icon, title, subtitle, optional trailing control. */
+/** Settings row: primary-tinted icon, title, subtitle, optional trailing control. */
 @Composable
 private fun SettingRow(
     icon: Int?,

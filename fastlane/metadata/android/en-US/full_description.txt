@@ -11,4 +11,4 @@ Features
 • Light and dark theme, dynamic color and a themed icon
 
 Privacy
-Refrain only goes online to look up lyrics. It sends the song's artist, title, album and length to LRCLIB, and nothing else leaves your phone.
+Refrain only goes online to look up lyrics. It sends the song's artist, title, album and length to LRCLIB, and nothing else leaves your phone. You can turn lyrics lookup off in Settings.

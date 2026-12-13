@@ -1,0 +1,41 @@
+# Refrain privacy policy
+
+Effective December 13, 2026.
+
+Refrain is a music player for the music files on your phone. It has no accounts, no ads, no analytics and no crash reporting, and the developer receives no data from it.
+
+## What Refrain reads
+
+Refrain asks for permission to read the audio files on your phone (Android's "Music and audio" permission). It reads the files' tags (title, artist, album, track number, embedded artwork and embedded lyrics) to build your library, and plays the files. You choose which folders it includes.
+
+## What stays on your phone
+
+Everything Refrain keeps is stored in its own private app storage on your phone:
+
+- your library index and the folders you chose
+- copies of album artwork, resized for the screen
+- volume measurements, if you turn on volume normalization
+- lyrics found online, so each song is looked up once
+- your settings, and the song and position you last played
+
+None of it is backed up to the cloud or copied to a new phone. Uninstalling Refrain, or clearing its storage in Android's settings, deletes all of it.
+
+## What leaves your phone
+
+Refrain connects to the internet for one thing only: looking up lyrics on [LRCLIB](https://lrclib.net), a free, public lyrics database. When a song has no synced lyrics in its file, Refrain sends LRCLIB that song's title, artist, album and length over an encrypted (HTTPS) connection. Like any website, LRCLIB also sees your phone's IP address. Its handling of that information is covered by its own terms at lrclib.net.
+
+You can turn this off at any time in Settings › Playback › Look up lyrics online. With it off, Refrain makes no internet connections.
+
+Refrain doesn't send your music files, your library, or anything that identifies you to anyone.
+
+## Children
+
+Refrain doesn't collect personal information from anyone, including children.
+
+## Changes
+
+If this policy changes, the new version will be posted here with a new effective date.
+
+## Contact
+
+Questions about this policy can be asked by opening an issue at [github.com/gregmking/Refrain](https://github.com/gregmking/Refrain/issues).

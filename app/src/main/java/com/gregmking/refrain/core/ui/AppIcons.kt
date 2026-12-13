@@ -41,4 +41,6 @@ object AppIcons {
     @DrawableRes val VolumeUp = R.drawable.ic_volume_up
     @DrawableRes val VolumeOff = R.drawable.ic_volume_off
     @DrawableRes val Lyrics = R.drawable.ic_lyrics
+    @DrawableRes val Privacy = R.drawable.ic_privacy_tip
+    @DrawableRes val OpenInNew = R.drawable.ic_open_in_new
 }

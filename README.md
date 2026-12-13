@@ -1,6 +1,6 @@
 # Refrain
 
-A local-files music player for Pixel phones, designed to feel first-party: Material 3 Expressive, dynamic color, spring motion and haptics. No streaming, no accounts, no ads. It goes online for one thing only: looking up lyrics on [LRCLIB](https://lrclib.net), sending just the song's artist, title, album and length.
+A local-files music player for Pixel phones, designed to feel first-party: Material 3 Expressive, dynamic color, spring motion and haptics. No streaming, no accounts, no ads. It goes online for one thing only: looking up lyrics on [LRCLIB](https://lrclib.net), sending just the song's artist, title, album and length, and that can be turned off in Settings. See the [privacy policy](PRIVACY.md).
 
 ## Requirements
 
