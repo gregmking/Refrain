@@ -59,6 +59,7 @@ class Crossfader(
         set(value) {
             field = value
             if (value == 0L) cancel()
+            updateLoop()
         }
 
     private var state = State.Idle
@@ -84,36 +85,60 @@ class Crossfader(
             if (!playWhenReady) cancel()
         }
 
+        override fun onIsPlayingChanged(isPlaying: Boolean) = updateLoop()
+
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
             // Once fading, the incoming song is already the current one: queue edits don't touch it.
             if (state == State.Ready && !nextIsUnchanged()) cancel()
         }
     }
 
+    private var released = false
+
     fun start() {
         main.addListener(listener)
-        loop = scope.launch {
-            while (isActive) {
-                delay(if (state == State.Fading) FRAME_MS else TICK_MS)
-                tick()
-            }
-        }
+        updateLoop()
     }
 
     fun release() {
+        released = true
         cancel()
         loop?.cancel()
         main.removeListener(listener)
     }
 
-    /** Stops any fade, dropping the outgoing song, and puts the main player back at full volume. */
+    /**
+     * Watches the clock only while there's something to watch for: music playing with crossfade
+     * on, or a fade under way. Paused or with crossfade off it costs nothing.
+     */
+    private fun updateLoop() {
+        val wanted = !released && fadeMs > 0 && (main.isPlaying || state != State.Idle)
+        if (!wanted) {
+            loop?.cancel()
+            loop = null
+        } else if (loop?.isActive != true) {
+            loop = scope.launch {
+                while (isActive) {
+                    delay(if (state == State.Fading) FRAME_MS else TICK_MS)
+                    tick()
+                }
+            }
+        }
+    }
+
+    /**
+     * Stops any fade, dropping the outgoing song. A fade under way also puts the main player back
+     * at full volume; otherwise its volume is left alone (the sleep timer may be fading it).
+     */
     fun cancel() {
+        val wasFading = state == State.Fading
         other?.release()
         other = null
         state = State.Idle
         nextIndex = C.INDEX_UNSET
         nextId = null
-        main.volume = 1f
+        if (wasFading) main.volume = 1f
+        updateLoop()
     }
 
     private fun tick() {

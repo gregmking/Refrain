@@ -29,13 +29,15 @@ data class ReplayGain(
 
     /**
      * The gain to Refrain's target, using the album's values for [album] when the file has them,
-     * and kept below what the peak allows, the same as a measured gain.
+     * and kept below what the peak allows, the same as a measured gain. With no peak known (Opus
+     * R128 tags carry none) a song is never raised, since nothing says how far it could go.
+     * The track's own peak serves for album gain too: it's this track that mustn't clip.
      */
     fun gainDb(album: Boolean): Double? {
         val (gain, peak) = if (album && albumGain != null) albumGain to (albumPeak ?: trackPeak) else (trackGain ?: albumGain) to trackPeak
         if (gain == null) return null
         val toTarget = gain + (Loudness.TARGET_LUFS - REFERENCE_LUFS)
-        val room = peak?.takeIf { it > 0 }?.let { Loudness.PEAK_CEILING_DB - 20 * log10(it) } ?: Double.MAX_VALUE
+        val room = peak?.takeIf { it > 0 }?.let { Loudness.PEAK_CEILING_DB - 20 * log10(it) } ?: 0.0
         return toTarget.coerceAtMost(room).coerceIn(-24.0, 12.0)
     }
 

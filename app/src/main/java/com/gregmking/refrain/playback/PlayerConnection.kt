@@ -49,8 +49,9 @@ class PlayerConnection @Inject constructor(
 
     /**
      * Connects once. If nothing is loaded, restores the last session paused, so the mini player
-     * shows it. A failed connection is tried again a moment later, so the app never ends up
-     * without a player until it's restarted.
+     * shows it. A failed connection is tried again a moment later, and a lost one (the service
+     * killed or crashed while the app lives on) is made again, so the app never ends up without
+     * a player until it's restarted.
      */
     fun connect() {
         if (connecting) return
@@ -64,6 +65,16 @@ class PlayerConnection @Inject constructor(
                         .setListener(object : MediaController.Listener {
                             override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
                                 this@PlayerConnection.extras.value = extras
+                            }
+
+                            override fun onDisconnected(controller: MediaController) {
+                                if (_player.value !== controller) return
+                                Log.w("PlayerConnection", "Lost the connection to playback; reconnecting")
+                                _player.value = null
+                                extras.value = Bundle.EMPTY
+                                controller.release()
+                                connecting = false
+                                connect()
                             }
                         })
                         .buildAsync().await()
@@ -85,13 +96,8 @@ class PlayerConnection @Inject constructor(
     }
 
     /** Adds a song (kind [EnqueueArgs.KIND_SONG]), album or artist after the current song or at the end. */
-    fun enqueue(kind: String, id: Long, next: Boolean) {
-        connect()
-        scope.launch(Dispatchers.Main) {
-            val controller = _player.filterNotNull().first() as MediaController
-            controller.sendCustomCommand(SessionCommand(Commands.ENQUEUE, Bundle.EMPTY), EnqueueArgs.bundle(kind, id, next))
-        }
-    }
+    fun enqueue(kind: String, id: Long, next: Boolean) =
+        send(SessionCommand(Commands.ENQUEUE, Bundle.EMPTY), EnqueueArgs.bundle(kind, id, next))
 
     /** Minutes, [SleepArgs.END_OF_SONG] or [SleepArgs.OFF]. */
     fun setSleepTimer(minutes: Int) = send(SessionCommand(Commands.SET_SLEEP_TIMER, Bundle.EMPTY), SleepArgs.bundle(minutes))
@@ -104,14 +110,6 @@ class PlayerConnection @Inject constructor(
         }
     }
 
-    fun play(playContext: PlayContext, startSongId: Long? = null, shuffle: Boolean = false) {
-        connect()
-        scope.launch(Dispatchers.Main) {
-            val controller = _player.filterNotNull().first() as MediaController
-            controller.sendCustomCommand(
-                SessionCommand(Commands.PLAY_CONTEXT, Bundle.EMPTY),
-                PlayArgs.bundle(playContext, startSongId, shuffle),
-            )
-        }
-    }
+    fun play(playContext: PlayContext, startSongId: Long? = null, shuffle: Boolean = false) =
+        send(SessionCommand(Commands.PLAY_CONTEXT, Bundle.EMPTY), PlayArgs.bundle(playContext, startSongId, shuffle))
 }

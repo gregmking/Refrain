@@ -89,6 +89,13 @@ class PlaybackService : MediaLibraryService() {
 
     /** Writes the queue to [queueStore] a moment after it changes; one write at a time. */
     private var savingQueue: Job? = null
+
+    /**
+     * Counts requests that replace the queue. Building a queue suspends, so a slower, older
+     * request (restoring the last session at launch, or an earlier tap) checks this before
+     * loading and gives way to anything newer.
+     */
+    private var queueGeneration = 0
     private val queueDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     /** Songs dropped in a row for being unplayable; past a few, the problem isn't the songs. */
@@ -104,6 +111,12 @@ class PlaybackService : MediaLibraryService() {
     private var sleepTimer = SleepTimer.OFF
     private var sleeping: Job? = null
 
+    /** The sleep timer is fading the music out: no crossfade may start, or it would fade back in. */
+    private var sleepFading = false
+
+    /** See [whilePlaying]. */
+    private var playingWork: Job? = null
+
     /** The session equalizers were told about, to close the same one. */
     private var announcedSession = C.AUDIO_SESSION_ID_UNSET
 
@@ -117,7 +130,7 @@ class PlaybackService : MediaLibraryService() {
             initial = player,
             scope = scope,
             newPlayer = { newPlayer(main = false) },
-            allowed = { loudness.albumInOrder == null && !sleepTimer.endOfSong },
+            allowed = { loudness.albumInOrder == null && !sleepTimer.endOfSong && !sleepFading },
             handOver = ::handOver,
         )
         crossfader.start()
@@ -143,26 +156,35 @@ class PlaybackService : MediaLibraryService() {
             }
         }
 
-        // A song counts as played after 30 s, or half its length if shorter: enough to mean it
-        // was listened to, not skipped past.
-        scope.launch {
-            while (true) {
-                delay(2_000)
-                val item = player.currentMediaItem ?: continue
-                if (playCounted || !player.isPlaying) continue
-                val duration = player.duration.takeIf { it > 0 } ?: continue
-                if (player.currentPosition >= minOf(PLAY_COUNTS_AFTER_MS, duration / 2)) {
-                    playCounted = true
-                    item.mediaId.toLongOrNull()?.let { id -> launch { userData.recordPlay(id) } }
+    }
+
+    /**
+     * Clock work that only matters while music plays, started and stopped with it: counting a
+     * listen once enough of the song has played, and saving the position now and then.
+     */
+    private fun whilePlaying(playing: Boolean) {
+        playingWork?.cancel()
+        playingWork = if (!playing) null else scope.launch {
+            // A song counts as played after 30 s, or half its length if shorter: enough to mean
+            // it was listened to, not skipped past.
+            launch {
+                while (true) {
+                    delay(2_000)
+                    val item = player.currentMediaItem ?: continue
+                    if (playCounted || !player.isPlaying) continue
+                    val duration = player.duration.takeIf { it > 0 } ?: continue
+                    if (player.currentPosition >= minOf(PLAY_COUNTS_AFTER_MS, duration / 2)) {
+                        playCounted = true
+                        item.mediaId.toLongOrNull()?.let { id -> scope.launch { userData.recordPlay(id) } }
+                    }
                 }
             }
-        }
-
-        // Remember the position every 10 s while playing, so a crash or reboot loses little.
-        scope.launch {
-            while (true) {
-                delay(10_000)
-                if (player.isPlaying) save()
+            // Remember the position every 10 s while playing, so a crash or reboot loses little.
+            launch {
+                while (true) {
+                    delay(10_000)
+                    if (player.isPlaying) save()
+                }
             }
         }
     }
@@ -186,8 +208,9 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private suspend fun playContext(context: PlayContext, startSongId: Long?, shuffle: Boolean) {
+        val generation = ++queueGeneration
         val queue = queues.build(context)
-        if (queue.items.isEmpty()) return
+        if (queue.items.isEmpty() || generation != queueGeneration) return
         val start = when {
             startSongId != null -> queue.items.indexOfFirst { it.mediaId == startSongId.toString() }.coerceAtLeast(0)
             shuffle -> Random.nextInt(queue.items.size)
@@ -200,32 +223,51 @@ class PlaybackService : MediaLibraryService() {
         player.play()
     }
 
+    /** The last session, rebuilt; [apply] sets its label and queues its shuffle state. */
+    private inner class Restored(
+        val items: MediaSession.MediaItemsWithStartPosition,
+        private val metadata: MediaMetadata,
+        private val order: IntArray?,
+        private val shuffle: Boolean,
+    ) {
+        fun apply(): MediaSession.MediaItemsWithStartPosition {
+            player.playlistMetadata = metadata
+            pendingOrder = order
+            pendingShuffle = shuffle
+            return items
+        }
+    }
+
     /**
      * The saved session rebuilt as a playlist: the saved queue, edits and all, or failing that
-     * the album or list it came from. Also sets its label and queues its shuffle state.
+     * the album or list it came from. Changes nothing until [Restored.apply], so a caller can
+     * still drop it if something newer started meanwhile.
      */
-    private suspend fun lastSession(): MediaSession.MediaItemsWithStartPosition? {
+    private suspend fun lastSession(): Restored? {
+        // Saved gains first, so the song about to load plays at its normalized volume.
+        loudness.load()
         val last = settings.lastSession.first() ?: return null
         val context = PlayContext.of(last.contextKind, last.contextId) ?: return null
         val songId = last.songId.toString()
         val saved = withContext(queueDispatcher) { queueStore.load() }
         val savedItems = saved?.let { queues.songs(it.songIds) }?.takeIf { items -> items.any { it.mediaId == songId } }
         val items: List<MediaItem>
+        val metadata: MediaMetadata
+        val order: IntArray?
         if (saved != null && savedItems != null) {
             items = savedItems
-            player.playlistMetadata = queues.metadata(context)
+            metadata = queues.metadata(context)
             // The order only fits if every song is still there.
-            pendingOrder = saved.shuffleOrder?.takeIf { savedItems.size == saved.songIds.size && it.size == savedItems.size }
+            order = saved.shuffleOrder?.takeIf { savedItems.size == saved.songIds.size && it.size == savedItems.size }
         } else {
             val queue = queues.build(context)
             items = queue.items
-            player.playlistMetadata = queue.metadata
-            pendingOrder = null
+            metadata = queue.metadata
+            order = null
         }
         val index = items.indexOfFirst { it.mediaId == songId }
         if (index < 0) return null // the song was deleted or its folder turned off
-        pendingShuffle = last.shuffle
-        return MediaSession.MediaItemsWithStartPosition(items, index, last.positionMs)
+        return Restored(MediaSession.MediaItemsWithStartPosition(items, index, last.positionMs), metadata, order, last.shuffle)
     }
 
     /** The queue as it stands, for [queueStore]. */
@@ -253,6 +295,7 @@ class PlaybackService : MediaLibraryService() {
      */
     private suspend fun enqueue(items: List<MediaItem>, next: Boolean, context: PlayContext) {
         if (player.mediaItemCount == 0) {
+            queueGeneration++
             player.setMediaItems(items)
             player.playlistMetadata = queues.metadata(context)
             player.shuffleModeEnabled = false
@@ -364,9 +407,10 @@ class PlaybackService : MediaLibraryService() {
 
     /**
      * With normalization on, reads ReplayGain tags for songs not yet looked at, and measures
-     * the ones without tags: the current one first,
-     * then the rest of the queue in the order it will play. Each takes about a second and is
-     * remembered, so a library is measured once, a little at a time, as it's listened to.
+     * the ones without tags: the current one first, then the next [MEASURE_AHEAD] in the order
+     * they'll play (it runs again at every song change, so that's always enough). Each takes
+     * about a second and is remembered, so a library is measured once, a little at a time, as
+     * it's listened to. Songs already known cost nothing: their size comes with the queue.
      */
     private fun measureUpcoming() {
         measuring?.cancel()
@@ -375,14 +419,16 @@ class PlaybackService : MediaLibraryService() {
         val window = Timeline.Window()
         val order = ArrayList<MediaItem>()
         var index = player.currentMediaItemIndex
-        while (index != C.INDEX_UNSET && order.size < timeline.windowCount) {
+        while (index != C.INDEX_UNSET && order.size < minOf(timeline.windowCount, MEASURE_AHEAD + 1)) {
             order += timeline.getWindow(index, window).mediaItem
             index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
         }
         measuring = scope.launch(measureDispatcher) {
             for (item in order) {
                 val uri = item.localConfiguration?.uri ?: continue
-                val size = analyzer.fileSize(uri) ?: continue
+                // The same size the player looks gains up by (see NormalizationProcessor).
+                val size = item.mediaMetadata.extras?.getLong(PlaybackExtras.FILE_SIZE)?.takeIf { it > 0 }
+                    ?: analyzer.fileSize(uri) ?: continue
                 if (loudness.needsTags(item.mediaId, size)) {
                     replayGain.read(uri)?.let { rg ->
                         loudness.putTags(item.mediaId, size, rg)
@@ -423,15 +469,22 @@ class PlaybackService : MediaLibraryService() {
                 }
                 // Fade out over a few seconds rather than cut off mid-phrase.
                 crossfader.cancel()
-                val volume = player.volume
-                if (player.isPlaying) {
-                    for (step in 1..FADE_STEPS) {
-                        player.volume = volume * (1f - step.toFloat() / FADE_STEPS)
-                        delay(FADE_MS / FADE_STEPS)
+                val faded = player
+                val volume = faded.volume
+                sleepFading = true
+                try {
+                    if (faded.isPlaying) {
+                        for (step in 1..FADE_STEPS) {
+                            faded.volume = volume * (1f - step.toFloat() / FADE_STEPS)
+                            delay(FADE_MS / FADE_STEPS)
+                        }
                     }
+                    faded.pause()
+                } finally {
+                    // Also when the timer is cancelled or changed mid-fade: never leave it near silent.
+                    faded.volume = volume
+                    sleepFading = false
                 }
-                player.pause()
-                player.volume = volume
                 sleeping = null
                 sleepTimer = SleepTimer.OFF
                 publishExtras()
@@ -521,6 +574,7 @@ class PlaybackService : MediaLibraryService() {
         }
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) unplayableInARow = 0 else save()
+            whilePlaying(isPlaying)
         }
     }
 
@@ -619,8 +673,15 @@ class PlaybackService : MediaLibraryService() {
             }
             // The app opened with nothing loaded: show the last session, paused.
             Commands.RESTORE -> scope.future {
+                val generation = queueGeneration
                 if (player.mediaItemCount == 0) {
-                    lastSession()?.let { player.setMediaItems(it.mediaItems, it.startIndex, it.startPositionMs); player.prepare() }
+                    val last = lastSession()
+                    // A song tapped while this loaded wins: the old session mustn't replace it.
+                    if (last != null && generation == queueGeneration && player.mediaItemCount == 0) {
+                        val restored = last.apply()
+                        player.setMediaItems(restored.mediaItems, restored.startIndex, restored.startPositionMs)
+                        player.prepare()
+                    }
                 }
                 SessionResult(SessionResult.RESULT_SUCCESS)
             }
@@ -666,7 +727,8 @@ class PlaybackService : MediaLibraryService() {
             controller: MediaSession.ControllerInfo,
             isForPlayback: Boolean,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
-            lastSession() ?: error("Nothing to resume")
+            queueGeneration++
+            lastSession()?.apply() ?: error("Nothing to resume")
         }
 
         override fun onGetLibraryRoot(
@@ -726,6 +788,7 @@ class PlaybackService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
+            queueGeneration++
             val request = mediaItems.singleOrNull() ?: error("One item at a time")
             val query = request.requestMetadata.searchQuery
             val play = when {
@@ -735,7 +798,7 @@ class PlaybackService : MediaLibraryService() {
             }
             if (play == null) {
                 // "Play music on Refrain" with nothing named, or nothing found: pick up where you left off.
-                return@future lastSession() ?: error("Nothing to play")
+                return@future lastSession()?.apply() ?: error("Nothing to play")
             }
             val queue = queues.build(play.context)
             if (queue.items.isEmpty()) error("Nothing to play")
@@ -768,6 +831,7 @@ class PlaybackService : MediaLibraryService() {
         const val PLAY_COUNTS_AFTER_MS = 30_000L
         const val FADE_STEPS = 30
         const val FADE_MS = 4_000L
+        const val MEASURE_AHEAD = 25
         val MUSIC: AudioAttributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
     }
 }

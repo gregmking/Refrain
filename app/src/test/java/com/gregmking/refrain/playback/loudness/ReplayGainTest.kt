@@ -48,4 +48,11 @@ class ReplayGainTest {
         assertEquals(-6.0, ReplayGain(trackGain = -8.0).gainDb(album = true)!!, 1e-9)
         assertNull(ReplayGain().gainDb(false))
     }
+
+    @Test
+    fun gain_neverRaisesASongWithNoKnownPeak() {
+        // An Opus file's R128 gain asks for +6 dB here, but with no peak it could clip: stays at 0.
+        assertEquals(0.0, ReplayGain(trackGain = 1.0).gainDb(album = false)!!, 1e-9)
+        assertEquals(-4.0, ReplayGain(trackGain = -6.0).gainDb(album = false)!!, 1e-9)
+    }
 }
