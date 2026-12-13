@@ -11,13 +11,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -101,7 +101,7 @@ fun AlbumsTab(
         onShuffle = vm::shuffleAll,
         sectionLabel = { i -> list.getOrNull(i)?.let { sectionLetter(it.sortTitle) } },
         subtitleActions = {
-            // Connected tiles/list toggle (mockup: Albums). The selected one rounds fully.
+            // Connected tiles/list toggle. The selected one rounds fully.
             Row {
                 listOf(true to AppIcons.GridView, false to AppIcons.ViewList).forEachIndexed { i, (isGrid, icon) ->
                     ToggleButton(
@@ -139,7 +139,7 @@ fun AlbumsTab(
     }
 }
 
-/** Songs list items: letter headers between alphabetical groups (mockup: Songs). */
+/** Songs list items: letter headers between alphabetical groups. */
 private sealed interface SongItem {
     data class Header(val letter: String) : SongItem
     data class Row(val song: SongEntity, val index: Int, val count: Int, val letter: String) : SongItem
@@ -204,7 +204,7 @@ fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSearch: () -> Unit,
     }
 }
 
-/** Album grid tile (mockup: Albums, grid view). */
+/** Album grid tile. */
 @Composable
 private fun AlbumTile(art: File?, title: String, artist: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(onClick = onClick, color = androidx.compose.ui.graphics.Color.Transparent, shape = RoundedCornerShape(20.dp), modifier = modifier) {

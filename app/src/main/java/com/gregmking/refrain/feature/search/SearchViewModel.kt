@@ -6,6 +6,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gregmking.refrain.library.LibraryRepository
 import com.gregmking.refrain.library.SearchResults
+import com.gregmking.refrain.library.db.SongEntity
+import com.gregmking.refrain.playback.PlayContext
+import com.gregmking.refrain.playback.PlayerConnection
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.SharingStarted
@@ -17,9 +20,6 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import java.io.File
 import javax.inject.Inject
-import com.gregmking.refrain.library.db.SongEntity
-import com.gregmking.refrain.playback.PlayContext
-import com.gregmking.refrain.playback.PlayerConnection
 
 data class SearchUi(val query: String, val results: SearchResults)
 

@@ -4,11 +4,11 @@ import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import com.gregmking.refrain.core.design.AlbumColors
 import android.net.Uri
 import android.util.Log
 import android.util.Size
 import androidx.core.graphics.scale
+import com.gregmking.refrain.core.design.AlbumColors
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
 import java.io.File

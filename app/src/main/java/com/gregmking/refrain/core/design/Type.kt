@@ -26,7 +26,7 @@ val RefrainTypography = Typography(
     displayLarge = base.displayLarge.flex(),
     displayMedium = base.displayMedium.flex(),
     displaySmall = base.displaySmall.flex(),
-    // Screen titles ("Artists", "Albums"): heavier and tighter than the M3 default, per the mockups.
+    // Screen titles ("Artists", "Albums"): heavier and tighter than the Material 3 default.
     headlineLarge = base.headlineLarge.flex().copy(
         fontSize = 36.sp, lineHeight = 44.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp,
     ),

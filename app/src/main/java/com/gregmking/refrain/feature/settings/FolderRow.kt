@@ -28,7 +28,7 @@ import com.gregmking.refrain.core.ui.count
 import com.gregmking.refrain.core.ui.segmentShape
 import com.gregmking.refrain.library.db.FolderEntity
 
-/** One folder with its include switch (mockups: Folders, Settings › Music folders). */
+/** One folder with its include switch. */
 @Composable
 fun FolderRow(folder: FolderEntity, index: Int, count: Int, onToggle: (Boolean) -> Unit) {
     val haptics = rememberHaptics()
@@ -67,7 +67,7 @@ fun FolderRow(folder: FolderEntity, index: Int, count: Int, onToggle: (Boolean) 
     }
 }
 
-/** M3 switch with a check in the thumb when on (mockups: Folders, Settings). */
+/** M3 switch with a check in the thumb when on. */
 @Composable
 fun CheckSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Switch(

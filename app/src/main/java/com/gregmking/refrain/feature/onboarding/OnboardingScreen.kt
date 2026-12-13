@@ -1,6 +1,5 @@
 package com.gregmking.refrain.feature.onboarding
 
-import com.gregmking.refrain.core.motion.rememberResponsiveFling
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -30,7 +29,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -73,6 +71,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.motion.Motion
+import com.gregmking.refrain.core.motion.rememberResponsiveFling
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.feature.settings.FolderRow
 import com.gregmking.refrain.library.scan.ScanState
@@ -81,7 +80,7 @@ import java.text.NumberFormat
 private enum class Step { Welcome, Folders, Scanning }
 
 /**
- * First run (mockups: Onboarding → Folders → Scanning). Ends when the chosen folders have been
+ * First run. Ends when the chosen folders have been
  * indexed; artwork keeps loading in the background after that.
  */
 @Composable
@@ -157,7 +156,7 @@ private fun WelcomeStep(onPermissionResult: () -> Unit) {
     }
 }
 
-/** Expressive shapes around a slowly turning cookie with a music note (mockup: Onboarding). */
+/** Expressive shapes around a slowly turning cookie with a music note. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun WelcomeArt(modifier: Modifier) {

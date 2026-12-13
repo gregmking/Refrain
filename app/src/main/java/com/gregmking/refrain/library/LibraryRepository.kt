@@ -14,8 +14,8 @@ import com.gregmking.refrain.di.ApplicationScope
 import com.gregmking.refrain.library.db.AlbumEntity
 import com.gregmking.refrain.library.db.ArtistEntity
 import com.gregmking.refrain.library.db.FolderEntity
-import com.gregmking.refrain.library.db.SongEntity
 import com.gregmking.refrain.library.db.RefrainDatabase
+import com.gregmking.refrain.library.db.SongEntity
 import com.gregmking.refrain.library.scan.ArtworkStore
 import com.gregmking.refrain.library.scan.LibraryScanner
 import com.gregmking.refrain.library.scan.MediaStoreSource
@@ -25,14 +25,14 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch

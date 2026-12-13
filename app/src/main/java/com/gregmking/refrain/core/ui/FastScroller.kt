@@ -42,7 +42,7 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /**
- * Fast scroller for long lists (mockup: Songs). A slim thumb appears while the list scrolls;
+ * Fast scroller for long lists. A slim thumb appears while the list scrolls;
  * dragging it jumps through the list with a letter bubble and a tick each time the letter changes.
  */
 @Composable

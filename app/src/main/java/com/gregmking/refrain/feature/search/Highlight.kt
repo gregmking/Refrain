@@ -16,7 +16,7 @@ fun queryWords(query: String): List<String> =
     query.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }.map { w -> w.map(::fold).joinToString("") }
 
 /**
- * Bolds the start of each word in [text] that a query word matches (mockup: Search), the same way
+ * Bolds the start of each word in [text] that a query word matches, the same way
  * the full-text index matches: case- and accent-insensitive, at the start of a word.
  */
 fun highlight(text: String, words: List<String>, color: Color): AnnotatedString {

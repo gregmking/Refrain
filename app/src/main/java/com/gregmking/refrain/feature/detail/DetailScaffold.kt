@@ -1,6 +1,5 @@
 package com.gregmking.refrain.feature.detail
 
-import com.gregmking.refrain.core.motion.rememberResponsiveFling
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,9 +15,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.gregmking.refrain.core.motion.rememberResponsiveFling
 import com.gregmking.refrain.core.ui.AppIcons
 
-/** Back button over a scrolling page; bottom padding clears the nav bar (and, in M3, the mini player). */
+/** Back button over a scrolling page; bottom padding clears the nav bar (and the mini player). */
 @Composable
 fun DetailScaffold(onBack: () -> Unit, contentPadding: PaddingValues, content: LazyListScope.() -> Unit) {
     Column(

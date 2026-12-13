@@ -1,6 +1,5 @@
 package com.gregmking.refrain.feature.player
 
-import kotlinx.coroutines.CoroutineStart
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
@@ -29,13 +28,14 @@ import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.motion.ThresholdLatch
 import com.gregmking.refrain.core.motion.rubberBand
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sign
 
 /**
- * Swipe-to-skip on the mini player (02 §3; removed from the Now Playing artwork). The content follows the finger;
+ * Swipe-to-skip on the mini player. The content follows the finger;
  * past [THRESHOLD] of its width (or on a fling) it leaves and the next or previous song slides
  * in from the other side. With nowhere to go it resists, springs back and buzzes a reject.
  * Song changes from buttons or the queue running on also cross-slide, in the matching direction.

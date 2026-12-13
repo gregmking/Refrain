@@ -8,7 +8,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 
 /**
  * The app's haptic vocabulary. Screens call these by meaning, never raw constants,
- * so the mapping in docs/02-motion-and-haptics.md lives in exactly one place.
+ * so the mapping lives in exactly one place.
  * All of these respect the system "Touch feedback" setting.
  */
 class Haptics(private val feedback: HapticFeedback) {

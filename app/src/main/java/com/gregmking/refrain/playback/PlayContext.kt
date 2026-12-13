@@ -4,7 +4,7 @@ import android.os.Bundle
 
 /**
  * What the user asked to play: an album, an artist or the whole library. The UI never builds
- * queues itself; it sends one of these and the service builds the playlist (01 §6).
+ * queues itself; it sends one of these and the service builds the playlist.
  */
 sealed interface PlayContext {
     data object AllSongs : PlayContext

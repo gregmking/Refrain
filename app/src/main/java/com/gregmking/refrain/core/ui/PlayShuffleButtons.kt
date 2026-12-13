@@ -1,6 +1,5 @@
 package com.gregmking.refrain.core.ui
 
-import com.gregmking.refrain.core.haptics.rememberHaptics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,9 +19,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.gregmking.refrain.core.haptics.rememberHaptics
 
 /**
- * Connected button pair (mockups: Artist and Album detail). Outer corners are fully round, the
+ * Connected button pair. Outer corners are fully round, the
  * inner ones small; pressing morphs a button towards a rounder rectangle.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

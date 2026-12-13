@@ -22,8 +22,7 @@ import com.gregmking.refrain.core.design.listItem
 import java.io.File
 
 /**
- * One row of an M3 Expressive segmented list (mockups: Artists, Songs, Albums list, detail pages,
- * Search): artwork, title, optional subtitle and trailing text such as a duration.
+ * One row of an M3 Expressive segmented list: artwork, title, optional subtitle and trailing text such as a duration.
  */
 @Composable
 fun MediaRow(

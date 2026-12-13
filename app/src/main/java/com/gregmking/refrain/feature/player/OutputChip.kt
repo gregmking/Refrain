@@ -1,6 +1,7 @@
 package com.gregmking.refrain.feature.player
 
 import android.content.Context
+import android.media.AudioAttributes as PlatformAudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -32,7 +33,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.gregmking.refrain.core.ui.AppIcons
-import android.media.AudioAttributes as PlatformAudioAttributes
 
 /** Where audio is going ("Pixel Buds Pro 2", "This phone"). Tap opens Android's output switcher. */
 @Composable

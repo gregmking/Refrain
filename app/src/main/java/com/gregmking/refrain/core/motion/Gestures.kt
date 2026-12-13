@@ -4,7 +4,7 @@ import kotlin.math.abs
 import kotlin.math.sign
 
 /**
- * Rubber-banding past a limit (02 §1.4): the further you pull, the less it moves, approaching
+ * Rubber-banding past a limit: the further you pull, the less it moves, approaching
  * [limit] but never reaching it. The same curve the notification shade and iOS scroll views use.
  */
 fun rubberBand(distance: Float, limit: Float): Float {

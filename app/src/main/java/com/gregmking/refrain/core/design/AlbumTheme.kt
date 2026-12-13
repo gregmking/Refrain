@@ -3,22 +3,22 @@ package com.gregmking.refrain.core.design
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.snap
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import com.gregmking.refrain.core.motion.Motion
 
 /**
  * Re-themes [content] from an album's seed color (Now Playing, album page, mini player).
  * [dark] overrides light/dark (Now Playing follows its cover). With no seed it uses the app's own scheme. Changes between albums
- * animate every color role with the effects spring, never a hard cut (02 §3).
+ * animate every color role with the effects spring, never a hard cut.
  */
 @Composable
 fun AlbumTheme(seed: Int?, dark: Boolean? = null, content: @Composable () -> Unit) {

@@ -6,7 +6,7 @@ import androidx.compose.runtime.Composable
 
 /**
  * Named motion tokens. Every animation in the app goes through one of these so the
- * feel can be tuned in one place (see docs/02-motion-and-haptics.md).
+ * feel can be tuned in one place.
  *
  * Spatial specs (may overshoot) are for position, size and shape.
  * Effects specs (never overshoot) are for color and alpha.

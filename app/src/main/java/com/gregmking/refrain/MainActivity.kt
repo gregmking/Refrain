@@ -1,17 +1,17 @@
 package com.gregmking.refrain
 
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.runtime.Composable
-import androidx.activity.compose.LocalActivity
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Density
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gregmking.refrain.core.design.RefrainTheme
 import com.gregmking.refrain.navigation.AppShell
 import com.gregmking.refrain.settings.SettingsRepository
@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
 
 /**
  * Debug builds only: render at another font scale or screen width without touching the phone's
- * own settings, for the large-text and small-screen checks (03 §7). For example:
+ * own settings, for the large-text and small-screen checks. For example:
  *   adb shell am start -n com.gregmking.refrain/.MainActivity --ef fontScale 2.0 --ei widthDp 360
  */
 @Composable
