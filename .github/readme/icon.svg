@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="160" height="160">
+  <!-- Refrain's launcher icon as a Pixel shows it: the adaptive icon's visible area, in a circle. -->
+  <title>Refrain</title>
+  <circle cx="54" cy="54" r="36" fill="#2E2470"/>
+  <path fill="#F3EEFF" d="M50,33 a3,3 0 0 1 6,0 v42 a3,3 0 0 1 -6,0 Z M66,30 h5 a4,4 0 0 1 4,4 v40 a4,4 0 0 1 -4,4 h-5 a4,4 0 0 1 -4,-4 v-40 a4,4 0 0 1 4,-4 Z"/>
+  <path fill="#FFB560" d="M33,44 a5,5 0 1 0 10,0 a5,5 0 1 0 -10,0 Z M33,64 a5,5 0 1 0 10,0 a5,5 0 1 0 -10,0 Z"/>
+</svg>

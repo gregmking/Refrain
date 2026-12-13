@@ -1,9 +1,9 @@
 Refrain plays the music files stored on your phone. There's no streaming service to sign up for, no account and no ads.
 
-Browse your library by artist, album, song or folder, or search all of it at once. Now Playing shows the album art at full size and takes its colors from the cover, and the rest of the app follows your wallpaper with Material You colors.
+Browse your library by artist, album or song, or search all of it at once. Now Playing shows the album art at full size and takes its colors from the cover, and the rest of the app follows your wallpaper with Material You colors.
 
 Features
-• Artists, albums, songs and folders
+• Artists, albums and songs, from the folders you choose
 • Search across your whole library
 • Synced lyrics, looked up on LRCLIB
 • Shuffle, and swipe the mini player to skip
