@@ -272,7 +272,12 @@ fun LicensesScreen(onBack: () -> Unit) {
 private fun LicenseText(license: License) {
     val resources = LocalResources.current
     val text by produceState("", license) {
-        value = withContext(Dispatchers.IO) { resources.openRawResource(license.text).bufferedReader().use { it.readText() } }
+        value = withContext(Dispatchers.IO) {
+            // The files wrap lines at 80 columns; rewrap each paragraph to the screen instead.
+            resources.openRawResource(license.text).bufferedReader().use { it.readText() }
+                .split(Regex("\\n\\s*\\n"))
+                .joinToString("\n\n") { paragraph -> paragraph.lines().joinToString(" ") { it.trim() }.trim() }
+        }
     }
     Text(
         text,
