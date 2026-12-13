@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.gregmking.refrain.core.design.ThemeMode
@@ -64,6 +65,13 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
         store.edit { it[ONBOARDED] = true }
     }
 
+    /** Repeat off, all or one (Player.REPEAT_MODE_*), kept across restarts like any player setting. */
+    val repeatMode: Flow<Int> = store.data.map { it[REPEAT_MODE] ?: 0 }.distinctUntilChanged()
+
+    suspend fun setRepeatMode(mode: Int) {
+        store.edit { it[REPEAT_MODE] = mode }
+    }
+
     /** Where playback was, so it can resume after the app or phone restarts. */
     val lastSession: Flow<LastSession?> = store.data.map { prefs ->
         val kind = prefs[LAST_KIND] ?: return@map null
@@ -98,6 +106,7 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
         val LAST_SONG = longPreferencesKey("last_song")
         val LAST_POSITION = longPreferencesKey("last_position")
         val LAST_SHUFFLE = booleanPreferencesKey("last_shuffle")
+        val REPEAT_MODE = intPreferencesKey("repeat_mode")
     }
 }
 

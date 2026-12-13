@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive icon background: deep indigo diagonal gradient with a subtle ambient highlight. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path android:pathData="M0,0 H108 V108 H0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="94"
+                android:endY="98"
+                android:startX="14"
+                android:startY="10"
+                android:type="linear">
+                <item
+                    android:color="#FF3B2E8E"
+                    android:offset="0.0" />
+                <item
+                    android:color="@color/ic_launcher_background"
+                    android:offset="0.5" />
+                <item
+                    android:color="#FF1F1754"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <path android:pathData="M0,0 H108 V108 H0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="48"
+                android:centerY="44"
+                android:gradientRadius="42"
+                android:type="radial">
+                <item
+                    android:color="#385A49C4"
+                    android:offset="0.0" />
+                <item
+                    android:color="#002E2470"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

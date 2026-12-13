@@ -88,6 +88,7 @@ import androidx.media3.ui.compose.state.rememberNextButtonState
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.media3.ui.compose.state.rememberPreviousButtonState
 import androidx.media3.ui.compose.state.rememberProgressStateWithTickInterval
+import androidx.media3.ui.compose.state.rememberRepeatButtonState
 import androidx.media3.ui.compose.state.rememberShuffleButtonState
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.design.AlbumTheme
@@ -109,8 +110,8 @@ import com.gregmking.refrain.playback.PlaybackExtras
  * Now Playing, edge to edge: the cover runs the full width from the top of the screen, never
  * cropped, and the page below starts at the cover's bottom-edge color and fades into the album
  * scheme, light or dark to match that edge (the rest of the app keeps the phone's setting).
- * Below: source label, title and artist with the shuffle toggle, wavy seek bar,
- * previous / play-pause / next, and the audio output chip.
+ * Below: source label, title and artist, wavy seek bar, shuffle / previous / play-pause /
+ * next / repeat, and the volume slider with the audio output chip.
  */
 @Composable
 fun NowPlayingScreen(
@@ -131,6 +132,8 @@ fun NowPlayingScreen(
     val previous = rememberPreviousButtonState(player)
     val next = rememberNextButtonState(player)
     val shuffle = rememberShuffleButtonState(player)
+    // Off, then all, then one: the order the system media controls use too.
+    val repeat = rememberRepeatButtonState(player, listOf(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL, Player.REPEAT_MODE_ONE))
     val progress = rememberProgressStateWithTickInterval(player, tickIntervalMs = 100)
     val haptics = rememberHaptics()
     val artFile = metadata.artFile
@@ -389,20 +392,6 @@ fun NowPlayingScreen(
                     modifier = if (artistId != null) Modifier.clickable(role = Role.Button) { onArtist(artistId) } else Modifier,
                 )
             }
-            val on = shuffle.shuffleOn
-            val corner by animateDpAsState(if (on) 18.dp else 26.dp, Motion.component(), label = "shuffle-corner")
-            Surface(
-                onClick = { haptics.toggle(!on); shuffle.onClick() },
-                enabled = shuffle.isEnabled,
-                shape = RoundedCornerShape(corner),
-                color = if (on) c.secondaryContainer else Color.Transparent,
-                contentColor = if (on) c.onSecondaryContainer else c.onSurfaceVariant,
-                modifier = Modifier.size(52.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(painterResource(AppIcons.Shuffle), contentDescription = stringResource(if (on) R.string.shuffle_on else R.string.shuffle_off))
-                }
-            }
         }
 
         val duration = progress.durationMs.takeIf { it > 0 } ?: metadata.durationMs ?: 0L
@@ -423,9 +412,23 @@ fun NowPlayingScreen(
             }
         }
 
+        // Shuffle and repeat flank the transport. On narrow screens (or with large display size)
+        // the skip and play buttons narrow to fit; shuffle and repeat keep their touch size.
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 24.dp)) {
+        val fit = ((maxWidth - MODE_BUTTON * 2 - 16.dp) / TRANSPORT_WIDTH).coerceAtMost(1f)
         Row(
-            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val shuffleOn = shuffle.shuffleOn
+            ModeButton(
+                AppIcons.Shuffle,
+                stringResource(if (shuffleOn) R.string.shuffle_on else R.string.shuffle_off),
+                on = shuffleOn, enabled = shuffle.isEnabled,
+            ) { haptics.toggle(!shuffleOn); shuffle.onClick() }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp * fit),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // A connected group (M3E ButtonGroup feel): the pressed button widens and its
@@ -436,14 +439,14 @@ fun NowPlayingScreen(
             val prevDown by prevSource.collectIsPressedAsState()
             val playDown by playSource.collectIsPressedAsState()
             val nextDown by nextSource.collectIsPressedAsState()
-            val prevWidth by animateDpAsState(76.dp + when { prevDown -> SQUISH; playDown -> -SQUISH / 2; else -> 0.dp }, Motion.component(), label = "prev-width")
-            val nextWidth by animateDpAsState(76.dp + when { nextDown -> SQUISH; playDown -> -SQUISH / 2; else -> 0.dp }, Motion.component(), label = "next-width")
+            val prevWidth by animateDpAsState(SKIP_WIDTH * fit + when { prevDown -> SQUISH; playDown -> -SQUISH / 2; else -> 0.dp }, Motion.component(), label = "prev-width")
+            val nextWidth by animateDpAsState(SKIP_WIDTH * fit + when { nextDown -> SQUISH; playDown -> -SQUISH / 2; else -> 0.dp }, Motion.component(), label = "next-width")
             SkipButton(AppIcons.SkipPreviousFilled, stringResource(R.string.previous), previous.isEnabled, prevWidth, prevDown, prevSource) {
                 haptics.press(); previous.onClick()
             }
             val playing = !playPause.showPlay
             val width by animateDpAsState(
-                (if (playing) 128.dp else 112.dp) + when { playDown -> SQUISH; prevDown || nextDown -> -SQUISH; else -> 0.dp },
+                (if (playing) PLAY_WIDTH else PLAY_WIDTH_PAUSED) * fit + when { playDown -> SQUISH; prevDown || nextDown -> -SQUISH; else -> 0.dp },
                 Motion.component(), label = "play-width",
             )
             val radius by animateDpAsState(
@@ -465,6 +468,20 @@ fun NowPlayingScreen(
             SkipButton(AppIcons.SkipNextFilled, stringResource(R.string.next), next.isEnabled, nextWidth, nextDown, nextSource) {
                 haptics.press(); next.onClick()
             }
+        }
+            val mode = repeat.repeatModeState
+            ModeButton(
+                if (mode == Player.REPEAT_MODE_ONE) AppIcons.RepeatOne else AppIcons.Repeat,
+                stringResource(
+                    when (mode) {
+                        Player.REPEAT_MODE_ALL -> R.string.repeat_all
+                        Player.REPEAT_MODE_ONE -> R.string.repeat_one
+                        else -> R.string.repeat_off
+                    },
+                ),
+                on = mode != Player.REPEAT_MODE_OFF, enabled = repeat.isEnabled,
+            ) { haptics.toggle(mode == Player.REPEAT_MODE_OFF); repeat.onClick() }
+        }
         }
 
         Row(
@@ -508,6 +525,32 @@ private val EDGE_INTO_TEXT = 72.dp
 private val MIN_EDGE_FADE = 200.dp
 
 private val SQUISH = 12.dp
+
+/** The skip and play buttons' full widths; with the gaps between them, [TRANSPORT_WIDTH]. */
+private val SKIP_WIDTH = 72.dp
+private val PLAY_WIDTH = 120.dp
+private val PLAY_WIDTH_PAUSED = 104.dp
+private val TRANSPORT_WIDTH = SKIP_WIDTH * 2 + PLAY_WIDTH + 16.dp
+private val MODE_BUTTON = 48.dp
+
+/** Shuffle or repeat: a plain icon when off, a tonal rounded square when on. */
+@Composable
+private fun ModeButton(icon: Int, label: String, on: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val corner by animateDpAsState(if (on) 16.dp else 24.dp, Motion.component(), label = "mode-corner")
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(corner),
+        color = if (on) c.secondaryContainer else Color.Transparent,
+        contentColor = if (on) c.onSecondaryContainer else c.onSurfaceVariant,
+        modifier = Modifier.size(MODE_BUTTON),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), contentDescription = label)
+        }
+    }
+}
 
 @Composable
 private fun SkipButton(

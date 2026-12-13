@@ -9,6 +9,8 @@ object AppIcons {
     @DrawableRes val Settings = R.drawable.ic_settings
     @DrawableRes val ArrowBack = R.drawable.ic_arrow_back
     @DrawableRes val Shuffle = R.drawable.ic_shuffle
+    @DrawableRes val Repeat = R.drawable.ic_repeat
+    @DrawableRes val RepeatOne = R.drawable.ic_repeat_one
     @DrawableRes val Person = R.drawable.ic_person
     @DrawableRes val PersonFilled = R.drawable.ic_person_fill
     @DrawableRes val Album = R.drawable.ic_album

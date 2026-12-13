@@ -109,8 +109,9 @@ class PlaybackService : MediaLibraryService() {
         session = MediaLibrarySession.Builder(this, player, Callback())
             .setSessionActivity(open)
             .build()
-        updateShuffleButton()
+        updateMediaButtons()
 
+        scope.launch { player.repeatMode = settings.repeatMode.first() }
         scope.launch {
             loudness.load()
             settings.normalizeVolume.collect { on ->
@@ -216,9 +217,14 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private val listener = object : Player.Listener {
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            updateMediaButtons()
+            scope.launch { settings.setRepeatMode(repeatMode) }
+        }
+
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             if (shuffleModeEnabled) reshuffle()
-            updateShuffleButton()
+            updateMediaButtons()
             save()
         }
 
@@ -299,15 +305,26 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun MediaSession.ControllerInfo.isOurs() = packageName == this@PlaybackService.packageName || isTrusted
 
-    /** Shuffle as a custom button in the system media controls. */
-    private fun updateShuffleButton() {
+    /** Shuffle and repeat as custom buttons in the system media controls. */
+    private fun updateMediaButtons() {
         val on = player.shuffleModeEnabled
-        val button = CommandButton.Builder(if (on) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF)
+        val shuffle = CommandButton.Builder(if (on) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF)
             .setDisplayName(getString(if (on) R.string.turn_shuffle_off else R.string.turn_shuffle_on))
             .setSessionCommand(SessionCommand(Commands.TOGGLE_SHUFFLE, Bundle.EMPTY))
             .setSlots(CommandButton.SLOT_OVERFLOW)
             .build()
-        session?.setMediaButtonPreferences(ImmutableList.of(button))
+        // Each button names what a tap does next: off -> all -> one -> off.
+        val (icon, label) = when (player.repeatMode) {
+            Player.REPEAT_MODE_ALL -> CommandButton.ICON_REPEAT_ALL to R.string.turn_repeat_one
+            Player.REPEAT_MODE_ONE -> CommandButton.ICON_REPEAT_ONE to R.string.turn_repeat_off
+            else -> CommandButton.ICON_REPEAT_OFF to R.string.turn_repeat_all
+        }
+        val repeat = CommandButton.Builder(icon)
+            .setDisplayName(getString(label))
+            .setSessionCommand(SessionCommand(Commands.CYCLE_REPEAT, Bundle.EMPTY))
+            .setSlots(CommandButton.SLOT_OVERFLOW)
+            .build()
+        session?.setMediaButtonPreferences(ImmutableList.of(shuffle, repeat))
     }
 
     private inner class Callback : MediaLibrarySession.Callback {
@@ -320,6 +337,7 @@ class PlaybackService : MediaLibraryService() {
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
                 .add(SessionCommand(Commands.PLAY_CONTEXT, Bundle.EMPTY))
                 .add(SessionCommand(Commands.TOGGLE_SHUFFLE, Bundle.EMPTY))
+                .add(SessionCommand(Commands.CYCLE_REPEAT, Bundle.EMPTY))
                 .add(SessionCommand(Commands.RESTORE, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
@@ -347,6 +365,14 @@ class PlaybackService : MediaLibraryService() {
             }
             Commands.TOGGLE_SHUFFLE -> {
                 player.shuffleModeEnabled = !player.shuffleModeEnabled
+                Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            Commands.CYCLE_REPEAT -> {
+                player.repeatMode = when (player.repeatMode) {
+                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                    else -> Player.REPEAT_MODE_OFF
+                }
                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             else -> super.onCustomCommand(session, controller, customCommand, args)

@@ -59,6 +59,7 @@ internal object PlayArgs {
 internal object Commands {
     const val PLAY_CONTEXT = "com.gregmking.refrain.PLAY_CONTEXT"
     const val TOGGLE_SHUFFLE = "com.gregmking.refrain.TOGGLE_SHUFFLE"
+    const val CYCLE_REPEAT = "com.gregmking.refrain.CYCLE_REPEAT"
     const val RESTORE = "com.gregmking.refrain.RESTORE"
 }
 
