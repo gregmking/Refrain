@@ -97,7 +97,8 @@ class PlaylistViewModel @AssistedInject constructor(
 
     fun rename(name: String) = viewModelScope.launch { userData.renamePlaylist(id, name) }
     fun delete() = viewModelScope.launch { userData.deletePlaylist(id) }
-    fun setOrder(songIds: List<Long>) = viewModelScope.launch { userData.setPlaylistSongs(id, songIds) }
+    /** Saves a drag: [positions] are the shown tracks' stored positions, in their new order. */
+    fun setOrder(positions: List<Int>) = viewModelScope.launch { userData.reorderPlaylist(id, positions) }
 
     private fun <T> Flow<T>.state(initial: T) = stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
 

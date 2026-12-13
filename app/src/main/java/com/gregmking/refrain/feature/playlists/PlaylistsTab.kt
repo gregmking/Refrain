@@ -32,8 +32,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -76,29 +76,24 @@ fun PlaylistsTab(
     val snackbars = LocalSnackbars.current
     val scope = rememberCoroutineScope()
     var naming by rememberSaveable { mutableStateOf(false) }
-    val importedText = @Composable { r: com.gregmking.refrain.library.ImportResult ->
-        pluralStringResource(R.plurals.imported_playlist, r.total, r.matched, r.total, r.name)
+    val resources = LocalResources.current
+    // Shown from a scope of its own: an effect would end, and take the snackbar with it, as soon
+    // as the state that started it was cleared.
+    fun tell(text: String) = scope.launch {
+        snackbars.currentSnackbarData?.dismiss()
+        snackbars.showSnackbar(text)
     }
-    var importMessage by remember { mutableStateOf<com.gregmking.refrain.library.ImportResult?>(null) }
-    var importFailed by remember { mutableStateOf(false) }
-    val failedText = stringResource(R.string.import_failed)
-    importMessage?.let { r ->
-        val text = importedText(r)
-        androidx.compose.runtime.LaunchedEffect(r) {
-            importMessage = null
-            snackbars.currentSnackbarData?.dismiss()
-            snackbars.showSnackbar(text)
-        }
-    }
-    if (importFailed) {
-        androidx.compose.runtime.LaunchedEffect(Unit) {
-            importFailed = false
-            snackbars.currentSnackbarData?.dismiss()
-            snackbars.showSnackbar(failedText)
-        }
-    }
+    fun importFailed() = tell(resources.getString(R.string.import_failed))
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.import(uri) { result -> if (result == null) importFailed = true else importMessage = result }
+        if (uri != null) vm.import(uri) { r ->
+            tell(
+                when {
+                    r == null -> resources.getString(R.string.import_failed)
+                    r.playlistId == null -> resources.getString(R.string.import_nothing_matched, r.name)
+                    else -> resources.getQuantityString(R.plurals.imported_playlist, r.total, r.matched, r.total, r.name)
+                },
+            )
+        }
     }
 
     val list = playlists.orEmpty()
@@ -187,7 +182,7 @@ fun PlaylistsTab(
                             onClick = {
                                 open = false
                                 // .m3u files rarely carry a reliable type, so any file can be picked.
-                                try { pickFile.launch(arrayOf("*/*")) } catch (_: ActivityNotFoundException) { importFailed = true }
+                                try { pickFile.launch(arrayOf("*/*")) } catch (_: ActivityNotFoundException) { importFailed() }
                             },
                         )
                     }

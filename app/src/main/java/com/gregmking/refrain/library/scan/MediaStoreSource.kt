@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.ContentUris
 import android.net.Uri
 import android.provider.MediaStore
+import java.io.IOException
 import com.gregmking.refrain.library.model.RawTags
 import javax.inject.Inject
 
@@ -27,6 +28,11 @@ class MediaStoreSource @Inject constructor(private val resolver: ContentResolver
 
     val collection: Uri = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
 
+    /**
+     * Every audio file MediaStore knows. Throws [IOException] when MediaStore doesn't answer (it
+     * returns no cursor at all while the media provider is restarting): that must never be read
+     * as "every file is gone".
+     */
     fun queryAll(): List<AudioRow> {
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
@@ -47,7 +53,9 @@ class MediaStoreSource @Inject constructor(private val resolver: ContentResolver
             MediaStore.Audio.Media.GENRE,
         )
         val rows = ArrayList<AudioRow>()
-        resolver.query(collection, projection, null, null, null)?.use { c ->
+        val cursor = resolver.query(collection, projection, null, null, null)
+            ?: throw IOException("MediaStore didn't answer")
+        cursor.use { c ->
             fun s(i: Int) = if (c.isNull(i)) null else c.getString(i)
             while (c.moveToNext()) {
                 val id = c.getLong(0)

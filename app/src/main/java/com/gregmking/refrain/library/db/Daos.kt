@@ -51,6 +51,9 @@ interface SongDao {
     @Query("SELECT COUNT(*) FROM song")
     fun observeCount(): Flow<Int>
 
+    @Query("SELECT COUNT(*) FROM song")
+    suspend fun count(): Int
+
     @Query("SELECT * FROM song WHERE albumId = :albumId ORDER BY discNo, trackNo, sortTitle")
     fun observeForAlbum(albumId: Long): Flow<List<SongEntity>>
 

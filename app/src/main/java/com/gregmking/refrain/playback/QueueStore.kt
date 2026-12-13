@@ -37,15 +37,25 @@ class QueueStore @Inject constructor(@param:ApplicationContext context: Context)
         } else {
             val lines = file.readLines()
             val ids = lines.getOrNull(0)?.split(',')?.mapNotNull { it.toLongOrNull() }.orEmpty()
-            val order = lines.getOrNull(1)?.takeIf { it.isNotBlank() }?.split(',')?.map { it.toInt() }?.toIntArray()
-            SavedQueue(ids, order).takeIf { ids.isNotEmpty() }
+            SavedQueue(ids, parseOrder(lines.getOrNull(1), ids.size)).takeIf { ids.isNotEmpty() }
         }
     } catch (e: Exception) {
         Log.w(TAG, "Couldn't read the saved queue", e)
         null
     }
 
-    private companion object {
+    internal companion object {
         const val TAG = "QueueStore"
+
+        /**
+         * The saved shuffle order, if it's a true play order of [size] songs (each index once):
+         * anything else would crash the player, so the queue then resumes unshuffled.
+         */
+        fun parseOrder(line: String?, size: Int): IntArray? {
+            if (line.isNullOrBlank()) return null
+            val order = line.split(',').map { it.toIntOrNull() ?: return null }
+            if (order.size != size || order.toSet() != (0 until size).toSet()) return null
+            return order.toIntArray()
+        }
     }
 }

@@ -246,7 +246,9 @@ private fun LibraryShell() {
         if (tab != Tab.Artists) backStack.add(tab.route)
     }
     fun push(route: NavKey) = backStack.add(route)
-    fun pop() { backStack.removeLastOrNull() }
+    // Never the last page: a second tap on a back arrow, landing before the first has finished,
+    // would otherwise empty the stack, which navigation can't show.
+    fun pop() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
 
     // Long-press actions: one sheet for the whole app, opened from any song, album or artist.
     var actionTarget by remember { mutableStateOf<ActionTarget?>(null) }

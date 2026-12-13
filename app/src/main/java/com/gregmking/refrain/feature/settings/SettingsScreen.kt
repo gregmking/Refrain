@@ -1,5 +1,6 @@
 package com.gregmking.refrain.feature.settings
 
+import android.content.ActivityNotFoundException
 import android.net.Uri
 import android.os.Build
 import android.text.format.DateUtils
@@ -52,6 +53,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -241,7 +243,7 @@ fun SettingsScreen(
             val uriHandler = LocalUriHandler.current
             SettingRow(
                 icon = AppIcons.Feedback, title = stringResource(R.string.send_feedback), subtitle = stringResource(R.string.send_feedback_summary),
-                index = 1, count = 4, onClick = { uriHandler.openUri(feedbackUrl()) },
+                index = 1, count = 4, onClick = { uriHandler.openSafely(feedbackUrl()) },
                 trailing = { Icon(painterResource(AppIcons.OpenInNew), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             )
         }
@@ -249,7 +251,7 @@ fun SettingsScreen(
             val uriHandler = LocalUriHandler.current
             SettingRow(
                 icon = AppIcons.Privacy, title = stringResource(R.string.privacy_policy), subtitle = null,
-                index = 2, count = 4, onClick = { uriHandler.openUri(PRIVACY_POLICY_URL) },
+                index = 2, count = 4, onClick = { uriHandler.openSafely(PRIVACY_POLICY_URL) },
                 trailing = { Icon(painterResource(AppIcons.OpenInNew), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             )
         }
@@ -469,4 +471,9 @@ private fun SettingRow(
     } else {
         Surface(shape = shape, color = MaterialTheme.colorScheme.listItem, modifier = modifier, content = content)
     }
+}
+
+/** Opens a link, or does nothing when no app can (a work profile without a browser). */
+private fun UriHandler.openSafely(uri: String) {
+    try { openUri(uri) } catch (_: IllegalArgumentException) { } catch (_: ActivityNotFoundException) { }
 }

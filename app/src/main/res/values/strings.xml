@@ -119,6 +119,8 @@
         <item quantity="other">Imported %1$d of %2$d songs into %3$s</item>
     </plurals>
     <string name="import_failed">Couldn\'t read that playlist file</string>
+    <!-- After importing a playlist file whose songs aren't in the library; %1$s is the file's name. -->
+    <string name="import_nothing_matched">None of the songs in %1$s are in your library</string>
     <string name="song_info">Song info</string>
     <string name="share">Share</string>
     <string name="delete">Delete</string>

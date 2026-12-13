@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -56,7 +57,7 @@ class LibraryScanner @Inject constructor(
     suspend fun scan(full: Boolean = false, onIndexed: suspend () -> Unit = {}): ScanResult = withContext(Dispatchers.IO) {
         val started = System.currentTimeMillis()
         try {
-            val rows = source.queryAll()
+            val rows = queryChecked()
 
             // 1. Folders: keep the user's choices, add newly seen folders with the default.
             val enabled = updateFolders(rows)
@@ -102,6 +103,18 @@ class LibraryScanner @Inject constructor(
         } finally {
             _state.value = ScanState.Idle
         }
+    }
+
+    /**
+     * MediaStore's files. An empty answer while songs are stored is asked again a few seconds
+     * later before it's believed: just after boot or a storage hiccup MediaStore can briefly list
+     * nothing, and taking that at its word would empty the library and the folder choices.
+     */
+    private suspend fun queryChecked(): List<AudioRow> {
+        val rows = source.queryAll()
+        if (rows.isNotEmpty() || db.songs().count() == 0) return rows
+        delay(EMPTY_RECHECK_MS)
+        return source.queryAll()
     }
 
     /** First run: find the folders that contain audio, without reading any files yet. */
@@ -262,5 +275,8 @@ class LibraryScanner @Inject constructor(
 
     private val artDispatcher = Dispatchers.IO.limitedParallelism(4)
 
-    private companion object { const val TAG = "LibraryScanner" }
+    private companion object {
+        const val TAG = "LibraryScanner"
+        const val EMPTY_RECHECK_MS = 5_000L
+    }
 }

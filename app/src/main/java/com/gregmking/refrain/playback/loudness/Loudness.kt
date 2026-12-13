@@ -63,26 +63,23 @@ class LoudnessStore @Inject constructor(@ApplicationContext context: Context) {
         synchronized(this@LoudnessStore) {
             if (loaded) return@withContext
             loaded = true
+            // Line by line, skipping any that don't parse: a line cut short by the app being
+            // killed mid-write mustn't cost every measurement after it.
             var lines = 0
+            var bad = 0
             try {
                 if (file.exists()) file.forEachLine { line ->
-                    val f = line.split('\t')
-                    if (f.size == 4) {
-                        lines++
-                        songs[f[0]] = f[1].toLong() to Loudness(f[2].toDouble(), f[3].toDouble()) // later lines are newer
-                    }
+                    lines++
+                    val entry = parseMeasurement(line)
+                    if (entry == null) bad++ else songs[entry.first] = entry.second // later lines are newer
                 }
-                if (lines > songs.size * 2 + 100) compact()
+                if (bad > 0 || lines > songs.size * 2 + 100) compact()
             } catch (e: Exception) {
                 Log.w(TAG, "Couldn't read the loudness file", e)
             }
             try {
                 if (tagsFile.exists()) tagsFile.forEachLine { line ->
-                    val f = line.split('\t')
-                    if (f.size == 6) {
-                        val n = f.drop(2).map { it.toDoubleOrNull() }
-                        tags[f[0]] = f[1].toLong() to ReplayGain(n[0], n[1], n[2], n[3])
-                    }
+                    parseTags(line)?.let { tags[it.first] = it.second }
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Couldn't read the ReplayGain file", e)
@@ -108,7 +105,8 @@ class LoudnessStore @Inject constructor(@ApplicationContext context: Context) {
             ?.gainDb(album = albumId != null && albumId == albumInOrder)
             ?: songs[mediaId]?.takeIf { fileSize == null || it.first == fileSize }?.second?.gainDb
             ?: return 1f
-        return 10.0.pow(db / 20).toFloat()
+        val gain = 10.0.pow(db / 20).toFloat()
+        return if (gain.isFinite() && gain > 0f) gain else 1f
     }
 
     /** Whether a song's tags haven't been read yet (or were read from a file of a different size). */
@@ -141,7 +139,26 @@ class LoudnessStore @Inject constructor(@ApplicationContext context: Context) {
         }
     }
 
-    private companion object {
+    internal companion object {
         const val TAG = "Loudness"
+
+        /** A `loudness.tsv` line: id, file size, LUFS, peak dB. Null if it doesn't parse. */
+        fun parseMeasurement(line: String): Pair<String, Pair<Long, Loudness>>? {
+            val f = line.split('\t')
+            if (f.size != 4 || f[0].isEmpty()) return null
+            val size = f[1].toLongOrNull() ?: return null
+            val lufs = f[2].toDoubleOrNull()?.takeIf { !it.isNaN() } ?: return null
+            val peak = f[3].toDoubleOrNull()?.takeIf { !it.isNaN() } ?: return null
+            return f[0] to (size to Loudness(lufs, peak))
+        }
+
+        /** A `replaygain.tsv` line: id, file size, then four optional numbers. Null if it doesn't parse. */
+        fun parseTags(line: String): Pair<String, Pair<Long, ReplayGain>>? {
+            val f = line.split('\t')
+            if (f.size != 6 || f[0].isEmpty()) return null
+            val size = f[1].toLongOrNull() ?: return null
+            val n = f.drop(2).map { v -> v.toDoubleOrNull()?.takeIf { it.isFinite() } }
+            return f[0] to (size to ReplayGain(n[0], n[1], n[2], n[3]))
+        }
     }
 }

@@ -76,6 +76,18 @@ class UserDataRepository @Inject constructor(private val db: RefrainDatabase) {
         dao.touchPlaylist(playlistId, System.currentTimeMillis())
     }
 
+    /**
+     * Puts the entries at stored [order] positions in that order, after a drag. The playlist
+     * screen only shows songs that are in the library, so [order] may name fewer entries than
+     * are stored: the rest (deleted files, folders switched off) keep their places.
+     */
+    suspend fun reorderPlaylist(playlistId: Long, order: List<Int>) = db.withTransaction {
+        val ids = dao.playlistSongIds(playlistId)
+        val reordered = reorderedSlots(ids, order) ?: return@withTransaction
+        if (reordered != ids) setPlaylistSongs(playlistId, reordered)
+    }
+
+    /** Removes the entry at stored [position] (a [PlaylistTrack.position], not a row index). */
     suspend fun removeFromPlaylist(playlistId: Long, position: Int) = db.withTransaction {
         val ids = dao.playlistSongIds(playlistId).toMutableList()
         if (position in ids.indices) {
@@ -94,4 +106,15 @@ class UserDataRepository @Inject constructor(private val db: RefrainDatabase) {
     private companion object {
         const val RECENT_LIMIT = 100
     }
+}
+
+/**
+ * [ids] with the entries at the positions in [order] rearranged into that order, every other
+ * entry left where it was; null when [order] names a position twice or one that isn't there.
+ */
+internal fun reorderedSlots(ids: List<Long>, order: List<Int>): List<Long>? {
+    if (order.any { it !in ids.indices } || order.toSet().size != order.size) return null
+    val result = ids.toMutableList()
+    order.sorted().forEachIndexed { i, slot -> result[slot] = ids[order[i]] }
+    return result
 }

@@ -15,6 +15,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.ByteOrder
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -67,11 +68,16 @@ class LoudnessAnalyzer @Inject constructor(@ApplicationContext private val conte
                     }
                 }
 
-                override fun onOutputFormatChanged(codec: MediaCodec, out: MediaFormat) {
-                    channels = out.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-                    float = out.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
-                        out.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
-                    meter = LoudnessMeter(out.getInteger(MediaFormat.KEY_SAMPLE_RATE), channels)
+                override fun onOutputFormatChanged(codec: MediaCodec, out: MediaFormat) = guard {
+                    // A key the decoder leaves out keeps the input format's value.
+                    channels = out.getInteger(MediaFormat.KEY_CHANNEL_COUNT, channels)
+                    val encoding = out.getInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+                    // Read below as 16-bit or float only: other sample sizes would measure as noise.
+                    check(encoding == AudioFormat.ENCODING_PCM_16BIT || encoding == AudioFormat.ENCODING_PCM_FLOAT) {
+                        "Unsupported PCM encoding $encoding"
+                    }
+                    float = encoding == AudioFormat.ENCODING_PCM_FLOAT
+                    meter = LoudnessMeter(out.getInteger(MediaFormat.KEY_SAMPLE_RATE, format.getInteger(MediaFormat.KEY_SAMPLE_RATE)), channels)
                 }
 
                 override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) = guard {
@@ -109,7 +115,11 @@ class LoudnessAnalyzer @Inject constructor(@ApplicationContext private val conte
             }, handler)
             codec.configure(format, null, null, 0)
             codec.start()
-            return done.await()
+            // A decoder that stops calling back mustn't hold up every song after this one.
+            val durationMs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) / 1000 else 0L
+            val result = withTimeoutOrNull(MIN_TIMEOUT_MS + durationMs / 10) { done.await() }
+            if (result == null && !done.isCompleted) Log.w(TAG, "Gave up measuring a song: the decoder stalled")
+            return result
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Log.w(TAG, "Couldn't measure a song", e)
@@ -129,5 +139,8 @@ class LoudnessAnalyzer @Inject constructor(@ApplicationContext private val conte
 
     private companion object {
         const val TAG = "Loudness"
+
+        /** How long a measurement may take, plus a tenth of the song's length: decoding runs far faster than that. */
+        const val MIN_TIMEOUT_MS = 30_000L
     }
 }

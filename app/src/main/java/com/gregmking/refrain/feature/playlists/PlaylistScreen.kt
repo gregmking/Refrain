@@ -82,7 +82,7 @@ fun PlaylistScreen(
     var tracks by remember { mutableStateOf(loaded.orEmpty()) }
     var dragging by remember { mutableStateOf(false) }
     LaunchedEffect(loaded) { if (!dragging) tracks = loaded.orEmpty() }
-    fun save() = vm.setOrder(tracks.map { it.song.id })
+    fun save() = vm.setOrder(tracks.map { it.position })
     fun move(from: Int, to: Int) {
         if (from == to || to !in tracks.indices) return
         tracks = tracks.toMutableList().apply { add(to, removeAt(from)) }
@@ -163,7 +163,7 @@ fun PlaylistScreen(
             val art = covers[s.albumId]
             val target = ActionTarget.Song(
                 s.id, s.albumId, s.artistId, s.title, s.artist, art,
-                playlist = if (editable) PlaylistSlot(vm.id, i) else null,
+                playlist = if (editable) PlaylistSlot(vm.id, t.position) else null,
             )
             if (editable) {
                 ReorderableItem(reorder, key = t.position) { lifted ->

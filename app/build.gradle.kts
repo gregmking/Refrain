@@ -26,7 +26,11 @@ android {
         // Bump versionName for each release; versionCode follows it (1.2.3 -> 10203), so an
         // update always installs over the previous one.
         versionName = "1.0.0"
-        versionCode = versionName!!.split(".").map(String::toInt).let { (a, b, c) -> a * 10000 + b * 100 + c }
+        // A suffix ("1.0.1-beta") is ignored; each part must stay under 100 so codes never collide.
+        versionCode = versionName!!.substringBefore('-').split(".").map(String::toInt).let { (a, b, c) ->
+            require(b < 100 && c < 100) { "versionName parts after the first must be under 100: $versionName" }
+            a * 10000 + b * 100 + c
+        }
     }
 
     // Release signing. The key and its passwords live outside the repo: keystore.properties
