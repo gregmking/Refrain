@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.motion.QuickSettle
 import com.gregmking.refrain.core.ui.CoverArt
+import com.gregmking.refrain.core.ui.LocalNowPlaying
 import com.gregmking.refrain.core.ui.MediaRow
 import com.gregmking.refrain.core.ui.PlayShuffleButtons
 import com.gregmking.refrain.core.ui.count
@@ -62,6 +63,7 @@ fun ArtistScreen(
     val albumArt = albums.associate { it.id to it.artKey }
     val albumTitle = albums.associate { it.id to it.title }
     val actions = LocalMediaActions.current
+    val now = LocalNowPlaying.current
 
     DetailScaffold(
         onBack,
@@ -153,6 +155,8 @@ fun ArtistScreen(
                         actions(ActionTarget.Song(s.id, s.albumId, s.artistId, s.title, albumTitle[s.albumId] ?: s.album, vm.smallArt(albumArt[s.albumId])))
                     },
                     art = vm.smallArt(albumArt[s.albumId]),
+                    current = now.isCurrent(s.id),
+                    playing = now.playing,
                     artSize = 44.dp,
                     trailing = trackLength(s.durationMs),
                     modifier = Modifier.padding(horizontal = 12.dp),

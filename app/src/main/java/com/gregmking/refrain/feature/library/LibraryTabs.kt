@@ -32,6 +32,7 @@ import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.CoverArt
+import com.gregmking.refrain.core.ui.LocalNowPlaying
 import com.gregmking.refrain.core.ui.MediaRow
 import com.gregmking.refrain.core.ui.count
 import com.gregmking.refrain.core.ui.sectionLetter
@@ -163,6 +164,7 @@ fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSearch: () -> Unit,
     val songs by vm.songs.collectAsStateWithLifecycle()
     val albums by vm.albums.collectAsStateWithLifecycle()
     val actions = LocalMediaActions.current
+    val now = LocalNowPlaying.current
     val scan by vm.scan.collectAsStateWithLifecycle()
     val artByAlbum = remember(albums) { albums.orEmpty().associate { it.id to it.artKey } }
     val items = remember(songs) {
@@ -217,6 +219,8 @@ fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSearch: () -> Unit,
                         art = art,
                         artSize = 44.dp,
                         onLongClick = { actions(ActionTarget.Song(s.id, s.albumId, s.artistId, s.title, subtitle, art)) },
+                        current = now.isCurrent(s.id),
+                        playing = now.playing,
                     )
                 }
             }

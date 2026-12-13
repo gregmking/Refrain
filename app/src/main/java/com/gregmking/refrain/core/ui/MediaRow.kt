@@ -1,12 +1,15 @@
 package com.gregmking.refrain.core.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -15,7 +18,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -46,13 +53,19 @@ fun MediaRow(
     action: (@Composable () -> Unit)? = null,
     /** A long press: the actions sheet, where the row has one. */
     onLongClick: (() -> Unit)? = null,
+    /** The song in the player: accent title and, over the artwork, the now-playing bars. */
+    current: Boolean = false,
+    /** With [current]: the bars move while it plays and rest while paused. */
+    playing: Boolean = false,
 ) {
+    val nowPlayingLabel = stringResource(R.string.now_playing)
     Surface(
         shape = segmentShape(index, count),
         color = MaterialTheme.colorScheme.listItem,
         modifier = modifier
             .fillMaxWidth()
-            .padding(bottom = SegmentGap),
+            .padding(bottom = SegmentGap)
+            .then(if (current) Modifier.semantics { stateDescription = nowPlayingLabel } else Modifier),
     ) {
         Row(
             modifier = Modifier
@@ -69,10 +82,23 @@ fun MediaRow(
         ) {
             leading?.invoke()
             if (showArt) {
-                CoverArt(art, if (circleArt) CircleShape else RoundedCornerShape(if (artSize < 52.dp) 10.dp else 12.dp), artSize)
+                val shape = if (circleArt) CircleShape else RoundedCornerShape(if (artSize < 52.dp) 10.dp else 12.dp)
+                Box(contentAlignment = Alignment.Center) {
+                    CoverArt(art, shape, artSize)
+                    if (current) {
+                        Box(Modifier.size(artSize).clip(shape).background(Color.Black.copy(alpha = 0.45f)))
+                        NowPlayingBars(playing, Color.White, size = artSize * 0.4f)
+                    }
+                }
             }
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, color = titleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (current) MaterialTheme.colorScheme.primary else titleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (subtitle != null) {
                     Text(
                         subtitle,
@@ -107,7 +133,9 @@ fun MediaRow(
     leading: (@Composable () -> Unit)? = null,
     trailing: String? = null,
     onLongClick: (() -> Unit)? = null,
+    current: Boolean = false,
+    playing: Boolean = false,
 ) = MediaRow(
     AnnotatedString(title), subtitle?.let(::AnnotatedString), index, count, onClick, modifier,
-    art, showArt, circleArt, artSize, leading, trailing, onLongClick = onLongClick,
+    art, showArt, circleArt, artSize, leading, trailing, onLongClick = onLongClick, current = current, playing = playing,
 )

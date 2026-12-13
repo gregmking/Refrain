@@ -53,6 +53,7 @@ import com.gregmking.refrain.R
 import com.gregmking.refrain.core.motion.rememberResponsiveFling
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.CoverArt
+import com.gregmking.refrain.core.ui.LocalNowPlaying
 import com.gregmking.refrain.core.ui.MediaRow
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalMediaActions
@@ -68,6 +69,7 @@ fun SearchScreen(
     val ui by vm.ui.collectAsStateWithLifecycle()
     val albumArt by vm.albumArt.collectAsStateWithLifecycle()
     val actions = LocalMediaActions.current
+    val now = LocalNowPlaying.current
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -186,6 +188,7 @@ fun SearchScreen(
                             )
                         },
                         art = vm.smallArt(albumArt[s.albumId]), artSize = 44.dp,
+                        current = now.isCurrent(s.id), playing = now.playing,
                     )
                 }
             }

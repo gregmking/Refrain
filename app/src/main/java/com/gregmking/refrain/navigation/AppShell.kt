@@ -69,6 +69,7 @@ import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.motion.ThresholdLatch
 import com.gregmking.refrain.core.motion.rememberExitFadeNavEntryDecorator
 import com.gregmking.refrain.core.motion.rubberBand
+import com.gregmking.refrain.core.ui.LocalNowPlaying
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalMediaActions
 import com.gregmking.refrain.feature.actions.MediaAction
@@ -83,6 +84,7 @@ import com.gregmking.refrain.feature.onboarding.OnboardingFlow
 import com.gregmking.refrain.feature.player.MiniPlayer
 import com.gregmking.refrain.feature.player.NowPlayingScreen
 import com.gregmking.refrain.feature.player.PlayerViewModel
+import com.gregmking.refrain.feature.player.rememberNowPlaying
 import com.gregmking.refrain.feature.search.SearchScreen
 import com.gregmking.refrain.feature.settings.FoldersScreen
 import com.gregmking.refrain.feature.settings.LicensesScreen
@@ -242,7 +244,8 @@ private fun LibraryShell() {
         }
     }
 
-    CompositionLocalProvider(LocalMediaActions provides { actionTarget = it }) {
+    val nowPlayingSong = rememberNowPlaying(player)
+    CompositionLocalProvider(LocalMediaActions provides { actionTarget = it }, LocalNowPlaying provides nowPlayingSong) {
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.page,

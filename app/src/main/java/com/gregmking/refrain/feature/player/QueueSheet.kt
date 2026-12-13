@@ -118,6 +118,7 @@ private fun rememberQueue(player: Player): QueueSnapshot {
 @Composable
 fun QueueSheet(player: Player, onDismiss: () -> Unit) {
     val queue = rememberQueue(player)
+    val now = rememberNowPlaying(player)
     val haptics = rememberHaptics()
     // The list as shown: follows the player, except mid-drag, when it follows the finger.
     var upNext by remember { mutableStateOf(queue.upNext) }
@@ -178,6 +179,8 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit) {
                         count = 1,
                         onClick = {},
                         art = current.mediaMetadata.artFile,
+                        current = true,
+                        playing = now.playing,
                     )
                 }
             }

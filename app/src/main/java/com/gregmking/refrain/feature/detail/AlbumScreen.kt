@@ -30,7 +30,9 @@ import com.gregmking.refrain.R
 import com.gregmking.refrain.core.design.AlbumTheme
 import com.gregmking.refrain.core.design.page
 import com.gregmking.refrain.core.ui.CoverArt
+import com.gregmking.refrain.core.ui.LocalNowPlaying
 import com.gregmking.refrain.core.ui.MediaRow
+import com.gregmking.refrain.core.ui.NowPlayingBars
 import com.gregmking.refrain.core.ui.PlayShuffleButtons
 import com.gregmking.refrain.core.ui.count
 import com.gregmking.refrain.core.ui.runningTime
@@ -52,6 +54,7 @@ fun AlbumScreen(
     val discs = songs.groupBy { it.discNo ?: 1 }.toSortedMap()
     val multiDisc = discs.size > 1
     val actions = LocalMediaActions.current
+    val now = LocalNowPlaying.current
     val art = album?.let { vm.smallArt(it.artKey) }
 
     AlbumTheme(album?.seedColor) {
@@ -111,13 +114,20 @@ fun AlbumScreen(
                     onClick = { vm.playSong(s.id) },
                     onLongClick = { actions(ActionTarget.Song(s.id, s.albumId, s.artistId, s.title, s.artist, art)) },
                     showArt = false,
+                    current = now.isCurrent(s.id),
+                    playing = now.playing,
                     leading = {
                         Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
-                            Text(
-                                (s.trackNo ?: (i + 1)).toString(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            // The current song's number gives way to the now-playing bars.
+                            if (now.isCurrent(s.id)) {
+                                NowPlayingBars(now.playing, MaterialTheme.colorScheme.primary, size = 16.dp)
+                            } else {
+                                Text(
+                                    (s.trackNo ?: (i + 1)).toString(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     },
                     trailing = trackLength(s.durationMs),
