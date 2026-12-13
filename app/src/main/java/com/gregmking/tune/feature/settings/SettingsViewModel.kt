@@ -24,10 +24,12 @@ class SettingsViewModel @Inject constructor(
     val lastSyncedAt: StateFlow<Long?> = library.lastSyncedAt.state(null)
     val scan: StateFlow<ScanState> = library.scanState
     val themeMode: StateFlow<ThemeMode> = settings.themeMode.state(ThemeMode.System)
+    val normalizeVolume: StateFlow<Boolean> = settings.normalizeVolume.state(false)
 
     fun setFolderEnabled(path: String, enabled: Boolean) = library.setFolderEnabled(path, enabled)
     fun rescan() = library.rescan()
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { settings.setThemeMode(mode) }
+    fun setNormalizeVolume(on: Boolean) = viewModelScope.launch { settings.setNormalizeVolume(on) }
 
     private fun <T> Flow<T>.state(initial: T) = stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
 }

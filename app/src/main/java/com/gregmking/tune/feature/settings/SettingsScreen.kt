@@ -69,6 +69,7 @@ fun SettingsScreen(
     val synced by vm.lastSyncedAt.collectAsStateWithLifecycle()
     val scan by vm.scan.collectAsStateWithLifecycle()
     val theme by vm.themeMode.collectAsStateWithLifecycle()
+    val normalize by vm.normalizeVolume.collectAsStateWithLifecycle()
     val haptics = rememberHaptics()
     val all = folders.orEmpty()
     val on = all.filter { it.enabled }
@@ -135,6 +136,18 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
+
+        group("Playback")
+        item {
+            val toggle = { on: Boolean -> haptics.toggle(on); vm.setNormalizeVolume(on); Unit }
+            SettingRow(
+                icon = AppIcons.VolumeUp, title = "Volume normalization",
+                subtitle = "Plays every song at a similar loudness. Each song gets one fixed volume adjustment, with no compression.",
+                index = 0, count = 1,
+                onClick = { toggle(!normalize) },
+                trailing = { CheckSwitch(normalize, toggle) },
+            )
         }
 
         group("About")

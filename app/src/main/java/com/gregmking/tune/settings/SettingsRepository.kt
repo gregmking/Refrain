@@ -37,6 +37,13 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
         store.edit { it[THEME] = mode.name }
     }
 
+    /** Volume normalization: every song played at a similar loudness. Off until turned on. */
+    val normalizeVolume: Flow<Boolean> = store.data.map { it[NORMALIZE] ?: false }
+
+    suspend fun setNormalizeVolume(on: Boolean) {
+        store.edit { it[NORMALIZE] = on }
+    }
+
     /** True once the first-run flow (welcome, folders, first scan) has finished. */
     val onboarded: Flow<Boolean> = store.data.map { it[ONBOARDED] ?: false }
 
@@ -71,6 +78,7 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
         val ONBOARDED = booleanPreferencesKey("onboarded")
         val LAST_SYNCED = longPreferencesKey("last_synced_at")
         val ALBUMS_GRID = booleanPreferencesKey("albums_grid")
+        val NORMALIZE = booleanPreferencesKey("normalize_volume")
         val LAST_KIND = stringPreferencesKey("last_context_kind")
         val LAST_CONTEXT_ID = longPreferencesKey("last_context_id")
         val LAST_SONG = longPreferencesKey("last_song")

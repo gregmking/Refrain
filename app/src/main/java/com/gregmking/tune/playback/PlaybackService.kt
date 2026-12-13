@@ -1,5 +1,15 @@
 package com.gregmking.tune.playback
 
+import android.os.SystemClock
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import com.gregmking.tune.playback.loudness.NormalizationProcessor
+import com.gregmking.tune.playback.loudness.LoudnessStore
+import com.gregmking.tune.playback.loudness.LoudnessAnalyzer
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import android.content.Context
 import android.util.Log
 import androidx.media3.common.PlaybackException
 import android.app.PendingIntent
@@ -48,6 +58,8 @@ class PlaybackService : MediaLibraryService() {
 
     @Inject lateinit var queues: QueueBuilder
     @Inject lateinit var settings: SettingsRepository
+    @Inject lateinit var loudness: LoudnessStore
+    @Inject lateinit var analyzer: LoudnessAnalyzer
 
     private val scope = MainScope()
     private lateinit var player: ExoPlayer
@@ -56,9 +68,19 @@ class PlaybackService : MediaLibraryService() {
     /** Shuffle to switch on once a resumed playlist has been set (see [onPlaybackResumption]). */
     private var pendingShuffle = false
 
+    /** Measures upcoming songs while normalization is on; one song at a time, in the background. */
+    private var measuring: Job? = null
+    private val measureDispatcher = Dispatchers.IO.limitedParallelism(1)
+
     override fun onCreate() {
         super.onCreate()
-        player = ExoPlayer.Builder(this)
+        // Normalization runs inside the audio sink, after its usual processors (see NormalizationProcessor).
+        val normalizer = NormalizationProcessor(loudness)
+        val renderers = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+                DefaultAudioSink.Builder(context).setAudioProcessorChain(NormalizationProcessor.chain(normalizer)).build()
+        }
+        player = ExoPlayer.Builder(this, renderers)
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
                 /* handleAudioFocus = */ true,
@@ -77,6 +99,13 @@ class PlaybackService : MediaLibraryService() {
             .setSessionActivity(open)
             .build()
         updateShuffleButton()
+
+        scope.launch {
+            settings.normalizeVolume.collect { on ->
+                loudness.enabled = on
+                measureUpcoming()
+            }
+        }
 
         // Remember the position every 10 s while playing, so a crash or reboot loses little.
         scope.launch {
@@ -139,6 +168,40 @@ class PlaybackService : MediaLibraryService() {
         player.setShuffleOrder(DefaultShuffleOrder(intArrayOf(current) + rest.toIntArray(), Random.nextLong()))
     }
 
+    /**
+     * With normalization on, measures the songs that haven't been yet: the current one first,
+     * then the rest of the queue in the order it will play. Each takes about a second and is
+     * remembered, so a library is measured once, a little at a time, as it's listened to.
+     */
+    private fun measureUpcoming() {
+        measuring?.cancel()
+        if (!loudness.enabled || player.currentTimeline.isEmpty) return
+        val timeline = player.currentTimeline
+        val window = Timeline.Window()
+        val order = ArrayList<MediaItem>()
+        var index = player.currentMediaItemIndex
+        while (index != C.INDEX_UNSET && order.size < timeline.windowCount) {
+            order += timeline.getWindow(index, window).mediaItem
+            index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+        }
+        measuring = scope.launch(measureDispatcher) {
+            for (item in order) {
+                val uri = item.localConfiguration?.uri ?: continue
+                val size = analyzer.fileSize(uri) ?: continue
+                if (!loudness.needs(item.mediaId, size)) continue
+                val started = SystemClock.elapsedRealtime()
+                val measured = analyzer.measure(uri) ?: continue
+                loudness.put(item.mediaId, size, measured)
+                Log.i(
+                    "Loudness",
+                    "Song ${item.mediaId}: %.1f LUFS, peak %.1f dBFS, gain %+.1f dB (%d ms)".format(
+                        measured.lufs, measured.peakDb, measured.gainDb, SystemClock.elapsedRealtime() - started,
+                    ),
+                )
+            }
+        }
+    }
+
     private val listener = object : Player.Listener {
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             if (shuffleModeEnabled) reshuffle()
@@ -147,6 +210,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) measureUpcoming()
             if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED && pendingShuffle && !timeline.isEmpty) {
                 pendingShuffle = false
                 if (player.shuffleModeEnabled) reshuffle() else player.shuffleModeEnabled = true
@@ -170,7 +234,10 @@ class PlaybackService : MediaLibraryService() {
             player.playWhenReady = keepPlaying
         }
 
-        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = save()
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            save()
+            measureUpcoming()
+        }
         override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) save() }
     }
 
