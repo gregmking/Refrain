@@ -194,7 +194,7 @@ Real name, icon (adaptive and themed/monochrome), a release signing key (backed 
 | # | Decision | Needed by |
 |---|---|---|
 | A | ~~App name and package id~~ Decided: Refrain, `com.gregmking.refrain` (renamed from Tune on 2026-12-13, before publishing: "Tune" is crowded on Play and can't be told apart in search) | Done |
-| B | ~~App icon concept~~ Music note on the 12-sided cookie shape from the Welcome screen | Done |
+| B | ~~App icon concept~~ The end-repeat sign on deep indigo (replaced the music note on the cookie shape on 2026-12-13, with the rename) | Done |
 | C | Swipe-to-skip gestures on mini player and Now Playing artwork (proposed in 02) | M5 |
 | D | ~~Audio output chip~~ Built as in the mockup: shows the current output, opens Android's output switcher | Done |
 | E | ~~Repo~~ Decided: public `gregmking/Refrain` on GitHub, with regular commits | Done |

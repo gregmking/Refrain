@@ -74,7 +74,7 @@ app/src/main/java/com/gregmking/refrain/
 
 ## App icon
 
-A music note on Material's 12-sided cookie shape, the one on the Welcome screen. The launcher icon is an adaptive icon with a monochrome layer, so it follows the themed-icons setting. Sources: `app/src/main/res/drawable/ic_launcher_*.xml`.
+The end-repeat sign from sheet music (the bars that send a player back to the refrain): light bars and amber dots on deep indigo, `#2E2470`. The launcher icon is an adaptive icon with a monochrome layer, so it follows the themed-icons setting. Sources: `app/src/main/res/drawable/ic_launcher_*.xml`; the 512 px Play Store icon is `branding/play-icon-512.png`.
 
 ## Bundled assets & licenses
 

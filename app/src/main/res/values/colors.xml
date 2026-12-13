@@ -1,4 +1,6 @@
 <resources>
-    <color name="ic_launcher_background">#D6E3FF</color>
-    <color name="ic_launcher_shape">#415F91</color>
+    <!-- Brand colors, from the branding canvas (direction A, Repeat sign). -->
+    <color name="ic_launcher_background">#2E2470</color>
+    <color name="ic_launcher_mark">#F3EEFF</color>
+    <color name="ic_launcher_accent">#FFB560</color>
 </resources>
