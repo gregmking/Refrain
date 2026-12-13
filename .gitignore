@@ -10,5 +10,4 @@
 .cxx/
 *.keystore
 *.jks
-/mockups/project/support.js
 keystore.properties
