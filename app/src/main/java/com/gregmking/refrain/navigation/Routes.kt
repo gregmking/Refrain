@@ -10,14 +10,17 @@ sealed interface Route : NavKey
 @Serializable data object ArtistsRoute : Route
 @Serializable data object AlbumsRoute : Route
 @Serializable data object SongsRoute : Route
+@Serializable data object PlaylistsRoute : Route
 @Serializable data object SearchRoute : Route
 @Serializable data object SettingsRoute : Route
 @Serializable data object FoldersRoute : Route
 @Serializable data object LicensesRoute : Route
 @Serializable data class ArtistRoute(val id: Long) : Route
 @Serializable data class AlbumRoute(val id: Long) : Route
+/** A playlist, or with a negative id a smart list. */
+@Serializable data class PlaylistRoute(val id: Long) : Route
 
-/** The three bottom-nav tabs, in order. Artists is where the app opens. */
+/** The bottom-nav tabs, in order. Artists is where the app opens. */
 enum class Tab(
     val route: Route,
     val label: String,
@@ -27,4 +30,5 @@ enum class Tab(
     Artists(ArtistsRoute, "Artists", AppIcons.Person, AppIcons.PersonFilled),
     Albums(AlbumsRoute, "Albums", AppIcons.Album, AppIcons.AlbumFilled),
     Songs(SongsRoute, "Songs", AppIcons.MusicNote, AppIcons.MusicNoteFilled),
+    Playlists(PlaylistsRoute, "Playlists", AppIcons.Queue, AppIcons.QueueFilled),
 }

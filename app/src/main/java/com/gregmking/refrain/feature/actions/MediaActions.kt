@@ -47,6 +47,8 @@ sealed interface ActionTarget {
         override val title: String,
         override val subtitle: String?,
         override val art: File?,
+        /** Where it sits in a playlist, when pressed on that playlist's page: offers Remove. */
+        val playlist: PlaylistSlot? = null,
     ) : ActionTarget
 
     data class Album(
@@ -66,11 +68,20 @@ sealed interface ActionTarget {
     }
 }
 
+/** A song's place in a playlist. */
+data class PlaylistSlot(val playlistId: Long, val position: Int)
+
 /** Opens the actions sheet for a song, album or artist. Provided by the app shell. */
 val LocalMediaActions = staticCompositionLocalOf<(ActionTarget) -> Unit> { {} }
 
+/** Opens the add-to-playlist sheet directly, as Now Playing's menu does. Provided by the app shell. */
+val LocalAddToPlaylist = staticCompositionLocalOf<(ActionTarget) -> Unit> { {} }
+
+/** The app's snackbars, for a short confirmation from any screen. Provided by the app shell. */
+val LocalSnackbars = staticCompositionLocalOf { androidx.compose.material3.SnackbarHostState() }
+
 /** What the actions sheet can do; the shell carries each one out. */
-enum class MediaAction { PlayNext, AddToQueue, GoToAlbum, GoToArtist, SongInfo, Share, Delete }
+enum class MediaAction { PlayNext, AddToQueue, AddToPlaylist, RemoveFromPlaylist, GoToAlbum, GoToArtist, SongInfo, Share, Delete }
 
 /**
  * The actions sheet: what was pressed at the top, then what can be done with it. "Go to" rows
@@ -117,6 +128,10 @@ fun MediaActionsSheet(
             HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
             ActionRow(AppIcons.PlayNext, R.string.play_next) { pick(MediaAction.PlayNext) }
             ActionRow(AppIcons.AddToQueue, R.string.add_to_queue) { pick(MediaAction.AddToQueue) }
+            ActionRow(AppIcons.AddToPlaylist, R.string.add_to_playlist) { pick(MediaAction.AddToPlaylist) }
+            if (target is ActionTarget.Song && target.playlist != null) {
+                ActionRow(AppIcons.RemoveFromQueue, R.string.remove_from_playlist) { pick(MediaAction.RemoveFromPlaylist) }
+            }
             when (target) {
                 is ActionTarget.Song -> {
                     if (target.albumId != hereAlbumId) ActionRow(AppIcons.Album, R.string.go_to_album) { pick(MediaAction.GoToAlbum) }

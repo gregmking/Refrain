@@ -47,6 +47,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.ui.AppIcons
+import com.gregmking.refrain.feature.actions.ActionTarget
+import com.gregmking.refrain.feature.actions.LocalAddToPlaylist
 import com.gregmking.refrain.feature.actions.SongInfoSheet
 import com.gregmking.refrain.feature.actions.SongToolsViewModel
 import com.gregmking.refrain.playback.Equalizer
@@ -57,7 +59,9 @@ import kotlinx.coroutines.launch
 
 /** Now Playing's ⋮: song info and sharing for the current song, the sleep timer and, where one is installed, the equalizer. A dot shows while the timer runs. */
 @Composable
-internal fun NowPlayingMenu(songId: Long?, colors: IconButtonColors, modifier: Modifier = Modifier) {
+internal fun NowPlayingMenu(song: ActionTarget.Song?, colors: IconButtonColors, modifier: Modifier = Modifier) {
+    val songId = song?.id
+    val addToPlaylist = LocalAddToPlaylist.current
     val vm: PlayerViewModel = hiltViewModel()
     val songTools: SongToolsViewModel = hiltViewModel()
     var showInfo by rememberSaveable { mutableStateOf(false) }
@@ -86,6 +90,11 @@ internal fun NowPlayingMenu(songId: Long?, colors: IconButtonColors, modifier: M
                     text = { Text(stringResource(R.string.share)) },
                     leadingIcon = { Icon(painterResource(AppIcons.Share), contentDescription = null) },
                     onClick = { open = false; songTools.share(context, songId) },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.add_to_playlist)) },
+                    leadingIcon = { Icon(painterResource(AppIcons.AddToPlaylist), contentDescription = null) },
+                    onClick = { open = false; addToPlaylist(song) },
                 )
                 HorizontalDivider()
             }

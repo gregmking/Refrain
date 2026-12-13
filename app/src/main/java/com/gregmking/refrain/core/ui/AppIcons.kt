@@ -16,6 +16,15 @@ object AppIcons {
     @DrawableRes val AddToQueue = R.drawable.ic_playlist_add
     @DrawableRes val MoreVert = R.drawable.ic_more_vert
     @DrawableRes val Sort = R.drawable.ic_sort
+    @DrawableRes val Favorite = R.drawable.ic_favorite
+    @DrawableRes val FavoriteFilled = R.drawable.ic_favorite_filled
+    @DrawableRes val QueueFilled = R.drawable.ic_queue_music_filled
+    @DrawableRes val History = R.drawable.ic_history
+    @DrawableRes val NewReleases = R.drawable.ic_new_releases
+    @DrawableRes val AddToPlaylist = R.drawable.ic_library_add
+    @DrawableRes val Edit = R.drawable.ic_edit
+    @DrawableRes val Add = R.drawable.ic_add
+    @DrawableRes val FileOpen = R.drawable.ic_file_open
     @DrawableRes val Share = R.drawable.ic_share
     @DrawableRes val Delete = R.drawable.ic_delete
     @DrawableRes val Bedtime = R.drawable.ic_bedtime

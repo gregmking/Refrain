@@ -100,6 +100,7 @@ import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.CoverArt
 import com.gregmking.refrain.core.ui.trackLength
+import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.lyrics.LyricsRequest
 import com.gregmking.refrain.feature.lyrics.LyricsView
 import com.gregmking.refrain.feature.lyrics.LyricsViewModel
@@ -122,6 +123,7 @@ fun NowPlayingScreen(
     onAlbum: (Long) -> Unit,
     onArtist: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onPlaylist: (Long) -> Unit = {},
     /** A finger is on the seek bar: the page must not move until it lifts. */
     onScrubbing: (Boolean) -> Unit = {},
 ) {
@@ -204,6 +206,7 @@ fun NowPlayingScreen(
     val openSource: (() -> Unit)? = when (PlayContext.of(sourceKind, sourceId)) {
         is PlayContext.Album -> { { onAlbum(sourceId) } }
         is PlayContext.Artist -> { { onArtist(sourceId) } }
+        is PlayContext.Playlist -> { { onPlaylist(sourceId) } }
         else -> null
     }
 
@@ -354,7 +357,14 @@ fun NowPlayingScreen(
                     Icon(painterResource(AppIcons.Queue), contentDescription = stringResource(R.string.queue))
                 }
                 NowPlayingMenu(
-                    songId = remember(metadata) { player.currentMediaItem?.mediaId?.toLongOrNull() },
+                    song = remember(songId, metadata) {
+                        songId?.toLongOrNull()?.let { id ->
+                            ActionTarget.Song(
+                                id, metadata.albumId ?: 0, metadata.artistId ?: 0,
+                                metadata.title?.toString().orEmpty(), metadata.artist?.toString(), metadata.artFile,
+                            )
+                        }
+                    },
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = Color.Black.copy(alpha = 0.32f),
                         contentColor = Color.White,
@@ -412,6 +422,7 @@ fun NowPlayingScreen(
                     modifier = if (artistId != null) Modifier.clickable(role = Role.Button) { onArtist(artistId) } else Modifier,
                 )
             }
+            LikeButton(songId?.toLongOrNull(), tint = c.onSurfaceVariant)
         }
 
         val duration = progress.durationMs.takeIf { it > 0 } ?: metadata.durationMs ?: 0L

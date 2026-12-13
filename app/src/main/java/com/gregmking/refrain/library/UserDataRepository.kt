@@ -1,0 +1,97 @@
+package com.gregmking.refrain.library
+
+import androidx.room.withTransaction
+import com.gregmking.refrain.library.db.LikedEntity
+import com.gregmking.refrain.library.db.PlayEntity
+import com.gregmking.refrain.library.db.PlaylistEntity
+import com.gregmking.refrain.library.db.PlaylistSongEntity
+import com.gregmking.refrain.library.db.PlaylistSummary
+import com.gregmking.refrain.library.db.PlaylistTrack
+import com.gregmking.refrain.library.db.RefrainDatabase
+import com.gregmking.refrain.library.db.SongEntity
+import com.gregmking.refrain.library.model.SongSort
+import com.gregmking.refrain.library.model.Sorting
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** The lists the Playlists tab opens with. Negative ids, so they never clash with a playlist's. */
+enum class SmartList(val id: Long) {
+    Liked(-1), RecentlyAdded(-2), RecentlyPlayed(-3);
+
+    companion object {
+        fun of(id: Long): SmartList? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/** Likes, play history and playlists: what the user made, as opposed to the scanned library. */
+@Singleton
+class UserDataRepository @Inject constructor(private val db: RefrainDatabase) {
+    private val dao = db.userData()
+
+    val likedIds: Flow<Set<Long>> = dao.observeLikedIds().map { it.toSet() }
+    val playlists: Flow<List<PlaylistSummary>> = dao.observePlaylists()
+
+    suspend fun setLiked(songId: Long, liked: Boolean) {
+        if (liked) dao.like(LikedEntity(songId, System.currentTimeMillis())) else dao.unlike(songId)
+    }
+
+    suspend fun recordPlay(songId: Long) = dao.insertPlay(PlayEntity(songId = songId, playedAt = System.currentTimeMillis()))
+
+    /** A smart list's songs, in its order. */
+    fun songs(list: SmartList): Flow<List<SongEntity>> = when (list) {
+        SmartList.Liked -> dao.observeLikedSongs()
+        SmartList.RecentlyPlayed -> dao.observeRecentlyPlayed(RECENT_LIMIT)
+        SmartList.RecentlyAdded -> db.songs().observeAll().map { Sorting.songs(it, SongSort.DateAdded).take(RECENT_LIMIT) }
+    }
+
+    fun playlist(id: Long): Flow<PlaylistEntity?> = dao.observePlaylist(id)
+    fun tracks(playlistId: Long): Flow<List<PlaylistTrack>> = dao.observePlaylistTracks(playlistId)
+    suspend fun playlistSongs(playlistId: Long): List<SongEntity> = tracks(playlistId).first().map { it.song }
+    suspend fun playlistName(id: Long): String? = dao.playlist(id)?.name
+
+    suspend fun createPlaylist(name: String, songIds: List<Long> = emptyList()): Long = db.withTransaction {
+        val now = System.currentTimeMillis()
+        val id = dao.insertPlaylist(PlaylistEntity(name = name.trim(), createdAt = now, updatedAt = now))
+        dao.insertPlaylistSongs(songIds.mapIndexed { i, song -> PlaylistSongEntity(id, i, song) })
+        id
+    }
+
+    /** Adds the songs not already in the playlist, at the end. Returns how many were added. */
+    suspend fun addToPlaylist(playlistId: Long, songIds: List<Long>): Int = db.withTransaction {
+        val existing = dao.playlistSongIds(playlistId)
+        val present = existing.toHashSet()
+        val adding = songIds.distinct().filter { it !in present }
+        dao.insertPlaylistSongs(adding.mapIndexed { i, song -> PlaylistSongEntity(playlistId, existing.size + i, song) })
+        if (adding.isNotEmpty()) dao.touchPlaylist(playlistId, System.currentTimeMillis())
+        adding.size
+    }
+
+    /** Puts the playlist in [songIds]' order, as after a drag or a removal. */
+    suspend fun setPlaylistSongs(playlistId: Long, songIds: List<Long>) = db.withTransaction {
+        dao.clearPlaylist(playlistId)
+        dao.insertPlaylistSongs(songIds.mapIndexed { i, song -> PlaylistSongEntity(playlistId, i, song) })
+        dao.touchPlaylist(playlistId, System.currentTimeMillis())
+    }
+
+    suspend fun removeFromPlaylist(playlistId: Long, position: Int) = db.withTransaction {
+        val ids = dao.playlistSongIds(playlistId).toMutableList()
+        if (position in ids.indices) {
+            ids.removeAt(position)
+            setPlaylistSongs(playlistId, ids)
+        }
+    }
+
+    suspend fun renamePlaylist(id: Long, name: String) = dao.renamePlaylist(id, name.trim(), System.currentTimeMillis())
+
+    suspend fun deletePlaylist(id: Long) = db.withTransaction {
+        dao.clearPlaylist(id)
+        dao.deletePlaylist(id)
+    }
+
+    private companion object {
+        const val RECENT_LIMIT = 100
+    }
+}

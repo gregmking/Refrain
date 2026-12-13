@@ -1,0 +1,215 @@
+package com.gregmking.refrain.feature.playlists
+
+import android.content.ActivityNotFoundException
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.gregmking.refrain.R
+import com.gregmking.refrain.core.ui.AppIcons
+import com.gregmking.refrain.core.ui.CoverArt
+import com.gregmking.refrain.core.ui.MediaRow
+import com.gregmking.refrain.core.ui.count
+import com.gregmking.refrain.feature.actions.LocalSnackbars
+import com.gregmking.refrain.feature.library.LibraryScaffold
+import com.gregmking.refrain.feature.library.LibraryViewModel
+import com.gregmking.refrain.library.SmartList
+import kotlinx.coroutines.launch
+import java.io.File
+
+/**
+ * The fourth tab: the smart lists (Liked songs, Recently added, Recently played), then the
+ * user's own playlists, with New for making or importing one.
+ */
+@Composable
+fun PlaylistsTab(
+    library: LibraryViewModel,
+    padding: PaddingValues,
+    onSearch: () -> Unit,
+    onSettings: () -> Unit,
+    onPlaylist: (Long) -> Unit,
+    vm: PlaylistsViewModel = hiltViewModel(),
+) {
+    val playlists by vm.playlists.collectAsStateWithLifecycle()
+    val liked by vm.likedCount.collectAsStateWithLifecycle()
+    val scan by library.scan.collectAsStateWithLifecycle()
+    val snackbars = LocalSnackbars.current
+    val scope = rememberCoroutineScope()
+    var naming by rememberSaveable { mutableStateOf(false) }
+    val importedText = @Composable { r: com.gregmking.refrain.library.ImportResult ->
+        pluralStringResource(R.plurals.imported_playlist, r.total, r.matched, r.total, r.name)
+    }
+    var importMessage by remember { mutableStateOf<com.gregmking.refrain.library.ImportResult?>(null) }
+    var importFailed by remember { mutableStateOf(false) }
+    val failedText = stringResource(R.string.import_failed)
+    importMessage?.let { r ->
+        val text = importedText(r)
+        androidx.compose.runtime.LaunchedEffect(r) {
+            importMessage = null
+            snackbars.currentSnackbarData?.dismiss()
+            snackbars.showSnackbar(text)
+        }
+    }
+    if (importFailed) {
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            importFailed = false
+            snackbars.currentSnackbarData?.dismiss()
+            snackbars.showSnackbar(failedText)
+        }
+    }
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.import(uri) { result -> if (result == null) importFailed = true else importMessage = result }
+    }
+
+    val list = playlists.orEmpty()
+    LibraryScaffold(
+        title = stringResource(R.string.playlists),
+        subtitle = playlists?.let { count(R.plurals.playlist_count, it.size) },
+        isEmpty = if (playlists == null) null else false,
+        scan = scan,
+        emptyMessage = "",
+        contentPadding = padding,
+        onSearch = onSearch,
+        onSettings = onSettings,
+        onShuffle = library::shuffleAll,
+    ) {
+        val smart = listOf(
+            Triple(SmartList.Liked, AppIcons.FavoriteFilled, R.string.liked_songs),
+            Triple(SmartList.RecentlyAdded, AppIcons.NewReleases, R.string.recently_added),
+            Triple(SmartList.RecentlyPlayed, AppIcons.History, R.string.recently_played),
+        )
+        itemsIndexed(smart, key = { _, s -> "smart-${s.first}" }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { i, (list, icon, label) ->
+            MediaRow(
+                title = stringResource(label),
+                subtitle = if (list == SmartList.Liked) count(R.plurals.song_count, liked) else null,
+                index = i,
+                count = smart.size,
+                onClick = { onPlaylist(list.id) },
+                showArt = false,
+                leading = { IconTile(icon, 56.dp) },
+            )
+        }
+        item(key = "yours", span = { GridItemSpan(maxLineSpan) }) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 8.dp, top = 24.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.your_playlists),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
+                Box {
+                    var open by remember { mutableStateOf(false) }
+                    FilledTonalButton(onClick = { open = true }, contentPadding = PaddingValues(start = 12.dp, end = 16.dp)) {
+                        Icon(painterResource(AppIcons.Add), contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text(stringResource(R.string.new_short))
+                    }
+                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.new_playlist)) },
+                            leadingIcon = { Icon(painterResource(AppIcons.Edit), contentDescription = null) },
+                            onClick = { open = false; naming = true },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.import_playlist)) },
+                            leadingIcon = { Icon(painterResource(AppIcons.FileOpen), contentDescription = null) },
+                            onClick = {
+                                open = false
+                                // .m3u files rarely carry a reliable type, so any file can be picked.
+                                try { pickFile.launch(arrayOf("*/*")) } catch (_: ActivityNotFoundException) { importFailed = true }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        if (playlists != null && list.isEmpty()) {
+            item(key = "none", span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    stringResource(R.string.no_playlists),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                )
+            }
+        }
+        itemsIndexed(list, key = { _, p -> "playlist-${p.playlist.id}" }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { i, p ->
+            MediaRow(
+                title = p.playlist.name,
+                subtitle = count(R.plurals.song_count, p.songCount),
+                index = i,
+                count = list.size,
+                onClick = { onPlaylist(p.playlist.id) },
+                showArt = false,
+                leading = { PlaylistArt(vm.art(p.firstAlbumId), 56.dp) },
+            )
+        }
+    }
+
+    if (naming) {
+        PlaylistNameDialog(
+            title = R.string.new_playlist,
+            confirm = R.string.create,
+            onConfirm = { name -> vm.create(name) { id -> scope.launch { onPlaylist(id) } } },
+            onDismiss = { naming = false },
+        )
+    }
+}
+
+/** A smart list's icon on a tonal tile, the size of a cover. */
+@Composable
+fun IconTile(@DrawableRes icon: Int, size: Dp) {
+    Box(
+        Modifier
+            .size(size)
+            .clip(RoundedCornerShape(size / 5))
+            .background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(size * 0.45f))
+    }
+}
+
+/** A playlist's first album cover, or the playlist icon while it's empty. */
+@Composable
+fun PlaylistArt(art: File?, size: Dp) {
+    if (art != null) CoverArt(art, RoundedCornerShape(size / 5), size) else IconTile(AppIcons.Queue, size)
+}

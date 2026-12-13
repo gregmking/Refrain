@@ -6,13 +6,16 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [FolderEntity::class, SongEntity::class, AlbumEntity::class, ArtistEntity::class, SearchEntry::class],
+    entities = [
+        FolderEntity::class, SongEntity::class, AlbumEntity::class, ArtistEntity::class, SearchEntry::class,
+        LikedEntity::class, PlayEntity::class, PlaylistEntity::class, PlaylistSongEntity::class,
+    ],
     // Version 4 is the first release. Each later version needs a Migration from the one before,
     // added in AppModule, and its exported schema committed under app/schemas. The songs, albums
     // and artists are a cache of the device's music, so a migration may just recreate those
-    // tables and let the next scan refill them, but it must keep the folders table: those are
-    // the user's choices.
-    version = 5,
+    // tables and let the next scan refill them, but it must keep the folders table and the
+    // tables in UserData.kt: those are the user's choices.
+    version = 6,
     exportSchema = true,
 )
 abstract class RefrainDatabase : RoomDatabase() {
@@ -24,7 +27,24 @@ abstract class RefrainDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS = arrayOf(MIGRATION_4_5)
+        /** 6: likes, play history and playlists. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `liked` (`songId` INTEGER NOT NULL, `likedAt` INTEGER NOT NULL, PRIMARY KEY(`songId`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `play` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `songId` INTEGER NOT NULL, `playedAt` INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_play_songId` ON `play` (`songId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_play_playedAt` ON `play` (`playedAt`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `playlist` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `playlist_song` (`playlistId` INTEGER NOT NULL, `position` INTEGER NOT NULL, " +
+                        "`songId` INTEGER NOT NULL, PRIMARY KEY(`playlistId`, `position`), FOREIGN KEY(`playlistId`) " +
+                        "REFERENCES `playlist`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_playlist_song_songId` ON `playlist_song` (`songId`)")
+            }
+        }
+
+        val MIGRATIONS = arrayOf(MIGRATION_4_5, MIGRATION_5_6)
     }
 
     abstract fun folders(): FolderDao
@@ -32,4 +52,5 @@ abstract class RefrainDatabase : RoomDatabase() {
     abstract fun albums(): AlbumDao
     abstract fun artists(): ArtistDao
     abstract fun search(): SearchDao
+    abstract fun userData(): UserDataDao
 }

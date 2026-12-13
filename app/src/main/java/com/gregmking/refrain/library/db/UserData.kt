@@ -1,0 +1,132 @@
+package com.gregmking.refrain.library.db
+
+import androidx.room.Dao
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+/*
+ * What the user made: likes, play history and playlists. Unlike the song, album and artist
+ * tables, these aren't a cache of the device's music and can't be rebuilt by a scan, so every
+ * migration must keep them. They refer to songs by MediaStore id without a foreign key, so a
+ * song that's gone for a while (an SD card out, a folder switched off) keeps its place.
+ */
+
+@Entity(tableName = "liked")
+data class LikedEntity(
+    @PrimaryKey val songId: Long,
+    val likedAt: Long,
+)
+
+/** One listen: counted once a song has played for 30 seconds, or half its length if shorter. */
+@Entity(tableName = "play", indices = [Index("songId"), Index("playedAt")])
+data class PlayEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val songId: Long,
+    val playedAt: Long,
+)
+
+@Entity(tableName = "playlist")
+data class PlaylistEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
+@Entity(
+    tableName = "playlist_song",
+    primaryKeys = ["playlistId", "position"],
+    foreignKeys = [ForeignKey(PlaylistEntity::class, ["id"], ["playlistId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("songId")],
+)
+data class PlaylistSongEntity(
+    val playlistId: Long,
+    val position: Int,
+    val songId: Long,
+)
+
+/** A playlist with what its row needs: songs still in the library, and the first one's album for art. */
+data class PlaylistSummary(
+    @Embedded val playlist: PlaylistEntity,
+    val songCount: Int,
+    val firstAlbumId: Long?,
+)
+
+/** A song at its place in a playlist; the same song can be in a playlist twice. */
+data class PlaylistTrack(
+    @Embedded val song: SongEntity,
+    val position: Int,
+)
+
+@Dao
+interface UserDataDao {
+    // Likes
+    @Query("SELECT songId FROM liked")
+    fun observeLikedIds(): Flow<List<Long>>
+
+    @Upsert suspend fun like(liked: LikedEntity)
+
+    @Query("DELETE FROM liked WHERE songId = :songId")
+    suspend fun unlike(songId: Long)
+
+    @Query("SELECT song.* FROM song JOIN liked ON liked.songId = song.id ORDER BY liked.likedAt DESC")
+    fun observeLikedSongs(): Flow<List<SongEntity>>
+
+    // Play history
+    @Insert suspend fun insertPlay(play: PlayEntity)
+
+    @Query(
+        """SELECT song.* FROM song
+           JOIN (SELECT songId, MAX(playedAt) AS lastPlayed FROM play GROUP BY songId) p ON p.songId = song.id
+           ORDER BY p.lastPlayed DESC LIMIT :limit""",
+    )
+    fun observeRecentlyPlayed(limit: Int): Flow<List<SongEntity>>
+
+    // Playlists
+    @Query(
+        """SELECT playlist.*,
+             (SELECT COUNT(*) FROM playlist_song ps JOIN song s ON s.id = ps.songId WHERE ps.playlistId = playlist.id) AS songCount,
+             (SELECT s.albumId FROM playlist_song ps JOIN song s ON s.id = ps.songId
+                WHERE ps.playlistId = playlist.id ORDER BY ps.position LIMIT 1) AS firstAlbumId
+           FROM playlist ORDER BY name COLLATE NOCASE""",
+    )
+    fun observePlaylists(): Flow<List<PlaylistSummary>>
+
+    @Query("SELECT * FROM playlist WHERE id = :id")
+    fun observePlaylist(id: Long): Flow<PlaylistEntity?>
+
+    @Query("SELECT * FROM playlist WHERE id = :id")
+    suspend fun playlist(id: Long): PlaylistEntity?
+
+    @Query(
+        """SELECT song.*, ps.position AS position FROM playlist_song ps
+           JOIN song ON song.id = ps.songId WHERE ps.playlistId = :id ORDER BY ps.position""",
+    )
+    fun observePlaylistTracks(id: Long): Flow<List<PlaylistTrack>>
+
+    @Query("SELECT songId FROM playlist_song WHERE playlistId = :id ORDER BY position")
+    suspend fun playlistSongIds(id: Long): List<Long>
+
+    @Insert suspend fun insertPlaylist(playlist: PlaylistEntity): Long
+
+    @Query("UPDATE playlist SET name = :name, updatedAt = :now WHERE id = :id")
+    suspend fun renamePlaylist(id: Long, name: String, now: Long)
+
+    @Query("UPDATE playlist SET updatedAt = :now WHERE id = :id")
+    suspend fun touchPlaylist(id: Long, now: Long)
+
+    @Query("DELETE FROM playlist WHERE id = :id")
+    suspend fun deletePlaylist(id: Long)
+
+    @Insert suspend fun insertPlaylistSongs(songs: List<PlaylistSongEntity>)
+
+    @Query("DELETE FROM playlist_song WHERE playlistId = :id")
+    suspend fun clearPlaylist(id: Long)
+}

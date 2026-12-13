@@ -34,6 +34,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.gregmking.refrain.MainActivity
 import com.gregmking.refrain.R
+import com.gregmking.refrain.library.UserDataRepository
 import com.gregmking.refrain.playback.loudness.LoudnessAnalyzer
 import com.gregmking.refrain.playback.loudness.LoudnessStore
 import com.gregmking.refrain.playback.loudness.NormalizationProcessor
@@ -70,6 +71,7 @@ class PlaybackService : MediaLibraryService() {
     @Inject lateinit var loudness: LoudnessStore
     @Inject lateinit var analyzer: LoudnessAnalyzer
     @Inject lateinit var queueStore: QueueStore
+    @Inject lateinit var userData: UserDataRepository
 
     private val scope = MainScope()
     private lateinit var player: ExoPlayer
@@ -91,6 +93,9 @@ class PlaybackService : MediaLibraryService() {
     /** Measures upcoming songs while normalization is on; one song at a time, in the background. */
     private var measuring: Job? = null
     private val measureDispatcher = Dispatchers.IO.limitedParallelism(1)
+
+    /** Whether the current song's listen is in the history yet; a repeat starts a new one. */
+    private var playCounted = false
 
     private var sleepTimer = SleepTimer.OFF
     private var sleeping: Job? = null
@@ -133,6 +138,21 @@ class PlaybackService : MediaLibraryService() {
             settings.normalizeVolume.collect { on ->
                 loudness.enabled = on
                 measureUpcoming()
+            }
+        }
+
+        // A song counts as played after 30 s, or half its length if shorter: enough to mean it
+        // was listened to, not skipped past.
+        scope.launch {
+            while (true) {
+                delay(2_000)
+                val item = player.currentMediaItem ?: continue
+                if (playCounted || !player.isPlaying) continue
+                val duration = player.duration.takeIf { it > 0 } ?: continue
+                if (player.currentPosition >= minOf(PLAY_COUNTS_AFTER_MS, duration / 2)) {
+                    playCounted = true
+                    item.mediaId.toLongOrNull()?.let { id -> launch { userData.recordPlay(id) } }
+                }
             }
         }
 
@@ -445,6 +465,8 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // A new song, or the same one again (repeat one): a new listen to count.
+            playCounted = false
             save()
             measureUpcoming()
         }
@@ -633,6 +655,7 @@ class PlaybackService : MediaLibraryService() {
         const val ROOT = "root"
         const val RECENT_ROOT = "recent"
         const val MAX_UNPLAYABLE_IN_A_ROW = 5
+        const val PLAY_COUNTS_AFTER_MS = 30_000L
         const val FADE_STEPS = 30
         const val FADE_MS = 4_000L
     }

@@ -64,6 +64,42 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun from5_keepsSongs_andAddsLikesHistoryAndPlaylists() {
+        createFromSchema(5) { db ->
+            db.execSQL("INSERT INTO folder (path, enabled, audioCount) VALUES ('Music/', 1, 3)")
+            db.execSQL(
+                "INSERT INTO song (id, uri, folderKey, relativePath, fileName, dateModified, dateAdded, size, mime, title, " +
+                    "sortTitle, artist, album, albumArtistTag, trackNo, discNo, year, durationMs, albumId, artistId) VALUES " +
+                    "(7, 'content://media/7', 'Music/', 'Music/', 'a.flac', 100, 50, 2000, 'audio/flac', 'Song', 'song', " +
+                    "'Artist', 'Album', NULL, 1, 1, 2020, 180000, 3, 4)",
+            )
+        }
+
+        val room = Room.databaseBuilder(context, RefrainDatabase::class.java, name)
+            .addMigrations(*RefrainDatabase.MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val db = room.openHelper.writableDatabase // migrates and validates
+            db.query("SELECT dateAdded FROM song WHERE id = 7").use { c ->
+                c.moveToFirst()
+                assertEquals(50L, c.getLong(0))
+            }
+            // The new tables take data.
+            db.execSQL("INSERT INTO liked (songId, likedAt) VALUES (7, 1)")
+            db.execSQL("INSERT INTO play (songId, playedAt) VALUES (7, 2)")
+            db.execSQL("INSERT INTO playlist (id, name, createdAt, updatedAt) VALUES (1, 'Mix', 3, 3)")
+            db.execSQL("INSERT INTO playlist_song (playlistId, position, songId) VALUES (1, 0, 7)")
+            db.query("SELECT COUNT(*) FROM playlist_song").use { c ->
+                c.moveToFirst()
+                assertEquals(1, c.getInt(0))
+            }
+        } finally {
+            room.close()
+        }
+    }
+
     /** The database exactly as [version] created it, from its exported schema, then [fill]. */
     private fun createFromSchema(version: Int, fill: (SQLiteDatabase) -> Unit) {
         val schema = JSONObject(File("schemas/${RefrainDatabase::class.java.name}/$version.json").readText())

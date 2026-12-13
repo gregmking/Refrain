@@ -72,7 +72,9 @@ import com.gregmking.refrain.core.motion.rememberExitFadeNavEntryDecorator
 import com.gregmking.refrain.core.motion.rubberBand
 import com.gregmking.refrain.core.ui.LocalNowPlaying
 import com.gregmking.refrain.feature.actions.ActionTarget
+import com.gregmking.refrain.feature.actions.LocalAddToPlaylist
 import com.gregmking.refrain.feature.actions.LocalMediaActions
+import com.gregmking.refrain.feature.actions.LocalSnackbars
 import com.gregmking.refrain.feature.actions.MediaAction
 import com.gregmking.refrain.feature.actions.MediaActionsSheet
 import com.gregmking.refrain.feature.actions.SongInfoSheet
@@ -89,6 +91,10 @@ import com.gregmking.refrain.feature.player.MiniPlayer
 import com.gregmking.refrain.feature.player.NowPlayingScreen
 import com.gregmking.refrain.feature.player.PlayerViewModel
 import com.gregmking.refrain.feature.player.rememberNowPlaying
+import com.gregmking.refrain.feature.playlists.AddToPlaylistSheet
+import com.gregmking.refrain.feature.playlists.PlaylistScreen
+import com.gregmking.refrain.feature.playlists.PlaylistsTab
+import com.gregmking.refrain.feature.playlists.PlaylistsViewModel
 import com.gregmking.refrain.feature.search.SearchScreen
 import com.gregmking.refrain.feature.settings.FoldersScreen
 import com.gregmking.refrain.feature.settings.LicensesScreen
@@ -233,6 +239,8 @@ private fun LibraryShell() {
     val songTools: SongToolsViewModel = hiltViewModel()
     val context = LocalContext.current
     var songInfoId by remember { mutableStateOf<Long?>(null) }
+    var addTarget by remember { mutableStateOf<ActionTarget?>(null) }
+    val playlistsVm: PlaylistsViewModel = hiltViewModel()
     val deleteSong = rememberSongDelete { id ->
         songTools.deleted(id)
         scope.launch {
@@ -256,6 +264,8 @@ private fun LibraryShell() {
                 is ActionTarget.Album -> push(ArtistRoute(target.artistId))
                 is ActionTarget.Artist -> Unit
             }
+            MediaAction.AddToPlaylist -> addTarget = target
+            MediaAction.RemoveFromPlaylist -> (target as? ActionTarget.Song)?.playlist?.let(playlistsVm::remove)
             MediaAction.SongInfo -> (target as? ActionTarget.Song)?.let { songInfoId = it.id }
             MediaAction.Share -> (target as? ActionTarget.Song)?.let { songTools.share(context, it.id) }
             MediaAction.Delete -> (target as? ActionTarget.Song)?.let { deleteSong(it.id) }
@@ -263,7 +273,12 @@ private fun LibraryShell() {
     }
 
     val nowPlayingSong = rememberNowPlaying(player)
-    CompositionLocalProvider(LocalMediaActions provides { actionTarget = it }, LocalNowPlaying provides nowPlayingSong) {
+    CompositionLocalProvider(
+        LocalMediaActions provides { actionTarget = it },
+        LocalAddToPlaylist provides { addTarget = it },
+        LocalSnackbars provides snackbars,
+        LocalNowPlaying provides nowPlayingSong,
+    ) {
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.page,
@@ -320,6 +335,8 @@ private fun LibraryShell() {
                 entry<ArtistsRoute> { ArtistsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }, { push(ArtistRoute(it)) }) }
                 entry<AlbumsRoute> { AlbumsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }, { push(AlbumRoute(it)) }) }
                 entry<SongsRoute> { SongsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }) }
+                entry<PlaylistsRoute> { PlaylistsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }, { push(PlaylistRoute(it)) }) }
+                entry<PlaylistRoute> { key -> PlaylistScreen(key.id, padding, onBack = ::pop) }
                 entry<SearchRoute> { SearchScreen(onBack = ::pop, onArtist = { push(ArtistRoute(it)) }, onAlbum = { push(AlbumRoute(it)) }) }
                 entry<SettingsRoute> { SettingsScreen(onBack = ::pop, onFolders = { push(FoldersRoute) }, onLicenses = { push(LicensesRoute) }) }
                 entry<LicensesRoute> { LicensesScreen(onBack = ::pop) }
@@ -395,6 +412,7 @@ private fun LibraryShell() {
             onScrubbing = { scrubbing = it },
             onAlbum = { id -> nowPlaying = false; if (backStack.lastOrNull() != AlbumRoute(id)) push(AlbumRoute(id)) },
             onArtist = { id -> nowPlaying = false; if (backStack.lastOrNull() != ArtistRoute(id)) push(ArtistRoute(id)) },
+            onPlaylist = { id -> nowPlaying = false; if (backStack.lastOrNull() != PlaylistRoute(id)) push(PlaylistRoute(id)) },
         )
     }
     }
@@ -408,6 +426,18 @@ private fun LibraryShell() {
         )
     }
     songInfoId?.let { SongInfoSheet(it, onDismiss = { songInfoId = null }) }
+    addTarget?.let { target ->
+        AddToPlaylistSheet(
+            target,
+            onDismiss = { addTarget = null },
+            onDone = { message ->
+                scope.launch {
+                    snackbars.currentSnackbarData?.dismiss()
+                    snackbars.showSnackbar(message)
+                }
+            },
+        )
+    }
     }
 }
 

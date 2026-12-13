@@ -3,34 +3,40 @@ package com.gregmking.refrain.playback
 import android.os.Bundle
 
 /**
- * What the user asked to play: an album, an artist or the whole library. The UI never builds
+ * What the user asked to play: an album, an artist, a playlist, a smart list or the whole library. The UI never builds
  * queues itself; it sends one of these and the service builds the playlist.
  */
 sealed interface PlayContext {
     data object AllSongs : PlayContext
     data class Album(val id: Long) : PlayContext
     data class Artist(val id: Long) : PlayContext
+    /** A playlist; a negative id is a [com.gregmking.refrain.library.SmartList]. */
+    data class Playlist(val id: Long) : PlayContext
 
     val kind: String get() = when (this) {
         AllSongs -> KIND_SONGS
         is Album -> KIND_ALBUM
         is Artist -> KIND_ARTIST
+        is Playlist -> KIND_PLAYLIST
     }
     val refId: Long get() = when (this) {
         AllSongs -> 0
         is Album -> id
         is Artist -> id
+        is Playlist -> id
     }
 
     companion object {
         const val KIND_SONGS = "songs"
         const val KIND_ALBUM = "album"
         const val KIND_ARTIST = "artist"
+        const val KIND_PLAYLIST = "playlist"
 
         fun of(kind: String?, id: Long): PlayContext? = when (kind) {
             KIND_SONGS -> AllSongs
             KIND_ALBUM -> Album(id)
             KIND_ARTIST -> Artist(id)
+            KIND_PLAYLIST -> Playlist(id)
             else -> null
         }
     }

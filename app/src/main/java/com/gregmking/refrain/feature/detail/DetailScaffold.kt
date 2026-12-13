@@ -1,6 +1,8 @@
 package com.gregmking.refrain.feature.detail
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,9 +14,16 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -32,6 +41,9 @@ fun DetailScaffold(
     onBack: () -> Unit,
     contentPadding: PaddingValues,
     onMore: (() -> Unit)? = null,
+    /** A menu under the ⋮ instead of [onMore]; gets a function that closes it. */
+    moreMenu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null,
+    state: LazyListState = rememberLazyListState(),
     content: LazyListScope.() -> Unit,
 ) {
     Column(
@@ -44,13 +56,22 @@ fun DetailScaffold(
                 Icon(painterResource(AppIcons.ArrowBack), contentDescription = stringResource(R.string.back))
             }
             Spacer(Modifier.weight(1f))
-            if (onMore != null) {
+            if (moreMenu != null) {
+                Box {
+                    var open by remember { mutableStateOf(false) }
+                    IconButton(onClick = { open = true }) {
+                        Icon(painterResource(AppIcons.MoreVert), contentDescription = stringResource(R.string.more_options))
+                    }
+                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) { moreMenu { open = false } }
+                }
+            } else if (onMore != null) {
                 IconButton(onClick = onMore) {
                     Icon(painterResource(AppIcons.MoreVert), contentDescription = stringResource(R.string.more_options))
                 }
             }
         }
         LazyColumn(
+            state = state,
             contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp),
             flingBehavior = rememberResponsiveFling(),
             modifier = Modifier.fillMaxSize(),

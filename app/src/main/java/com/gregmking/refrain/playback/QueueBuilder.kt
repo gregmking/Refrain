@@ -7,6 +7,8 @@ import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import com.gregmking.refrain.R
+import com.gregmking.refrain.library.SmartList
+import com.gregmking.refrain.library.UserDataRepository
 import com.gregmking.refrain.library.db.AlbumEntity
 import com.gregmking.refrain.library.db.RefrainDatabase
 import com.gregmking.refrain.library.db.SongEntity
@@ -29,6 +31,7 @@ class QueueBuilder @Inject constructor(
     private val db: RefrainDatabase,
     private val artwork: ArtworkStore,
     private val settings: SettingsRepository,
+    private val userData: UserDataRepository,
 ) {
     /** Built off the main thread: a whole library is thousands of items. */
     suspend fun build(playContext: PlayContext): Queue = withContext(Dispatchers.IO) {
@@ -38,6 +41,8 @@ class QueueBuilder @Inject constructor(
             PlayContext.AllSongs -> Sorting.songs(db.songs().observeAll().first(), settings.songSort.first())
             is PlayContext.Album -> db.songs().forAlbum(playContext.id)
             is PlayContext.Artist -> db.songs().observeForArtist(playContext.id).first()
+            is PlayContext.Playlist -> SmartList.of(playContext.id)?.let { userData.songs(it).first() }
+                ?: userData.playlistSongs(playContext.id)
         }
         // Each album's cover is looked up once, not once per song.
         val art = HashMap<Long, Uri?>()
@@ -58,6 +63,12 @@ class QueueBuilder @Inject constructor(
             PlayContext.AllSongs -> R.string.playing_from to context.getString(R.string.songs)
             is PlayContext.Album -> R.string.playing_from_album to (db.albums().observe(playContext.id).first()?.title ?: "")
             is PlayContext.Artist -> R.string.playing_from_artist to (db.artists().observe(playContext.id).first()?.name ?: "")
+            is PlayContext.Playlist -> when (SmartList.of(playContext.id)) {
+                SmartList.Liked -> R.string.playing_from to context.getString(R.string.liked_songs)
+                SmartList.RecentlyAdded -> R.string.playing_from to context.getString(R.string.recently_added)
+                SmartList.RecentlyPlayed -> R.string.playing_from to context.getString(R.string.recently_played)
+                null -> R.string.playing_from_playlist to (userData.playlistName(playContext.id) ?: "")
+            }
         }
         MediaMetadata.Builder()
             .setTitle(name)

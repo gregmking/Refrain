@@ -1,0 +1,62 @@
+package com.gregmking.refrain.library.model
+
+import com.gregmking.refrain.library.db.SongEntity
+import java.io.ByteArrayOutputStream
+
+/**
+ * Reads .m3u / .m3u8 playlists made anywhere: by another phone app (absolute
+ * /storage/emulated/0/... paths), on a computer (relative or Windows paths), or as file: URLs.
+ * Entries are matched to the library by file name, and where several songs share a name, by
+ * the one whose folders match the most of the entry's path.
+ */
+object M3u {
+    /** The song entries, in order: everything but blank lines and #comments (#EXTM3U, #EXTINF). */
+    fun entries(text: String): List<String> = text.lineSequence()
+        .map { it.removePrefix("\uFEFF").trim() }
+        .filter { it.isNotEmpty() && !it.startsWith("#") }
+        .toList()
+
+    /** Each entry's song id, or null where nothing in the library matches. */
+    fun match(entries: List<String>, songs: List<SongEntity>): List<Long?> {
+        val byName = songs.groupBy { it.fileName.lowercase() }
+        return entries.map { entry ->
+            if (entry.contains("://") && !entry.startsWith("file:", ignoreCase = true)) return@map null // a stream URL
+            val segments = segments(entry)
+            val candidates = byName[segments.lastOrNull() ?: return@map null].orEmpty()
+            when (candidates.size) {
+                0 -> null
+                1 -> candidates[0].id
+                else -> candidates.maxBy { sharedTail(segments, segments(it.relativePath + it.fileName)) }.id
+            }
+        }
+    }
+
+    /** Lower-cased path segments, with file: URLs decoded and either slash accepted. */
+    private fun segments(path: String): List<String> {
+        val plain = if (path.startsWith("file:", ignoreCase = true)) percentDecode(path.substring(5)) else path
+        return plain.replace('\\', '/').split('/').filter { it.isNotEmpty() && it != "." }.map { it.lowercase() }
+    }
+
+    /** How many trailing segments two paths share. */
+    private fun sharedTail(a: List<String>, b: List<String>): Int {
+        var n = 0
+        while (n < a.size && n < b.size && a[a.size - 1 - n] == b[b.size - 1 - n]) n++
+        return n
+    }
+
+    /** %20 and friends, as UTF-8; a "+" stays a plus, unlike form decoding. */
+    private fun percentDecode(s: String): String {
+        val out = ByteArrayOutputStream()
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            if (c == '%' && i + 2 <= s.lastIndex) {
+                val hex = s.substring(i + 1, i + 3).toIntOrNull(16)
+                if (hex != null) { out.write(hex); i += 3; continue }
+            }
+            out.write(c.toString().toByteArray(Charsets.UTF_8))
+            i++
+        }
+        return out.toString(Charsets.UTF_8)
+    }
+}
