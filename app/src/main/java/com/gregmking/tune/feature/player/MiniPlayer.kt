@@ -1,5 +1,8 @@
 package com.gregmking.tune.feature.player
 
+import com.gregmking.tune.core.design.SECONDARY_TEXT_RATIO
+import com.gregmking.tune.core.design.TEXT_RATIO
+import com.gregmking.tune.core.design.readableOn
 import com.gregmking.tune.core.design.rememberArtEdges
 import kotlinx.coroutines.CoroutineStart
 import androidx.compose.foundation.layout.heightIn
@@ -123,12 +126,16 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
     AnimatedVisibility(visible = !expanded, enter = fadeIn(), exit = fadeOut()) {
     AlbumTheme(metadata.albumId?.let(seeds::get)) {
     val c = MaterialTheme.colorScheme
+    // Album containers can be mid-tones, where the scheme's on-color reads weakly: keep its tint
+    // but at Material's text contrast.
+    val titleColor = remember(c) { readableOn(c.primaryContainer, c.onPrimaryContainer, TEXT_RATIO) }
+    val artistColor = remember(c) { readableOn(c.primaryContainer, c.onPrimaryContainer, SECONDARY_TEXT_RATIO) }
 
     Surface(
         onClick = onOpen,
         shape = RoundedCornerShape(22.dp),
         color = c.primaryContainer,
-        contentColor = c.onPrimaryContainer,
+        contentColor = titleColor,
         shadowElevation = 2.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -148,7 +155,7 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
                     Text(
                         metadata.artist?.toString().orEmpty(),
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                        color = c.onPrimaryContainer.copy(alpha = 0.78f),
+                        color = artistColor,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
