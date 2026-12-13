@@ -1,0 +1,171 @@
+package com.gregmking.refrain.playback
+
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.session.MediaConstants
+import com.gregmking.refrain.R
+import com.gregmking.refrain.library.SmartList
+import com.gregmking.refrain.library.UserDataRepository
+import com.gregmking.refrain.library.db.RefrainDatabase
+import com.gregmking.refrain.library.model.TagNormalizer
+import com.gregmking.refrain.library.scan.ArtworkStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+
+/**
+ * The library as Android Auto browses it: four tabs (Artists, Albums, Songs, Playlists), each
+ * leading down to songs. A song's id says what to play it from, so tapping one in an album
+ * plays that album from that song, as in the app. See [CarIds].
+ */
+class CarLibrary @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val db: RefrainDatabase,
+    private val userData: UserDataRepository,
+    private val queues: QueueBuilder,
+    private val artwork: ArtworkStore,
+) {
+    /** One page of a node's children. */
+    suspend fun children(parentId: String, page: Int, pageSize: Int): List<MediaItem> = withContext(Dispatchers.IO) {
+        val all: List<MediaItem> = when {
+            parentId == CarIds.ROOT -> listOf(
+                folder(CarIds.TAB_ARTISTS, context.getString(R.string.artists), grid = false),
+                folder(CarIds.TAB_ALBUMS, context.getString(R.string.albums), grid = true),
+                folder(CarIds.TAB_SONGS, context.getString(R.string.songs), grid = false),
+                folder(CarIds.TAB_PLAYLISTS, context.getString(R.string.playlists), grid = false),
+            )
+            parentId == CarIds.TAB_ARTISTS -> db.artists().observeAll().first().map {
+                folder(CarIds.artist(it.id), it.name, grid = true, subtitle = count(R.plurals.album_count, it.albumCount), art = cover(it.artKey))
+            }
+            parentId == CarIds.TAB_ALBUMS -> db.albums().getAll().sortedBy { it.sortTitle }.map {
+                folder(CarIds.album(it.id), it.title, grid = false, subtitle = it.artistName, art = cover(it.artKey))
+            }
+            parentId == CarIds.TAB_SONGS ->
+                listOf(playable(CarIds.SHUFFLE_ALL, context.getString(R.string.shuffle_all), null, null)) +
+                    songs(PlayContext.AllSongs)
+            parentId == CarIds.TAB_PLAYLISTS -> {
+                val smart = listOf(
+                    SmartList.Liked to R.string.liked_songs,
+                    SmartList.RecentlyAdded to R.string.recently_added,
+                    SmartList.RecentlyPlayed to R.string.recently_played,
+                ).map { (list, name) -> folder(CarIds.playlist(list.id), context.getString(name), grid = false) }
+                smart + userData.playlists.first().map { p ->
+                    folder(CarIds.playlist(p.playlist.id), p.playlist.name, grid = false, subtitle = count(R.plurals.song_count, p.songCount))
+                }
+            }
+            else -> when (val node = CarIds.node(parentId)) {
+                is PlayContext.Artist -> db.albums().getAll().filter { it.artistId == node.id }
+                    .sortedWith(compareBy({ it.year ?: Int.MAX_VALUE }, { it.sortTitle }))
+                    .map { folder(CarIds.album(it.id), it.title, grid = false, subtitle = it.year?.toString(), art = cover(it.artKey)) }
+                null -> emptyList()
+                else -> songs(node)
+            }
+        }
+        all.drop((page.toLong() * pageSize).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()).take(pageSize)
+    }
+
+    /** The song behind a car id, as Auto shows it. */
+    suspend fun item(mediaId: String): MediaItem? = withContext(Dispatchers.IO) {
+        CarIds.song(mediaId)?.let { (songId, _) -> queues.songs(listOf(songId)).firstOrNull()?.let(::forCar) }
+    }
+
+    /** A spoken request ("play Archspire"): an artist, then an album, then a song by that name. */
+    suspend fun search(query: String): CarIds.Play? = withContext(Dispatchers.IO) {
+        val q = TagNormalizer.sortKey(query.trim())
+        if (q.isEmpty()) return@withContext null
+        fun matches(name: String) = TagNormalizer.sortKey(name).let { it == q || it.startsWith("$q ") }
+        db.artists().observeAll().first().firstOrNull { matches(it.name) }?.let { return@withContext CarIds.Play(PlayContext.Artist(it.id), null, shuffle = true) }
+        db.albums().getAll().firstOrNull { matches(it.title) }?.let { return@withContext CarIds.Play(PlayContext.Album(it.id), null, shuffle = false) }
+        val songs = db.songs().getAll()
+        (songs.firstOrNull { matches(it.title) } ?: songs.firstOrNull { TagNormalizer.sortKey(it.title).contains(q) })
+            ?.let { CarIds.Play(PlayContext.Album(it.albumId), it.id, shuffle = false) }
+    }
+
+    private suspend fun songs(ctx: PlayContext): List<MediaItem> =
+        queues.build(ctx).items.map { forCar(it).buildUpon().setMediaId(CarIds.song(it.mediaId.toLong(), ctx)).build() }
+
+    /** A queue item with its cover swapped for one Auto can open. */
+    fun forCar(item: MediaItem): MediaItem {
+        val art = item.mediaMetadata.artworkUri?.lastPathSegment?.let { ArtProvider.uri(context, it) }
+        return item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setArtworkUri(art).build()).build()
+    }
+
+    private fun folder(id: String, title: String, grid: Boolean, subtitle: String? = null, art: Uri? = null) = MediaItem.Builder()
+        .setMediaId(id)
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(title)
+                .setSubtitle(subtitle)
+                .setArtworkUri(art)
+                .setIsBrowsable(true)
+                .setIsPlayable(false)
+                .setExtras(Bundle().apply {
+                    // How Auto lays out what's inside: album covers as a grid, everything else as a list.
+                    putInt(
+                        MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE,
+                        if (grid) MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM else MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
+                    )
+                    putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM)
+                })
+                .build(),
+        )
+        .build()
+
+    private fun playable(id: String, title: String, subtitle: String?, art: Uri?) = MediaItem.Builder()
+        .setMediaId(id)
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setSubtitle(subtitle).setArtworkUri(art).setIsBrowsable(false).setIsPlayable(true).build())
+        .build()
+
+    private fun cover(artKey: String?): Uri? = artKey?.let { artwork.small(it) }?.takeIf { it.exists() }?.let { ArtProvider.uri(context, it.name) }
+
+    private fun count(plural: Int, n: Int) = context.resources.getQuantityString(plural, n, "%,d".format(n))
+}
+
+/**
+ * Media ids in the car's browse tree. Songs carry what they're played from:
+ * "song:123|album:45" plays album 45 from song 123.
+ */
+object CarIds {
+    /** Android Auto on the phone, and the media app in cars that run Android themselves. */
+    val CAR_PACKAGES = setOf("com.google.android.projection.gearhead", "com.android.car.media")
+
+    const val ROOT = "root"
+    const val TAB_ARTISTS = "tab:artists"
+    const val TAB_ALBUMS = "tab:albums"
+    const val TAB_SONGS = "tab:songs"
+    const val TAB_PLAYLISTS = "tab:playlists"
+    const val SHUFFLE_ALL = "shuffle:all"
+
+    data class Play(val context: PlayContext, val startSongId: Long?, val shuffle: Boolean)
+
+    fun artist(id: Long) = "${PlayContext.KIND_ARTIST}:$id"
+    fun album(id: Long) = "${PlayContext.KIND_ALBUM}:$id"
+    fun playlist(id: Long) = "${PlayContext.KIND_PLAYLIST}:$id"
+    fun song(songId: Long, context: PlayContext) = "song:$songId|${context.kind}:${context.refId}"
+
+    /** The artist, album or playlist a browsable id stands for. */
+    fun node(id: String): PlayContext? {
+        val kind = id.substringBefore(':', "")
+        val ref = id.substringAfter(':', "").toLongOrNull() ?: return null
+        return PlayContext.of(kind, ref)
+    }
+
+    /** A song id's song and what it's played from. */
+    fun song(id: String): Pair<Long, PlayContext>? {
+        if (!id.startsWith("song:")) return null
+        val songId = id.removePrefix("song:").substringBefore('|').toLongOrNull() ?: return null
+        val ctx = node(id.substringAfter('|', "")) ?: return null
+        return songId to ctx
+    }
+
+    /** What tapping [id] plays: a song from its list, or Shuffle all. */
+    fun play(id: String): Play? = when {
+        id == SHUFFLE_ALL -> Play(PlayContext.AllSongs, null, shuffle = true)
+        else -> song(id)?.let { (songId, ctx) -> Play(ctx, songId, shuffle = false) }
+    }
+}

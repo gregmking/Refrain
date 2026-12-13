@@ -74,6 +74,7 @@ class PlaybackService : MediaLibraryService() {
     @Inject lateinit var replayGain: ReplayGainReader
     @Inject lateinit var queueStore: QueueStore
     @Inject lateinit var userData: UserDataRepository
+    @Inject lateinit var car: CarLibrary
 
     private val scope = MainScope()
     private lateinit var player: ExoPlayer
@@ -529,6 +530,9 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun MediaSession.ControllerInfo.isOurs() = packageName == this@PlaybackService.packageName || isTrusted
 
+    /** Android Auto: may browse the library and play from it, but gets none of the app's own commands. */
+    private fun MediaSession.ControllerInfo.isCar() = packageName in CarIds.CAR_PACKAGES
+
     /** Shuffle and repeat as custom buttons in the system media controls. */
     private fun updateMediaButtons() {
         val on = player.shuffleModeEnabled
@@ -554,8 +558,10 @@ class PlaybackService : MediaLibraryService() {
     private inner class Callback : MediaLibrarySession.Callback {
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
             if (!controller.isOurs()) {
+                val commands = if (controller.isCar()) MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+                else MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                    .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS)
+                    .setAvailableSessionCommands(commands)
                     .build()
             }
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
@@ -640,7 +646,7 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<MediaItem>> {
-            if (!browser.isOurs()) return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED))
+            if (!browser.isOurs() && !browser.isCar()) return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED))
             val id = if (params?.isRecent == true) RECENT_ROOT else ROOT
             val root = MediaItem.Builder()
                 .setMediaId(id)
@@ -658,7 +664,7 @@ class PlaybackService : MediaLibraryService() {
             pageSize: Int,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
-            if (!browser.isOurs()) return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
+            if (!browser.isOurs() && !browser.isCar()) return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
             val items = if (parentId == RECENT_ROOT) {
                 player.currentMediaItem?.let { listOf(it) } ?: run {
                     val last = settings.lastSession.first()
@@ -666,8 +672,64 @@ class PlaybackService : MediaLibraryService() {
                     context?.let { queues.build(it).items.firstOrNull { item -> item.mediaId == last.songId.toString() } }
                         ?.let { listOf(it) }.orEmpty()
                 }
-            } else emptyList()
-            LibraryResult.ofItemList(ImmutableList.copyOf(items), params)
+            } else car.children(parentId, page, pageSize)
+            val shown = if (browser.isCar()) items.map(car::forCar) else items
+            LibraryResult.ofItemList(ImmutableList.copyOf(shown), params)
+        }
+
+        override fun onGetItem(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            mediaId: String,
+        ): ListenableFuture<LibraryResult<MediaItem>> = scope.future {
+            if (!browser.isOurs() && !browser.isCar()) return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
+            car.item(mediaId)?.let { LibraryResult.ofItem(it, null) } ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+        }
+
+        /**
+         * Something picked in Auto, or asked for by voice ("play Cloudkicker on Refrain"): play it
+         * the way the app would, as the whole album or list from that song. The app itself never
+         * sends media items, so anything else is refused.
+         */
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
+            val request = mediaItems.singleOrNull() ?: error("One item at a time")
+            val query = request.requestMetadata.searchQuery
+            val play = when {
+                request.mediaId.isNotEmpty() -> CarIds.play(request.mediaId)
+                query.isNullOrBlank() -> null
+                else -> car.search(query)
+            }
+            if (play == null) {
+                // "Play music on Refrain" with nothing named, or nothing found: pick up where you left off.
+                return@future lastSession() ?: error("Nothing to play")
+            }
+            val queue = queues.build(play.context)
+            if (queue.items.isEmpty()) error("Nothing to play")
+            val start = when {
+                play.startSongId != null -> queue.items.indexOfFirst { it.mediaId == play.startSongId.toString() }.coerceAtLeast(0)
+                play.shuffle -> Random.nextInt(queue.items.size)
+                else -> 0
+            }
+            player.playlistMetadata = queue.metadata
+            // Shuffle starts once the new playlist is in, so the whole list plays (see onTimelineChanged).
+            player.shuffleModeEnabled = false
+            pendingOrder = null
+            pendingShuffle = play.shuffle
+            MediaSession.MediaItemsWithStartPosition(queue.items, start, 0)
+        }
+
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+        ): ListenableFuture<MutableList<MediaItem>> = scope.future {
+            mediaItems.mapNotNull { CarIds.song(it.mediaId)?.first }.let { queues.songs(it) }.toMutableList()
         }
     }
 

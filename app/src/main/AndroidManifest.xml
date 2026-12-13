@@ -40,6 +40,11 @@
 
         <!-- Playback. Exported so system media controls, Bluetooth and the resume card can reach it;
              the service itself limits what apps other than the system can do (PlaybackService.isOurs). -->
+        <!-- Lets Android Auto list Refrain as a media app. -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+
         <service
             android:name=".playback.PlaybackService"
             android:exported="true"
@@ -51,6 +56,13 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+
+        <!-- Album covers for Android Auto's browse screens; only Auto may read them (ArtProvider). -->
+        <provider
+            android:name=".playback.ArtProvider"
+            android:authorities="${applicationId}.art"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
 
         <!-- Headset and Bluetooth buttons when the app isn't running: resumes the last session. -->
         <receiver
