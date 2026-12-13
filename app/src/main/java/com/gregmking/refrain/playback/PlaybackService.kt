@@ -106,23 +106,20 @@ class PlaybackService : MediaLibraryService() {
     /** The session equalizers were told about, to close the same one. */
     private var announcedSession = C.AUDIO_SESSION_ID_UNSET
 
+    private lateinit var crossfader: Crossfader
+
     override fun onCreate() {
         super.onCreate()
-        // Normalization runs inside the audio sink, after its usual processors (see NormalizationProcessor).
-        val normalizer = NormalizationProcessor(loudness)
-        val renderers = object : DefaultRenderersFactory(this) {
-            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-                DefaultAudioSink.Builder(context).setAudioProcessorChain(NormalizationProcessor.chain(normalizer)).build()
-        }
-        player = ExoPlayer.Builder(this, renderers)
-            .setAudioAttributes(
-                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
-                /* handleAudioFocus = */ true,
-            )
-            .setHandleAudioBecomingNoisy(true) // pause when headphones disconnect
-            .setWakeMode(C.WAKE_MODE_LOCAL)
-            .build()
+        player = newPlayer(main = true)
         player.addListener(listener)
+        crossfader = Crossfader(
+            main = player,
+            scope = scope,
+            newPlayer = { newPlayer(main = false) },
+            allowed = { loudness.albumInOrder == null && !sleepTimer.endOfSong },
+        )
+        crossfader.start()
+        scope.launch { settings.crossfadeSeconds.collect { crossfader.fadeMs = it * 1_000L } }
 
         val open = PendingIntent.getActivity(
             this, 0,
@@ -176,6 +173,7 @@ class PlaybackService : MediaLibraryService() {
         savingQueue?.cancel()
         queueSnapshot()?.let(queueStore::save)
         if (announcedSession != C.AUDIO_SESSION_ID_UNSET) Equalizer.announce(this, announcedSession, open = false)
+        crossfader.release()
         session?.run {
             player.release()
             release()
@@ -288,6 +286,28 @@ class PlaybackService : MediaLibraryService() {
      * A shuffled order that starts at the current song, so nothing is skipped: ExoPlayer's
      * default order is random throughout, and playback stops at its last entry.
      */
+    /**
+     * The player, or for [main] false the crossfade's second player, which plays the incoming
+     * song under the main one: same normalization, but it leaves audio focus and headphone
+     * unplugging to the main player, whose pause ends the fade.
+     */
+    private fun newPlayer(main: Boolean): ExoPlayer {
+        // Normalization runs inside the audio sink, after its usual processors (see NormalizationProcessor).
+        val normalizer = NormalizationProcessor(loudness)
+        val renderers = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+                DefaultAudioSink.Builder(context).setAudioProcessorChain(NormalizationProcessor.chain(normalizer)).build()
+        }
+        return ExoPlayer.Builder(this, renderers)
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
+                /* handleAudioFocus = */ main,
+            )
+            .setHandleAudioBecomingNoisy(main) // pause when headphones disconnect
+            .setWakeMode(C.WAKE_MODE_LOCAL)
+            .build()
+    }
+
     private fun reshuffle() {
         val count = player.mediaItemCount
         if (count == 0) return
@@ -395,6 +415,7 @@ class PlaybackService : MediaLibraryService() {
                     delay(left.coerceAtMost(30_000))
                 }
                 // Fade out over a few seconds rather than cut off mid-phrase.
+                crossfader.cancel()
                 val volume = player.volume
                 if (player.isPlaying) {
                     for (step in 1..FADE_STEPS) {

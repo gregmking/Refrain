@@ -10,6 +10,14 @@
     <string name="pause">Pause</string>
     <string name="shuffle">Shuffle</string>
     <string name="shuffle_all">Shuffle all</string>
+    <string name="crossfade">Crossfade</string>
+    <string name="off">Off</string>
+    <string name="seconds_short">%1$d s</string>
+    <string name="crossfade_off">Off. Songs play back to back, without gaps where the album has none.</string>
+    <plurals name="crossfade_summary">
+        <item quantity="one">Starts the next song %1$d second before this one ends. Skips stay instant, and albums played in order are never crossfaded.</item>
+        <item quantity="other">Starts the next song %1$d seconds before this one ends. Skips stay instant, and albums played in order are never crossfaded.</item>
+    </plurals>
     <string name="albums">Albums</string>
     <string name="artists">Artists</string>
     <string name="songs">Songs</string>

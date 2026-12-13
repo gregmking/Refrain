@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** The longest crossfade offered in Settings, in seconds. */
+const val MAX_CROSSFADE_SECONDS = 12
+
 /**
  * App settings. Every flow here emits only when its own value changes: the store's data changes
  * whenever any setting is written (the playback position is saved every few seconds), and a
@@ -55,6 +58,13 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
     }
 
     /** Lyrics lookups on LRCLIB. On by default; off keeps Refrain fully offline (embedded lyrics still show). */
+    /** Seconds of overlap between songs; 0 is off. */
+    val crossfadeSeconds: Flow<Int> = store.data.map { it[CROSSFADE] ?: 0 }.distinctUntilChanged()
+
+    suspend fun setCrossfadeSeconds(seconds: Int) {
+        store.edit { it[CROSSFADE] = seconds.coerceIn(0, MAX_CROSSFADE_SECONDS) }
+    }
+
     val lyricsOnline: Flow<Boolean> = store.data.map { it[LYRICS_ONLINE] ?: true }.distinctUntilChanged()
 
     suspend fun setLyricsOnline(on: Boolean) {
@@ -122,6 +132,7 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
         val LAST_POSITION = longPreferencesKey("last_position")
         val LAST_SHUFFLE = booleanPreferencesKey("last_shuffle")
         val REPEAT_MODE = intPreferencesKey("repeat_mode")
+        val CROSSFADE = intPreferencesKey("crossfade_seconds")
         val ARTIST_SORT = stringPreferencesKey("sort_artists")
         val ALBUM_SORT = stringPreferencesKey("sort_albums")
         val SONG_SORT = stringPreferencesKey("sort_songs")

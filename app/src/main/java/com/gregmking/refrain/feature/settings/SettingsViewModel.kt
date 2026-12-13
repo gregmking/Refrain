@@ -33,6 +33,7 @@ class SettingsViewModel @Inject constructor(
     val themeMode: StateFlow<ThemeMode> = settings.themeMode.state(ThemeMode.System)
     val normalizeVolume: StateFlow<Boolean> = settings.normalizeVolume.state(false)
     val lyricsOnline: StateFlow<Boolean> = settings.lyricsOnline.state(true)
+    val crossfadeSeconds: StateFlow<Int> = settings.crossfadeSeconds.state(0)
 
     /** Songs, albums, artists and total length of the library, for Settings › Library. */
     val stats: StateFlow<LibraryStats?> = combine(library.songs, library.albums, library.artists) { s, al, ar ->
@@ -45,6 +46,7 @@ class SettingsViewModel @Inject constructor(
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { settings.setThemeMode(mode) }
     fun setNormalizeVolume(on: Boolean) = viewModelScope.launch { settings.setNormalizeVolume(on) }
     fun setLyricsOnline(on: Boolean) = viewModelScope.launch { settings.setLyricsOnline(on) }
+    fun setCrossfadeSeconds(seconds: Int) = viewModelScope.launch { settings.setCrossfadeSeconds(seconds) }
 
     private fun <T> Flow<T>.state(initial: T) = stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
 }

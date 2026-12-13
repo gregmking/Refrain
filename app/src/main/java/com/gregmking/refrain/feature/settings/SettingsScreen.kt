@@ -31,6 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
@@ -38,6 +39,7 @@ import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -72,6 +74,8 @@ import com.gregmking.refrain.core.ui.formatNumber
 import com.gregmking.refrain.core.ui.segmentShape
 import com.gregmking.refrain.library.scan.ScanState
 import com.gregmking.refrain.playback.Equalizer
+import com.gregmking.refrain.settings.MAX_CROSSFADE_SECONDS
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -108,7 +112,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     // The equalizer row only shows when there's one to open (MusicFX on Pixels, or an app).
     val hasEqualizer = remember { Equalizer.available(context) }
-    val playbackRows = if (hasEqualizer) 3 else 2
+    val playbackRows = if (hasEqualizer) 4 else 3
     val equalizer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
     val haptics = rememberHaptics()
     val all = folders.orEmpty()
@@ -208,11 +212,15 @@ fun SettingsScreen(
             )
         }
         item {
+            val saved by vm.crossfadeSeconds.collectAsStateWithLifecycle()
+            CrossfadeRow(saved, index = 1, count = playbackRows, onChange = vm::setCrossfadeSeconds)
+        }
+        item {
             val toggle = { on: Boolean -> haptics.toggle(on); vm.setLyricsOnline(on); Unit }
             SettingRow(
                 icon = AppIcons.Lyrics, title = stringResource(R.string.lyrics_online),
                 subtitle = stringResource(R.string.lyrics_online_summary),
-                index = 1, count = playbackRows,
+                index = 2, count = playbackRows,
                 onClick = { toggle(!lyricsOnline) },
                 trailing = { CheckSwitch(lyricsOnline, toggle) },
             )
@@ -221,7 +229,7 @@ fun SettingsScreen(
             SettingRow(
                 icon = AppIcons.Equalizer, title = stringResource(R.string.equalizer),
                 subtitle = stringResource(R.string.equalizer_summary),
-                index = 2, count = playbackRows,
+                index = 3, count = playbackRows,
                 onClick = { haptics.press(); runCatching { equalizer.launch(Equalizer.intent(context, vm.audioSession())) } },
                 trailing = { Icon(painterResource(AppIcons.OpenInNew), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             )
@@ -388,6 +396,46 @@ private fun LazyListScope.group(@StringRes label: Int) = item {
 }
 
 /** Settings row: primary-tinted icon, title, subtitle, optional trailing control. */
+/** Crossfade length, 0 (off) to [MAX_CROSSFADE_SECONDS], saved when the slider is let go. */
+@Composable
+private fun CrossfadeRow(saved: Int, index: Int, count: Int, onChange: (Int) -> Unit) {
+    var seconds by remember(saved) { mutableIntStateOf(saved) }
+    Surface(
+        shape = segmentShape(index, count),
+        color = MaterialTheme.colorScheme.listItem,
+        modifier = Modifier.fillMaxWidth().padding(bottom = SegmentGap),
+    ) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Icon(painterResource(AppIcons.Crossfade), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.crossfade), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        Text(
+                            if (seconds == 0) stringResource(R.string.off) else stringResource(R.string.seconds_short, seconds),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Text(
+                        if (seconds == 0) stringResource(R.string.crossfade_off) else pluralStringResource(R.plurals.crossfade_summary, seconds, seconds),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Slider(
+                value = seconds.toFloat(),
+                onValueChange = { seconds = it.roundToInt() },
+                onValueChangeFinished = { onChange(seconds) },
+                valueRange = 0f..MAX_CROSSFADE_SECONDS.toFloat(),
+                steps = MAX_CROSSFADE_SECONDS - 1,
+                modifier = Modifier.padding(start = 40.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun SettingRow(
     icon: Int?,
