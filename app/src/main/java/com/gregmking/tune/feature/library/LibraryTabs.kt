@@ -60,7 +60,7 @@ fun ArtistsTab(
         onShuffle = vm::shuffleAll,
         sectionLabel = { i -> list.getOrNull(i)?.let { sectionLetter(it.sortName) } },
     ) {
-        itemsIndexed(list, key = { _, a -> a.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }, contentType = { _, _ -> "row" }) { i, a ->
+        itemsIndexed(list, key = { _, a -> "row-${a.id}" }, span = { _, _ -> GridItemSpan(maxLineSpan) }, contentType = { _, _ -> "row" }) { i, a ->
             MediaRow(
                 title = a.name,
                 subtitle = "${count(a.albumCount, "album")} · ${count(a.songCount, "song")}",
@@ -86,6 +86,7 @@ fun AlbumsTab(
     val albums by vm.albums.collectAsStateWithLifecycle()
     val scan by vm.scan.collectAsStateWithLifecycle()
     val grid by vm.albumsAsGrid.collectAsStateWithLifecycle()
+    val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val haptics = rememberHaptics()
     val list = albums.orEmpty()
     LibraryScaffold(
@@ -116,9 +117,11 @@ fun AlbumsTab(
             }
         },
     ) {
+        // Switching tiles/list: the new layout fades in quickly. Keys differ per layout, so
+        // items don't fly from their list slots to their tile slots.
         if (grid) {
-            itemsIndexed(list, key = { _, a -> a.id }, contentType = { _, _ -> "tile" }) { _, a ->
-                AlbumTile(vm.smallArt(a.artKey), a.title, a.artistName, Modifier.animateItem()) { onAlbum(a.id) }
+            itemsIndexed(list, key = { _, a -> "tile-${a.id}" }, contentType = { _, _ -> "tile" }) { _, a ->
+                AlbumTile(vm.smallArt(a.artKey), a.title, a.artistName, Modifier.animateItem(fadeInSpec = fade, placementSpec = null, fadeOutSpec = null)) { onAlbum(a.id) }
             }
         } else {
             itemsIndexed(list, key = { _, a -> a.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }, contentType = { _, _ -> "row" }) { i, a ->
@@ -129,7 +132,7 @@ fun AlbumsTab(
                     count = list.size,
                     onClick = { onAlbum(a.id) },
                     art = vm.smallArt(a.artKey),
-                    modifier = Modifier.animateItem(),
+                    modifier = Modifier.animateItem(fadeInSpec = fade, placementSpec = null, fadeOutSpec = null),
                 )
             }
         }

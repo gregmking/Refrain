@@ -1,5 +1,7 @@
 package com.gregmking.tune.feature.player
 
+import androidx.compose.runtime.mutableIntStateOf
+import com.gregmking.tune.core.haptics.rememberHaptics
 import com.gregmking.tune.core.motion.Motion
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.LinearEasing
@@ -52,6 +54,15 @@ fun WavySeekBar(
     onScrub: (Float?) -> Unit = {},
 ) {
     var dragging by remember { mutableStateOf<Float?>(null) }
+    val haptics = rememberHaptics()
+    // Scrubbing ticks every 5% of the track, so it feels the same on a short song or a long one.
+    var step by remember { mutableIntStateOf(-1) }
+    fun scrubTo(f: Float) {
+        dragging = f
+        val now = (f * SCRUB_STEPS).toInt()
+        if (step >= 0 && now != step) haptics.scrubTick()
+        step = now
+    }
     // The handle widens while held.
     val handleWidth by animateDpAsState(if (dragging != null) 8.dp else 4.dp, Motion.component(), label = "handle")
     val shown = (dragging ?: progress).coerceIn(0f, 1f)
@@ -75,15 +86,15 @@ fun WavySeekBar(
                 setProgress { seek(it.coerceIn(0f, 1f)); true }
             }
             .pointerInput(Unit) {
-                detectTapGestures { seek((it.x / size.width).coerceIn(0f, 1f)) }
+                detectTapGestures { haptics.press(); seek((it.x / size.width).coerceIn(0f, 1f)) }
             }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
-                    onDragStart = { dragging = (it.x / size.width).coerceIn(0f, 1f); scrub(dragging) },
-                    onDragEnd = { dragging?.let(seek); dragging = null; scrub(null) },
+                    onDragStart = { step = -1; scrubTo((it.x / size.width).coerceIn(0f, 1f)); scrub(dragging) },
+                    onDragEnd = { haptics.release(); dragging?.let(seek); dragging = null; scrub(null) },
                     onDragCancel = { dragging = null; scrub(null) },
                     onHorizontalDrag = { change, _ ->
-                        dragging = (change.position.x / size.width).coerceIn(0f, 1f); scrub(dragging)
+                        scrubTo((change.position.x / size.width).coerceIn(0f, 1f)); scrub(dragging)
                     },
                 )
             },
@@ -124,3 +135,5 @@ fun WavySeekBar(
         }
     }
 }
+
+private const val SCRUB_STEPS = 20

@@ -156,7 +156,7 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
                     when { down -> 10.dp; playPause.showPlay -> 24.dp; else -> 16.dp }, Motion.component(), label = "mini-play",
                 )
                 FilledIconButton(
-                    onClick = { playPause.onClick() },
+                    onClick = { haptics.press(); playPause.onClick() },
                     enabled = playPause.isEnabled,
                     shape = RoundedCornerShape(corner),
                     interactionSource = playSource,

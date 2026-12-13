@@ -11,25 +11,20 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import com.gregmking.tune.core.motion.Motion
 
-/** Settings › Album colors. Provided once at the top of the app. */
-val LocalAlbumColorsEnabled = compositionLocalOf { true }
-
 /**
  * Re-themes [content] from an album's seed color (Now Playing, album page, mini player).
- * With no seed, or Album colors off, it uses the app's own scheme. Changes between albums
+ * With no seed it uses the app's own scheme. Changes between albums
  * animate every color role with the effects spring, never a hard cut (02 §3).
  */
 @Composable
 fun AlbumTheme(seed: Int?, content: @Composable () -> Unit) {
     val base = MaterialTheme.colorScheme
     val dark = base.isDark
-    val enabled = LocalAlbumColorsEnabled.current
-    val target = if (enabled && seed != null) remember(seed, dark) { AlbumColors.scheme(seed, dark) } else base
+    val target = if (seed != null) remember(seed, dark) { AlbumColors.scheme(seed, dark) } else base
     // The first seed snaps in (a page opening already in its colors); later changes animate.
     var settled by remember { mutableStateOf(false) }
     if (seed != null) SideEffect { settled = true }

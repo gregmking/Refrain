@@ -37,13 +37,6 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
         store.edit { it[THEME] = mode.name }
     }
 
-    /** Tint Now Playing and album pages with colors from the artwork (applied from M4). */
-    val albumColors: Flow<Boolean> = store.data.map { it[ALBUM_COLORS] ?: true }
-
-    suspend fun setAlbumColors(on: Boolean) {
-        store.edit { it[ALBUM_COLORS] = on }
-    }
-
     /** True once the first-run flow (welcome, folders, first scan) has finished. */
     val onboarded: Flow<Boolean> = store.data.map { it[ONBOARDED] ?: false }
 
@@ -75,7 +68,6 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
 
     private companion object {
         val THEME = stringPreferencesKey("theme")
-        val ALBUM_COLORS = booleanPreferencesKey("album_colors")
         val ONBOARDED = booleanPreferencesKey("onboarded")
         val LAST_SYNCED = longPreferencesKey("last_synced_at")
         val ALBUMS_GRID = booleanPreferencesKey("albums_grid")

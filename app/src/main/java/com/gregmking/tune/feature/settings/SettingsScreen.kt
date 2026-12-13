@@ -1,5 +1,6 @@
 package com.gregmking.tune.feature.settings
 
+import com.gregmking.tune.core.motion.rememberResponsiveFling
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.foundation.text.TextAutoSize
@@ -68,7 +69,6 @@ fun SettingsScreen(
     val synced by vm.lastSyncedAt.collectAsStateWithLifecycle()
     val scan by vm.scan.collectAsStateWithLifecycle()
     val theme by vm.themeMode.collectAsStateWithLifecycle()
-    val albumColors by vm.albumColors.collectAsStateWithLifecycle()
     val haptics = rememberHaptics()
     val all = folders.orEmpty()
     val on = all.filter { it.enabled }
@@ -99,14 +99,14 @@ fun SettingsScreen(
                     ScanState.Idle -> synced?.let(::lastSynced) ?: "Not synced yet"
                 },
                 index = 1, count = 2,
-                onClick = { if (!scanning) vm.rescan() },
+                onClick = { if (!scanning) { haptics.press(); vm.rescan() } },
                 trailing = { if (scanning) LoadingIndicator(Modifier.size(36.dp)) },
             )
         }
 
         group("Appearance")
         item {
-            Surface(shape = segmentShape(0, 2), color = MaterialTheme.colorScheme.listItem, modifier = Modifier.fillMaxWidth().padding(bottom = SegmentGap)) {
+            Surface(shape = segmentShape(0, 1), color = MaterialTheme.colorScheme.listItem, modifier = Modifier.fillMaxWidth().padding(bottom = SegmentGap)) {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Icon(painterResource(AppIcons.Contrast), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -135,15 +135,6 @@ fun SettingsScreen(
                     }
                 }
             }
-        }
-        item {
-            SettingRow(
-                icon = AppIcons.Palette, title = "Album colors",
-                subtitle = "Tint Now Playing with colors from the artwork",
-                index = 1, count = 2,
-                onClick = { haptics.toggle(!albumColors); vm.setAlbumColors(!albumColors) },
-                trailing = { CheckSwitch(albumColors) { haptics.toggle(it); vm.setAlbumColors(it) } },
-            )
         }
 
         group("About")
@@ -213,6 +204,7 @@ private fun SubScreen(title: String, onBack: () -> Unit, content: LazyListScope.
         }
         LazyColumn(
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp),
+            flingBehavior = rememberResponsiveFling(),
             modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars),
         ) {
             item {

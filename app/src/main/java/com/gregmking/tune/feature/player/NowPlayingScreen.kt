@@ -194,7 +194,7 @@ fun NowPlayingScreen(
             val prevWidth by animateDpAsState(76.dp + when { prevDown -> SQUISH; playDown -> -SQUISH / 2; else -> 0.dp }, Motion.component(), label = "prev-width")
             val nextWidth by animateDpAsState(76.dp + when { nextDown -> SQUISH; playDown -> -SQUISH / 2; else -> 0.dp }, Motion.component(), label = "next-width")
             SkipButton(AppIcons.SkipPreviousFilled, "Previous", previous.isEnabled, prevWidth, prevDown, prevSource) {
-                previous.onClick()
+                haptics.press(); previous.onClick()
             }
             val playing = !playPause.showPlay
             val width by animateDpAsState(
@@ -205,7 +205,7 @@ fun NowPlayingScreen(
                 when { playDown -> 20.dp; playing -> 28.dp; else -> 44.dp }, Motion.component(), label = "play-radius",
             )
             Surface(
-                onClick = { playPause.onClick() },
+                onClick = { haptics.press(); playPause.onClick() },
                 enabled = playPause.isEnabled,
                 shape = RoundedCornerShape(radius),
                 color = c.primary,
@@ -218,7 +218,7 @@ fun NowPlayingScreen(
                 }
             }
             SkipButton(AppIcons.SkipNextFilled, "Next", next.isEnabled, nextWidth, nextDown, nextSource) {
-                next.onClick()
+                haptics.press(); next.onClick()
             }
         }
 

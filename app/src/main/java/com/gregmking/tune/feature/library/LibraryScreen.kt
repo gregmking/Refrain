@@ -1,5 +1,7 @@
 package com.gregmking.tune.feature.library
 
+import com.gregmking.tune.core.motion.rememberResponsiveFling
+import com.gregmking.tune.core.haptics.rememberHaptics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.animation.AnimatedContent
@@ -90,11 +92,13 @@ fun LibraryScaffold(
             transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
             label = "library-body",
         ) { empty ->
-          val gridState = rememberLazyGridState()
+          val haptics = rememberHaptics()
+    val gridState = rememberLazyGridState()
           Box(Modifier.fillMaxSize()) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 state = gridState,
+                flingBehavior = rememberResponsiveFling(),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
@@ -122,7 +126,7 @@ fun LibraryScaffold(
                             if (subtitleActions == null) countText()
                         }
                         Button(
-                            onClick = onShuffle,
+                            onClick = { haptics.press(); onShuffle() },
                             shapes = ButtonDefaults.shapes(),
                             enabled = empty == false,
                             modifier = Modifier.heightIn(min = 48.dp),

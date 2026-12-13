@@ -12,6 +12,15 @@ import androidx.compose.ui.platform.LocalHapticFeedback
  * All of these respect the system "Touch feedback" setting.
  */
 class Haptics(private val feedback: HapticFeedback) {
+    /** A button press: play/pause, skip, Play and Shuffle. */
+    fun press() = feedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
+
+    /** Scrubbing the seek bar passed another step. */
+    fun scrubTick() = feedback.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+
+    /** A drag gesture (scrubbing) was let go. */
+    fun release() = feedback.performHapticFeedback(HapticFeedbackType.GestureEnd)
+
     /** Stepping through discrete choices: fast-scroll letters, segmented buttons. */
     fun tick() = feedback.performHapticFeedback(HapticFeedbackType.SegmentTick)
 

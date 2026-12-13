@@ -1,5 +1,6 @@
 package com.gregmking.tune.feature.detail
 
+import com.gregmking.tune.core.motion.rememberResponsiveFling
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -30,6 +31,7 @@ fun DetailScaffold(onBack: () -> Unit, contentPadding: PaddingValues, content: L
         }
         LazyColumn(
             contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp),
+            flingBehavior = rememberResponsiveFling(),
             modifier = Modifier.fillMaxSize(),
             content = content,
         )

@@ -1,5 +1,6 @@
 package com.gregmking.tune.core.ui
 
+import com.gregmking.tune.core.haptics.rememberHaptics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,9 +29,10 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun PlayShuffleButtons(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifier = Modifier) {
     val pressed = RoundedCornerShape(16.dp)
+    val haptics = rememberHaptics()
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Button(
-            onClick = onPlay,
+            onClick = { haptics.press(); onPlay() },
             shapes = ButtonShapes(RoundedCornerShape(28.dp, 8.dp, 8.dp, 28.dp), pressed),
             modifier = Modifier.weight(1f).height(56.dp),
         ) {
@@ -39,7 +41,7 @@ fun PlayShuffleButtons(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modi
             Text("Play", style = MaterialTheme.typography.titleMedium)
         }
         FilledTonalButton(
-            onClick = onShuffle,
+            onClick = { haptics.press(); onShuffle() },
             shapes = ButtonShapes(RoundedCornerShape(8.dp, 28.dp, 28.dp, 8.dp), pressed),
             modifier = Modifier.weight(1f).height(56.dp),
         ) {

@@ -1,5 +1,7 @@
 package com.gregmking.tune.feature.detail
 
+import com.gregmking.tune.core.motion.QuickSettle
+import androidx.compose.material3.carousel.CarouselDefaults
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
@@ -86,6 +88,9 @@ fun ArtistScreen(
                     preferredItemWidth = 210.dp,
                     itemSpacing = 8.dp,
                     contentPadding = PaddingValues(horizontal = 24.dp),
+                    // One album per swipe, settling quickly: the default snap's slow spring kept
+                    // the carousel "moving" long after it looked still, so a tap only stopped it.
+                    flingBehavior = CarouselDefaults.singleAdvanceFlingBehavior(state, snapAnimationSpec = QuickSettle),
                     modifier = Modifier.fillMaxWidth().height(190.dp),
                 ) { i ->
                     val album = albums[i]

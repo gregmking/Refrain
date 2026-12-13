@@ -24,12 +24,10 @@ class SettingsViewModel @Inject constructor(
     val lastSyncedAt: StateFlow<Long?> = library.lastSyncedAt.state(null)
     val scan: StateFlow<ScanState> = library.scanState
     val themeMode: StateFlow<ThemeMode> = settings.themeMode.state(ThemeMode.System)
-    val albumColors: StateFlow<Boolean> = settings.albumColors.state(true)
 
     fun setFolderEnabled(path: String, enabled: Boolean) = library.setFolderEnabled(path, enabled)
     fun rescan() = library.rescan()
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { settings.setThemeMode(mode) }
-    fun setAlbumColors(on: Boolean) = viewModelScope.launch { settings.setAlbumColors(on) }
 
     private fun <T> Flow<T>.state(initial: T) = stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
 }

@@ -1,5 +1,6 @@
 package com.gregmking.tune.feature.onboarding
 
+import com.gregmking.tune.core.motion.rememberResponsiveFling
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -136,6 +137,7 @@ private fun WelcomeStep(onPermissionResult: () -> Unit) {
         )
         Button(
             onClick = {
+                haptics.press()
                 if (blocked) {
                     context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
                 } else {
@@ -185,7 +187,7 @@ private fun FoldersStep(vm: OnboardingViewModel) {
     val selected = list.filter { it.enabled }.sumOf { it.audioCount }
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 24.dp, bottom = 16.dp)) {
+        LazyColumn(Modifier.weight(1f), flingBehavior = rememberResponsiveFling(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 24.dp, bottom = 16.dp)) {
             item {
                 Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 16.dp)) {
                     Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(56.dp)) {
@@ -221,7 +223,7 @@ private fun FoldersStep(vm: OnboardingViewModel) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Button(
-                onClick = { vm.continueWithFolders() },
+                onClick = { haptics.press(); vm.continueWithFolders() },
                 enabled = selected > 0,
                 shapes = ButtonDefaults.shapes(),
                 contentPadding = PaddingValues(horizontal = 28.dp),

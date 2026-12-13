@@ -12,7 +12,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.CompositionLocalProvider
-import com.gregmking.tune.core.design.LocalAlbumColorsEnabled
 import com.gregmking.tune.core.design.TuneTheme
 import com.gregmking.tune.navigation.AppShell
 import com.gregmking.tune.settings.SettingsRepository
@@ -32,11 +31,8 @@ class MainActivity : ComponentActivity() {
         val initialTheme = runBlocking { settings.themeMode.first() }
         setContent {
             val theme by settings.themeMode.collectAsStateWithLifecycle(initialTheme)
-            val albumColors by settings.albumColors.collectAsStateWithLifecycle(true)
             TuneTheme(theme) {
-                CompositionLocalProvider(LocalAlbumColorsEnabled provides albumColors) {
-                    DebugDisplayOverride { AppShell() }
-                }
+                DebugDisplayOverride { AppShell() }
             }
         }
     }

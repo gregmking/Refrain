@@ -1,5 +1,6 @@
 package com.gregmking.tune.feature.search
 
+import com.gregmking.tune.core.motion.rememberResponsiveFling
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.graphics.RectangleShape
@@ -105,12 +106,13 @@ fun SearchScreen(
 
         LazyColumn(
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
+            flingBehavior = rememberResponsiveFling(),
             modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
         ) {
             if (r.albums.isNotEmpty()) {
                 item(contentType = "title") { GroupTitle("Albums") }
                 item(contentType = "albums") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    LazyRow(flingBehavior = rememberResponsiveFling(), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
                         items(r.albums, key = { it.id }) { a ->
                             // Small bottom corners, and captions inset, so the press ripple's shape never clips text.
                             Surface(onClick = { keyboard?.hide(); onAlbum(a.id) }, shape = RoundedCornerShape(20.dp, 20.dp, 12.dp, 12.dp), color = androidx.compose.ui.graphics.Color.Transparent) {
