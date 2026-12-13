@@ -1,14 +1,17 @@
 package com.gregmking.refrain.playback
 
+import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import com.gregmking.refrain.R
 import com.gregmking.refrain.library.db.AlbumEntity
 import com.gregmking.refrain.library.db.RefrainDatabase
 import com.gregmking.refrain.library.db.SongEntity
 import com.gregmking.refrain.library.scan.ArtworkStore
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -20,27 +23,28 @@ class Queue(val items: List<MediaItem>, val metadata: MediaMetadata)
 
 @Singleton
 class QueueBuilder @Inject constructor(
+    @param:ApplicationContext private val context: Context,
     private val db: RefrainDatabase,
     private val artwork: ArtworkStore,
 ) {
     /** Built off the main thread: a whole library is thousands of items. */
-    suspend fun build(context: PlayContext): Queue = withContext(Dispatchers.IO) {
+    suspend fun build(playContext: PlayContext): Queue = withContext(Dispatchers.IO) {
         val albums = db.albums().getAll().associateBy { it.id }
-        val (songs, label, name) = when (context) {
-            PlayContext.AllSongs -> Triple(db.songs().observeAll().first(), "PLAYING FROM", "Songs")
-            is PlayContext.Album -> Triple(db.songs().forAlbum(context.id), "PLAYING FROM ALBUM", albums[context.id]?.title ?: "")
+        val (songs, label, name) = when (playContext) {
+            PlayContext.AllSongs -> Triple(db.songs().observeAll().first(), R.string.playing_from, context.getString(R.string.songs))
+            is PlayContext.Album -> Triple(db.songs().forAlbum(playContext.id), R.string.playing_from_album, albums[playContext.id]?.title ?: "")
             is PlayContext.Artist -> Triple(
-                db.songs().observeForArtist(context.id).first(),
-                "PLAYING FROM ARTIST",
-                db.artists().observe(context.id).first()?.name ?: "",
+                db.songs().observeForArtist(playContext.id).first(),
+                R.string.playing_from_artist,
+                db.artists().observe(playContext.id).first()?.name ?: "",
             )
         }
         val metadata = MediaMetadata.Builder()
             .setTitle(name)
-            .setSubtitle(label)
+            .setSubtitle(context.getString(label))
             .setExtras(Bundle().apply {
-                putString(PlaybackExtras.CONTEXT_KIND, context.kind)
-                putLong(PlaybackExtras.CONTEXT_ID, context.refId)
+                putString(PlaybackExtras.CONTEXT_KIND, playContext.kind)
+                putLong(PlaybackExtras.CONTEXT_ID, playContext.refId)
             })
             .build()
         // Each album's cover is looked up once, not once per song.

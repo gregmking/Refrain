@@ -22,10 +22,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.ui.AppIcons
 import kotlin.math.roundToInt
@@ -61,6 +63,7 @@ fun VolumeSlider(modifier: Modifier = Modifier) {
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(22.dp),
         )
+        val label = stringResource(R.string.volume)
         Slider(
             value = dragging ?: volume.toFloat(),
             onValueChange = { value ->
@@ -74,7 +77,7 @@ fun VolumeSlider(modifier: Modifier = Modifier) {
             },
             onValueChangeFinished = { dragging = null; haptics.release() },
             valueRange = min.toFloat()..max.toFloat(),
-            modifier = Modifier.weight(1f).semantics { contentDescription = "Volume" },
+            modifier = Modifier.weight(1f).semantics { contentDescription = label },
         )
     }
 }

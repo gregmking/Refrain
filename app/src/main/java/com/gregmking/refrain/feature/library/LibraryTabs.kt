@@ -23,9 +23,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.CoverArt
@@ -35,7 +37,6 @@ import com.gregmking.refrain.core.ui.sectionLetter
 import com.gregmking.refrain.library.db.SongEntity
 import java.io.File
 
-private const val EMPTY = "No music found yet. Turn on a folder in Settings › Music folders."
 
 @Composable
 fun ArtistsTab(
@@ -49,11 +50,11 @@ fun ArtistsTab(
     val scan by vm.scan.collectAsStateWithLifecycle()
     val list = artists.orEmpty()
     LibraryScaffold(
-        title = "Artists",
-        subtitle = artists?.let { count(it.size, "artist") },
+        title = stringResource(R.string.artists),
+        subtitle = artists?.let { count(R.plurals.artist_count, it.size) },
         isEmpty = artists?.isEmpty(),
         scan = scan,
-        emptyMessage = EMPTY,
+        emptyMessage = stringResource(R.string.library_empty),
         contentPadding = padding,
         onSearch = onSearch,
         onSettings = onSettings,
@@ -63,7 +64,7 @@ fun ArtistsTab(
         itemsIndexed(list, key = { _, a -> "row-${a.id}" }, span = { _, _ -> GridItemSpan(maxLineSpan) }, contentType = { _, _ -> "row" }) { i, a ->
             MediaRow(
                 title = a.name,
-                subtitle = "${count(a.albumCount, "album")} · ${count(a.songCount, "song")}",
+                subtitle = stringResource(R.string.two_parts, count(R.plurals.album_count, a.albumCount), count(R.plurals.song_count, a.songCount)),
                 index = i,
                 count = list.size,
                 onClick = { onArtist(a.id) },
@@ -90,11 +91,11 @@ fun AlbumsTab(
     val haptics = rememberHaptics()
     val list = albums.orEmpty()
     LibraryScaffold(
-        title = "Albums",
-        subtitle = albums?.let { count(it.size, "album") },
+        title = stringResource(R.string.albums),
+        subtitle = albums?.let { count(R.plurals.album_count, it.size) },
         isEmpty = albums?.isEmpty(),
         scan = scan,
-        emptyMessage = EMPTY,
+        emptyMessage = stringResource(R.string.library_empty),
         contentPadding = padding,
         onSearch = onSearch,
         onSettings = onSettings,
@@ -111,7 +112,7 @@ fun AlbumsTab(
                         contentPadding = PaddingValues(0.dp),
                         modifier = Modifier.padding(start = if (i == 0) 0.dp else 2.dp).size(48.dp, 36.dp),
                     ) {
-                        Icon(painterResource(icon), contentDescription = if (isGrid) "Tiles" else "List", modifier = Modifier.size(20.dp))
+                        Icon(painterResource(icon), contentDescription = stringResource(if (isGrid) R.string.view_tiles else R.string.view_list), modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -160,11 +161,11 @@ fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSearch: () -> Unit,
         }
     }
     LibraryScaffold(
-        title = "Songs",
-        subtitle = songs?.let { count(it.size, "song") },
+        title = stringResource(R.string.songs),
+        subtitle = songs?.let { count(R.plurals.song_count, it.size) },
         isEmpty = songs?.isEmpty(),
         scan = scan,
-        emptyMessage = EMPTY,
+        emptyMessage = stringResource(R.string.library_empty),
         contentPadding = padding,
         onSearch = onSearch,
         onSettings = onSettings,
@@ -192,7 +193,7 @@ fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSearch: () -> Unit,
                 )
                 is SongItem.Row -> MediaRow(
                     title = item.song.title,
-                    subtitle = "${item.song.artist} · ${item.song.album}",
+                    subtitle = stringResource(R.string.two_parts, item.song.artist, item.song.album),
                     index = item.index,
                     count = item.count,
                     onClick = { vm.playSong(item.song.id) },

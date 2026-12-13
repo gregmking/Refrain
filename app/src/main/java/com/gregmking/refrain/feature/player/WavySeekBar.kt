@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.motion.Motion
 import kotlin.math.PI
@@ -77,6 +79,7 @@ fun WavySeekBar(
     val seek by rememberUpdatedState(onSeek)
     val scrub by rememberUpdatedState(onScrub)
     val touch by rememberUpdatedState(onTouch)
+    val label = stringResource(R.string.seek)
     val active = MaterialTheme.colorScheme.primary
     val inactive = MaterialTheme.colorScheme.secondaryContainer
 
@@ -85,7 +88,7 @@ fun WavySeekBar(
             .fillMaxWidth()
             .height(32.dp)
             .semantics {
-                contentDescription = "Seek"
+                contentDescription = label
                 stateDescription = valueText
                 progressBarRangeInfo = ProgressBarRangeInfo(shown, 0f..1f)
                 setProgress { seek(it.coerceIn(0f, 1f)); true }

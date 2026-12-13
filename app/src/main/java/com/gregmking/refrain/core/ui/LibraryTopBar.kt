@@ -19,8 +19,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.gregmking.refrain.R
 
 /** The search pill + settings button that sits at the top of every library tab. */
 @Composable
@@ -51,7 +53,7 @@ fun LibraryTopBar(
             ) {
                 Icon(painterResource(AppIcons.Search), contentDescription = null)
                 Spacer(Modifier.width(12.dp))
-                Text("Search your music", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.search_hint), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         IconButton(
@@ -62,7 +64,7 @@ fun LibraryTopBar(
             ),
             modifier = Modifier.size(56.dp),
         ) {
-            Icon(painterResource(AppIcons.Settings), contentDescription = "Settings")
+            Icon(painterResource(AppIcons.Settings), contentDescription = stringResource(R.string.settings))
         }
     }
 }

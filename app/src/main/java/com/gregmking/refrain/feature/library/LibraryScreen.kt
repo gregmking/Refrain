@@ -38,18 +38,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.motion.rememberResponsiveFling
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.FastScroller
 import com.gregmking.refrain.core.ui.LibraryTopBar
+import com.gregmking.refrain.core.ui.formatNumber
 import com.gregmking.refrain.library.scan.ScanState
-import java.text.NumberFormat
 
 /**
  * Shared frame for the Artists / Albums / Songs tabs: pinned search pill, then a scrolling
@@ -133,7 +135,7 @@ fun LibraryScaffold(
                         ) {
                             Icon(painterResource(AppIcons.Shuffle), contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Shuffle")
+                            Text(stringResource(R.string.shuffle))
                         }
                     }
                     if (subtitleActions != null) {
@@ -168,7 +170,6 @@ fun LibraryScaffold(
     }
 }
 
-private val numbers = NumberFormat.getIntegerInstance()
 
 /** Empty library: either the first scan in progress (wavy progress) or a gentle explanation. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -183,13 +184,13 @@ private fun EmptyState(scan: ScanState, message: String) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
             when (scan) {
                 is ScanState.ReadingTags -> {
-                    Text("Reading your music", style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.reading_your_music), style = MaterialTheme.typography.titleLarge)
                     LinearWavyProgressIndicator(
                         progress = { if (scan.total == 0) 0f else scan.done.toFloat() / scan.total },
                         modifier = Modifier.fillMaxWidth(0.7f),
                     )
                     Text(
-                        "${numbers.format(scan.done)} of ${numbers.format(scan.total)} songs",
+                        stringResource(R.string.songs_read_progress, formatNumber(scan.done), formatNumber(scan.total)),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

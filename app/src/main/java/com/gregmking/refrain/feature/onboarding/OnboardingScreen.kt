@@ -60,22 +60,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.motion.rememberResponsiveFling
 import com.gregmking.refrain.core.ui.AppIcons
+import com.gregmking.refrain.core.ui.formatNumber
 import com.gregmking.refrain.feature.settings.FolderRow
 import com.gregmking.refrain.library.scan.ScanState
-import java.text.NumberFormat
 
 private enum class Step { Welcome, Folders, Scanning }
 
@@ -124,12 +127,11 @@ private fun WelcomeStep(onPermissionResult: () -> Unit) {
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 28.dp)) {
         WelcomeArt(Modifier.fillMaxWidth().weight(1f))
         Text(
-            "Your music,\nright here.",
+            stringResource(R.string.welcome_title),
             style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp),
         )
         Text(
-            if (blocked) "To find your songs, Refrain needs access to music and audio. Turn it on in Refrain's app settings."
-            else "Plays the songs already on your phone. No accounts, no streaming, no ads.",
+            stringResource(if (blocked) R.string.welcome_blocked else R.string.welcome_body),
             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 26.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 16.dp, bottom = 40.dp),
@@ -145,9 +147,9 @@ private fun WelcomeStep(onPermissionResult: () -> Unit) {
             },
             shapes = ButtonDefaults.shapes(),
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-        ) { Text(if (blocked) "Open settings" else "Get started", style = MaterialTheme.typography.titleMedium) }
+        ) { Text(stringResource(if (blocked) R.string.open_settings else R.string.get_started), style = MaterialTheme.typography.titleMedium) }
         Text(
-            "Next, Android will ask to let Refrain read music and audio.",
+            stringResource(R.string.welcome_permission_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -175,7 +177,18 @@ private fun WelcomeArt(modifier: Modifier) {
     }
 }
 
-private val numbers = NumberFormat.getIntegerInstance()
+/** "1,204 songs selected", with the number in the stronger color. */
+@Composable
+private fun selectedText(selected: Int): AnnotatedString {
+    val number = formatNumber(selected)
+    val text = pluralStringResource(R.plurals.songs_selected, selected, number)
+    val strong = SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+    return buildAnnotatedString {
+        append(text)
+        val at = text.indexOf(number)
+        if (at >= 0) addStyle(strong, at, at + number.length)
+    }
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -192,12 +205,12 @@ private fun FoldersStep(vm: OnboardingViewModel) {
                     Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(56.dp)) {
                         Box(contentAlignment = Alignment.Center) { Icon(painterResource(AppIcons.FolderOpen), contentDescription = null, modifier = Modifier.size(30.dp)) }
                     }
-                    Text("Choose your music folders", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 16.dp))
+                    Text(stringResource(R.string.choose_folders), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 16.dp))
                     Text(
                         when {
-                            folders == null -> "Looking for music on this phone…"
-                            list.isEmpty() -> "There's no music on this phone yet. Copy some into the Music folder and it will show up here."
-                            else -> "We found audio in ${list.size} ${if (list.size == 1) "folder" else "folders"}. Turn on the ones to include. New files in them show up on their own."
+                            folders == null -> stringResource(R.string.looking_for_music)
+                            list.isEmpty() -> stringResource(R.string.no_music_on_phone)
+                            else -> pluralStringResource(R.plurals.folders_found, list.size, formatNumber(list.size))
                         },
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -214,10 +227,7 @@ private fun FoldersStep(vm: OnboardingViewModel) {
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)) { append(numbers.format(selected)) }
-                    append(if (selected == 1) " song selected" else " songs selected")
-                },
+                selectedText(selected),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -227,7 +237,7 @@ private fun FoldersStep(vm: OnboardingViewModel) {
                 shapes = ButtonDefaults.shapes(),
                 contentPadding = PaddingValues(horizontal = 28.dp),
                 modifier = Modifier.heightIn(min = 56.dp),
-            ) { Text("Continue", style = MaterialTheme.typography.titleMedium) }
+            ) { Text(stringResource(R.string.continue_), style = MaterialTheme.typography.titleMedium) }
         }
     }
 }
@@ -245,9 +255,9 @@ private fun ScanningStep(vm: OnboardingViewModel) {
         Box(Modifier.size(136.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
             LoadingIndicator(Modifier.size(96.dp), color = MaterialTheme.colorScheme.primary)
         }
-        Text("Building your library", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 40.dp))
+        Text(stringResource(R.string.building_library), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 40.dp))
         Text(
-            if (reading != null) "${numbers.format(reading.done)} of ${numbers.format(reading.total)} songs" else "Finding your songs…",
+            if (reading != null) stringResource(R.string.songs_read_progress, formatNumber(reading.done), formatNumber(reading.total)) else stringResource(R.string.finding_songs),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp),
@@ -256,7 +266,7 @@ private fun ScanningStep(vm: OnboardingViewModel) {
         LinearWavyProgressIndicator(progress = { progress }, modifier = Modifier.padding(top = 28.dp).fillMaxWidth(0.8f))
         Spacer(Modifier.weight(1.4f))
         Text(
-            "Your library opens as soon as your songs are read. Album art keeps loading in the background.",
+            stringResource(R.string.building_library_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

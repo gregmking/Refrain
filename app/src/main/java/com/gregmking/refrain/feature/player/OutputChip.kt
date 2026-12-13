@@ -8,6 +8,7 @@ import android.media.AudioManager
 import android.media.MediaRouter2
 import android.os.Handler
 import android.os.Looper
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -29,9 +30,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.gregmking.refrain.R
 import com.gregmking.refrain.core.ui.AppIcons
 
 /** Where audio is going ("Pixel Buds Pro 2", "This phone"). Tap opens Android's output switcher. */
@@ -66,23 +69,24 @@ fun OutputChip(modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(painterResource(if (output.headphones) AppIcons.Headphones else AppIcons.MobileSpeaker), contentDescription = null, modifier = Modifier.size(20.dp))
-            Text(output.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(output.productName ?: stringResource(output.fallback), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
-private data class Output(val name: String, val headphones: Boolean)
+/** A device's own name, or [fallback] for one without. */
+private data class Output(val productName: String?, @param:StringRes val fallback: Int, val headphones: Boolean)
 
 private fun currentOutput(context: Context): Output {
     val audio = context.getSystemService(AudioManager::class.java)
     val music = PlatformAudioAttributes.Builder().setUsage(PlatformAudioAttributes.USAGE_MEDIA).build()
-    val device = audio.getAudioDevicesForAttributes(music).firstOrNull() ?: return Output("This phone", false)
+    val device = audio.getAudioDevicesForAttributes(music).firstOrNull() ?: return Output(null, R.string.output_this_phone, false)
     return when (device.type) {
-        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> Output("This phone", false)
+        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> Output(null, R.string.output_this_phone, false)
         AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET ->
-            Output(device.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Headphones", true)
+            Output(device.productName?.toString()?.takeIf { it.isNotBlank() }, R.string.output_headphones, true)
         AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_HEARING_AID ->
-            Output(device.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Bluetooth", true)
-        else -> Output(device.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Speaker", false)
+            Output(device.productName?.toString()?.takeIf { it.isNotBlank() }, R.string.output_bluetooth, true)
+        else -> Output(device.productName?.toString()?.takeIf { it.isNotBlank() }, R.string.output_speaker, false)
     }
 }

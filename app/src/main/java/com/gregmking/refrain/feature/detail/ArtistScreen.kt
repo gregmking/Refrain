@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.gregmking.refrain.R
 import com.gregmking.refrain.core.motion.QuickSettle
 import com.gregmking.refrain.core.ui.CoverArt
 import com.gregmking.refrain.core.ui.MediaRow
@@ -69,7 +71,8 @@ fun ArtistScreen(
                 Column {
                     Text(a.name, style = MaterialTheme.typography.headlineMedium, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
                     Text(
-                        "${count(a.albumCount, "album")} · ${count(a.songCount, "song")}\n${runningTime(songs.sumOf { it.durationMs })}",
+                        stringResource(R.string.two_parts, count(R.plurals.album_count, a.albumCount), count(R.plurals.song_count, a.songCount)) +
+                            "\n" + runningTime(songs.sumOf { it.durationMs }),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 6.dp),
@@ -81,7 +84,7 @@ fun ArtistScreen(
 
         if (albums.isNotEmpty()) {
             item(contentType = "albums") {
-                SectionTitle("Albums")
+                SectionTitle(stringResource(R.string.albums))
                 val state = rememberCarouselState { albums.size }
                 HorizontalMultiBrowseCarousel(
                     state = state,
@@ -99,7 +102,7 @@ fun ArtistScreen(
                         Modifier
                             .fillMaxSize()
                             .maskClip(MaterialTheme.shapes.extraLarge)
-                            .clickable(role = Role.Button, onClickLabel = "Open album") { onAlbum(album.id) },
+                            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.open_album)) { onAlbum(album.id) },
                     ) {
                         // No shared element here: carousel items resize as the carousel scrolls, so a cover
                         // flying back has no stable target and would snap into place.
@@ -123,7 +126,7 @@ fun ArtistScreen(
         }
 
         if (songs.isNotEmpty()) {
-            item(contentType = "title") { SectionTitle("Songs") }
+            item(contentType = "title") { SectionTitle(stringResource(R.string.songs)) }
             itemsIndexed(songs, key = { _, s -> s.id }, contentType = { _, _ -> "song" }) { i, s ->
                 MediaRow(
                     title = s.title,

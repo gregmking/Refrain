@@ -2,6 +2,7 @@ package com.gregmking.refrain.feature.settings
 
 import android.text.format.DateUtils
 import androidx.annotation.RawRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -44,6 +45,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -59,10 +61,12 @@ import com.gregmking.refrain.core.motion.rememberResponsiveFling
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.SegmentGap
 import com.gregmking.refrain.core.ui.count
+import com.gregmking.refrain.core.ui.formatNumber
 import com.gregmking.refrain.core.ui.segmentShape
 import com.gregmking.refrain.library.scan.ScanState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 private const val PRIVACY_POLICY_URL = "https://github.com/gregmking/Refrain/blob/main/PRIVACY.md"
 
@@ -85,12 +89,15 @@ fun SettingsScreen(
     val all = folders.orEmpty()
     val on = all.filter { it.enabled }
 
-    SubScreen("Settings", onBack) {
-        group("Library")
+    SubScreen(stringResource(R.string.settings), onBack) {
+        group(R.string.settings_library)
         item {
             SettingRow(
-                icon = AppIcons.Folder, title = "Music folders",
-                subtitle = "${on.size} of ${count(all.size, "folder")} · ${count(on.sumOf { it.audioCount }, "song")}",
+                icon = AppIcons.Folder, title = stringResource(R.string.music_folders),
+                subtitle = stringResource(
+                    R.string.music_folders_summary,
+                    formatNumber(on.size), count(R.plurals.folder_count, all.size), count(R.plurals.song_count, on.sumOf { it.audioCount }),
+                ),
                 index = 0, count = 2, onClick = onFolders,
                 trailing = { Icon(painterResource(AppIcons.ChevronRight), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             )
@@ -104,11 +111,11 @@ fun SettingsScreen(
                 wasScanning[0] = scanning
             }
             SettingRow(
-                icon = AppIcons.Sync, title = "Rescan library",
+                icon = AppIcons.Sync, title = stringResource(R.string.rescan_library),
                 subtitle = when (val s = scan) {
-                    is ScanState.ReadingTags -> "Reading ${s.done} of ${s.total}…"
-                    is ScanState.Artwork -> "Updating album art…"
-                    ScanState.Idle -> synced?.let(::lastSynced) ?: "Not synced yet"
+                    is ScanState.ReadingTags -> stringResource(R.string.rescan_reading, formatNumber(s.done), formatNumber(s.total))
+                    is ScanState.Artwork -> stringResource(R.string.rescan_artwork)
+                    ScanState.Idle -> synced?.let { lastSynced(it) } ?: stringResource(R.string.not_synced_yet)
                 },
                 index = 1, count = 2,
                 onClick = { if (!scanning) { haptics.press(); vm.rescan() } },
@@ -116,17 +123,17 @@ fun SettingsScreen(
             )
         }
 
-        group("Appearance")
+        group(R.string.settings_appearance)
         item {
             Surface(shape = segmentShape(0, 1), color = MaterialTheme.colorScheme.listItem, modifier = Modifier.fillMaxWidth().padding(bottom = SegmentGap)) {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Icon(painterResource(AppIcons.Contrast), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("Theme", style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.theme), style = MaterialTheme.typography.titleMedium)
                     }
                     // Connected button group: the chosen option morphs to a full pill.
                     Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-                        val modes = listOf(ThemeMode.Light to "Light", ThemeMode.Dark to "Dark", ThemeMode.System to "System")
+                        val modes = listOf(ThemeMode.Light to R.string.theme_light, ThemeMode.Dark to R.string.theme_dark, ThemeMode.System to R.string.theme_system)
                         modes.forEachIndexed { i, (mode, label) ->
                             ToggleButton(
                                 checked = theme == mode,
@@ -141,7 +148,7 @@ fun SettingsScreen(
                                 modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                             ) {
                                 // Shrinks just enough to stay on one line at large text sizes.
-                                Text(label, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = LocalTextStyle.current.fontSize))
+                                Text(stringResource(label), maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = LocalTextStyle.current.fontSize))
                             }
                         }
                     }
@@ -149,12 +156,12 @@ fun SettingsScreen(
             }
         }
 
-        group("Playback")
+        group(R.string.settings_playback)
         item {
             val toggle = { on: Boolean -> haptics.toggle(on); vm.setNormalizeVolume(on); Unit }
             SettingRow(
-                icon = AppIcons.VolumeUp, title = "Volume normalization",
-                subtitle = "Plays every song at a similar loudness. Each song gets one fixed volume adjustment, with no compression.",
+                icon = AppIcons.VolumeUp, title = stringResource(R.string.volume_normalization),
+                subtitle = stringResource(R.string.volume_normalization_summary),
                 index = 0, count = 2,
                 onClick = { toggle(!normalize) },
                 trailing = { CheckSwitch(normalize, toggle) },
@@ -163,27 +170,27 @@ fun SettingsScreen(
         item {
             val toggle = { on: Boolean -> haptics.toggle(on); vm.setLyricsOnline(on); Unit }
             SettingRow(
-                icon = AppIcons.Lyrics, title = "Look up lyrics online",
-                subtitle = "Finds lyrics on LRCLIB (lrclib.net) for songs that don't have them. Only the song's title, artist, album and length are sent.",
+                icon = AppIcons.Lyrics, title = stringResource(R.string.lyrics_online),
+                subtitle = stringResource(R.string.lyrics_online_summary),
                 index = 1, count = 2,
                 onClick = { toggle(!lyricsOnline) },
                 trailing = { CheckSwitch(lyricsOnline, toggle) },
             )
         }
 
-        group("About")
-        item { SettingRow(icon = AppIcons.Info, title = "Version", subtitle = BuildConfig.VERSION_NAME, index = 0, count = 3, onClick = null) }
+        group(R.string.settings_about)
+        item { SettingRow(icon = AppIcons.Info, title = stringResource(R.string.version), subtitle = BuildConfig.VERSION_NAME, index = 0, count = 3, onClick = null) }
         item {
             val uriHandler = LocalUriHandler.current
             SettingRow(
-                icon = AppIcons.Privacy, title = "Privacy policy", subtitle = null,
+                icon = AppIcons.Privacy, title = stringResource(R.string.privacy_policy), subtitle = null,
                 index = 1, count = 3, onClick = { uriHandler.openUri(PRIVACY_POLICY_URL) },
                 trailing = { Icon(painterResource(AppIcons.OpenInNew), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             )
         }
         item {
             SettingRow(
-                icon = AppIcons.Description, title = "Open-source licenses", subtitle = null,
+                icon = AppIcons.Description, title = stringResource(R.string.licenses), subtitle = null,
                 index = 2, count = 3, onClick = onLicenses,
                 trailing = { Icon(painterResource(AppIcons.ChevronRight), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             )
@@ -195,10 +202,10 @@ fun SettingsScreen(
 @Composable
 fun FoldersScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) {
     val folders by vm.folders.collectAsStateWithLifecycle()
-    SubScreen("Music folders", onBack) {
+    SubScreen(stringResource(R.string.music_folders), onBack) {
         item {
             Text(
-                "Refrain includes music from the folders you turn on. New files in them show up on their own.",
+                stringResource(R.string.music_folders_intro),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 16.dp),
@@ -234,11 +241,11 @@ private val Libraries = listOf(
 @Composable
 fun LicensesScreen(onBack: () -> Unit) {
     var open by rememberSaveable { mutableStateOf<License?>(null) }
-    SubScreen("Open-source licenses", onBack) {
+    SubScreen(stringResource(R.string.licenses), onBack) {
         itemsIndexed(Libraries) { i, (name, license) ->
             SettingRow(icon = null, title = name, subtitle = license, index = i, count = Libraries.size, onClick = null)
         }
-        group("License texts")
+        group(R.string.license_texts)
         License.entries.forEachIndexed { i, license ->
             item(key = license.name) {
                 val expanded = open == license
@@ -249,7 +256,7 @@ fun LicensesScreen(onBack: () -> Unit) {
                     trailing = {
                         Icon(
                             painterResource(AppIcons.KeyboardArrowDown),
-                            contentDescription = if (expanded) "Hide" else "Show",
+                            contentDescription = stringResource(if (expanded) R.string.hide else R.string.show),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.rotate(if (expanded) 180f else 0f),
                         )
@@ -275,18 +282,21 @@ private fun LicenseText(license: License) {
     )
 }
 
-internal fun lastSynced(at: Long): String {
+@Composable
+private fun lastSynced(at: Long): String {
     val now = System.currentTimeMillis()
-    if (now - at < DateUtils.MINUTE_IN_MILLIS) return "Last synced just now"
-    return "Last synced " + DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS)
-        .toString().replaceFirstChar(Char::lowercase)
+    if (now - at < DateUtils.MINUTE_IN_MILLIS) return stringResource(R.string.last_synced_just_now)
+    val ago = DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS).toString()
+    // "Last synced 5 minutes ago": English writes the relative time in lower case mid-sentence.
+    val inSentence = if (Locale.getDefault().language == "en") ago.replaceFirstChar(Char::lowercase) else ago
+    return stringResource(R.string.last_synced, inSentence)
 }
 
 @Composable
 private fun SubScreen(title: String, onBack: () -> Unit, content: LazyListScope.() -> Unit) {
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
         IconButton(onClick = onBack, modifier = Modifier.padding(start = 12.dp, top = 4.dp)) {
-            Icon(painterResource(AppIcons.ArrowBack), contentDescription = "Back")
+            Icon(painterResource(AppIcons.ArrowBack), contentDescription = stringResource(R.string.back))
         }
         LazyColumn(
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp),
@@ -305,9 +315,9 @@ private fun SubScreen(title: String, onBack: () -> Unit, content: LazyListScope.
     }
 }
 
-private fun LazyListScope.group(label: String) = item {
+private fun LazyListScope.group(@StringRes label: Int) = item {
     Text(
-        label,
+        stringResource(label),
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },

@@ -1,6 +1,7 @@
 package com.gregmking.refrain.feature.lyrics
 
 import android.os.SystemClock
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -41,12 +42,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.ui.AppIcons
 
@@ -65,14 +68,14 @@ fun LyricsView(
 ) {
     when (state) {
         LyricsState.Loading -> Message(modifier, loading = true)
-        LyricsState.NotFound -> Message(modifier, "No lyrics for this song", "LRCLIB doesn't have them yet.")
-        LyricsState.LookupOff -> Message(modifier, "No lyrics in this file", "Online lyrics are off in Settings.")
-        LyricsState.Offline -> Message(modifier, "No internet connection", "Lyrics will load when you're back online.", onRetry)
-        LyricsState.Failed -> Message(modifier, "Couldn't load lyrics", "LRCLIB didn't respond.", onRetry)
+        LyricsState.NotFound -> Message(modifier, R.string.lyrics_not_found, R.string.lyrics_not_found_detail)
+        LyricsState.LookupOff -> Message(modifier, R.string.lyrics_lookup_off, R.string.lyrics_lookup_off_detail)
+        LyricsState.Offline -> Message(modifier, R.string.lyrics_offline, R.string.lyrics_offline_detail, onRetry)
+        LyricsState.Failed -> Message(modifier, R.string.lyrics_failed, R.string.lyrics_failed_detail, onRetry)
         is LyricsState.Found -> when (val lyrics = state.lyrics) {
             is Lyrics.Synced -> SyncedLyrics(lyrics.lines, positionMs, onSeek, modifier)
             is Lyrics.Plain -> PlainLyrics(lyrics.lines, modifier)
-            Lyrics.Instrumental -> Message(modifier, "Instrumental", "This song has no lyrics.")
+            Lyrics.Instrumental -> Message(modifier, R.string.lyrics_instrumental, R.string.lyrics_instrumental_detail)
         }
     }
 }
@@ -127,7 +130,7 @@ private fun PlainLyrics(lines: List<String>, modifier: Modifier) {
     ) {
         item {
             Text(
-                "These lyrics aren't synced to the song",
+                stringResource(R.string.lyrics_not_synced),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 12.dp),
@@ -143,8 +146,8 @@ private fun PlainLyrics(lines: List<String>, modifier: Modifier) {
 @Composable
 private fun Message(
     modifier: Modifier,
-    title: String = "",
-    detail: String = "",
+    @StringRes title: Int = 0,
+    @StringRes detail: Int = 0,
     onRetry: (() -> Unit)? = null,
     loading: Boolean = false,
 ) {
@@ -163,9 +166,9 @@ private fun Message(
             tint = LocalContentColor.current.copy(alpha = 0.6f),
             modifier = Modifier.size(32.dp).padding(bottom = 4.dp),
         )
-        Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
-        Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        if (onRetry != null) TextButton(onClick = onRetry) { Text("Try again") }
+        Text(stringResource(title), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
+        Text(stringResource(detail), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        if (onRetry != null) TextButton(onClick = onRetry) { Text(stringResource(R.string.try_again)) }
     }
 }
 

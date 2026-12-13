@@ -70,6 +70,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,6 +89,7 @@ import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.media3.ui.compose.state.rememberPreviousButtonState
 import androidx.media3.ui.compose.state.rememberProgressStateWithTickInterval
 import androidx.media3.ui.compose.state.rememberShuffleButtonState
+import com.gregmking.refrain.R
 import com.gregmking.refrain.core.design.AlbumTheme
 import com.gregmking.refrain.core.design.ArtEdges
 import com.gregmking.refrain.core.design.isDark
@@ -334,7 +336,7 @@ fun NowPlayingScreen(
                     ),
                     modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 12.dp),
                 ) {
-                    Icon(painterResource(AppIcons.Lyrics), contentDescription = "Lyrics")
+                    Icon(painterResource(AppIcons.Lyrics), contentDescription = stringResource(R.string.lyrics))
                 }
                 FilledIconButton(
                     onClick = onCollapse,
@@ -344,7 +346,7 @@ fun NowPlayingScreen(
                     ),
                     modifier = Modifier.padding(start = 12.dp, top = 12.dp),
                 ) {
-                    Icon(painterResource(AppIcons.KeyboardArrowDown), contentDescription = "Collapse", modifier = Modifier.size(28.dp))
+                    Icon(painterResource(AppIcons.KeyboardArrowDown), contentDescription = stringResource(R.string.collapse), modifier = Modifier.size(28.dp))
                 }
             }
             }
@@ -398,7 +400,7 @@ fun NowPlayingScreen(
                 modifier = Modifier.size(52.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(painterResource(AppIcons.Shuffle), contentDescription = if (on) "Shuffle on" else "Shuffle off")
+                    Icon(painterResource(AppIcons.Shuffle), contentDescription = stringResource(if (on) R.string.shuffle_on else R.string.shuffle_off))
                 }
             }
         }
@@ -413,7 +415,7 @@ fun NowPlayingScreen(
                 onSeek = { player.seekTo((it * duration).toLong()) },
                 onScrub = { scrub = it },
                 onTouch = onScrubbing,
-                valueText = "${trackLength(position)} of ${trackLength(duration)}",
+                valueText = stringResource(R.string.position_of_duration, trackLength(position), trackLength(duration)),
             )
             Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(trackLength(position), style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = c.onSurfaceVariant)
@@ -436,7 +438,7 @@ fun NowPlayingScreen(
             val nextDown by nextSource.collectIsPressedAsState()
             val prevWidth by animateDpAsState(76.dp + when { prevDown -> SQUISH; playDown -> -SQUISH / 2; else -> 0.dp }, Motion.component(), label = "prev-width")
             val nextWidth by animateDpAsState(76.dp + when { nextDown -> SQUISH; playDown -> -SQUISH / 2; else -> 0.dp }, Motion.component(), label = "next-width")
-            SkipButton(AppIcons.SkipPreviousFilled, "Previous", previous.isEnabled, prevWidth, prevDown, prevSource) {
+            SkipButton(AppIcons.SkipPreviousFilled, stringResource(R.string.previous), previous.isEnabled, prevWidth, prevDown, prevSource) {
                 haptics.press(); previous.onClick()
             }
             val playing = !playPause.showPlay
@@ -460,7 +462,7 @@ fun NowPlayingScreen(
                     PlayPauseIcon(playing, Modifier.size(40.dp))
                 }
             }
-            SkipButton(AppIcons.SkipNextFilled, "Next", next.isEnabled, nextWidth, nextDown, nextSource) {
+            SkipButton(AppIcons.SkipNextFilled, stringResource(R.string.next), next.isEnabled, nextWidth, nextDown, nextSource) {
                 haptics.press(); next.onClick()
             }
         }

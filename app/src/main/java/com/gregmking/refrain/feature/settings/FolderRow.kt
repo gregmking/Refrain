@@ -19,7 +19,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.gregmking.refrain.R
 import com.gregmking.refrain.core.design.listItem
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.ui.AppIcons
@@ -57,7 +59,7 @@ fun FolderRow(folder: FolderEntity, index: Int, count: Int, onToggle: (Boolean) 
             Column(Modifier.weight(1f)) {
                 Text(folder.path.substringAfterLast('/'), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "${count(folder.audioCount, "song")} · /${folder.path}",
+                    stringResource(R.string.folder_summary, count(R.plurals.song_count, folder.audioCount), folder.path),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

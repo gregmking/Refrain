@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -59,6 +60,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.state.rememberCurrentMediaItemState
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.media3.ui.compose.state.rememberProgressStateWithTickCount
+import com.gregmking.refrain.R
 import com.gregmking.refrain.core.design.AlbumTheme
 import com.gregmking.refrain.core.design.SECONDARY_TEXT_RATIO
 import com.gregmking.refrain.core.design.TEXT_RATIO
@@ -134,6 +136,8 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
     val c = MaterialTheme.colorScheme
     // Album containers can be mid-tones, where the scheme's on-color reads weakly: keep its tint
     // but at Material's text contrast.
+    val nextSong = stringResource(R.string.next_song)
+    val previousSong = stringResource(R.string.previous_song)
     val titleColor = remember(c) { readableOn(c.primaryContainer, c.onPrimaryContainer, TEXT_RATIO) }
     val artistColor = remember(c) { readableOn(c.primaryContainer, c.onPrimaryContainer, SECONDARY_TEXT_RATIO) }
 
@@ -145,8 +149,8 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
         shadowElevation = 2.dp,
         modifier = Modifier.fillMaxWidth().semantics {
             customActions = listOf(
-                CustomAccessibilityAction("Next song") { player.seekToNextMediaItem(); true },
-                CustomAccessibilityAction("Previous song") { player.seekToPreviousMediaItem(); true },
+                CustomAccessibilityAction(nextSong) { player.seekToNextMediaItem(); true },
+                CustomAccessibilityAction(previousSong) { player.seekToPreviousMediaItem(); true },
             )
         },
     ) {

@@ -33,6 +33,7 @@ import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.gregmking.refrain.MainActivity
+import com.gregmking.refrain.R
 import com.gregmking.refrain.playback.loudness.LoudnessAnalyzer
 import com.gregmking.refrain.playback.loudness.LoudnessStore
 import com.gregmking.refrain.playback.loudness.NormalizationProcessor
@@ -302,7 +303,7 @@ class PlaybackService : MediaLibraryService() {
     private fun updateShuffleButton() {
         val on = player.shuffleModeEnabled
         val button = CommandButton.Builder(if (on) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF)
-            .setDisplayName(if (on) "Turn shuffle off" else "Turn shuffle on")
+            .setDisplayName(getString(if (on) R.string.turn_shuffle_off else R.string.turn_shuffle_on))
             .setSessionCommand(SessionCommand(Commands.TOGGLE_SHUFFLE, Bundle.EMPTY))
             .setSlots(CommandButton.SLOT_OVERFLOW)
             .build()

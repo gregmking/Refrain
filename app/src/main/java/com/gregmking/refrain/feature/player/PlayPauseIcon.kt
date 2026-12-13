@@ -10,6 +10,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import com.gregmking.refrain.R
 import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.ui.AppIcons
 
@@ -27,7 +29,7 @@ fun PlayPauseIcon(playing: Boolean, modifier: Modifier = Modifier) {
     ) { isPlaying ->
         Icon(
             painterResource(if (isPlaying) AppIcons.PauseFilled else AppIcons.PlayArrowFilled),
-            contentDescription = if (isPlaying) "Pause" else "Play",
+            contentDescription = stringResource(if (isPlaying) R.string.pause else R.string.play),
             modifier = modifier,
         )
     }

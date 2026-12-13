@@ -19,12 +19,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.gregmking.refrain.R
 import com.gregmking.refrain.core.design.AlbumTheme
 import com.gregmking.refrain.core.design.page
 import com.gregmking.refrain.core.ui.CoverArt
@@ -74,7 +76,7 @@ fun AlbumScreen(
                     Text(a.artistName, style = MaterialTheme.typography.titleMedium)
                 }
                 Text(
-                    listOfNotNull(a.year?.toString(), count(a.songCount, "song"), runningTime(a.durationMs)).joinToString(" · "),
+                    listOfNotNull(a.year?.toString(), count(R.plurals.song_count, a.songCount), runningTime(a.durationMs)).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -85,7 +87,7 @@ fun AlbumScreen(
             if (multiDisc) {
                 item(key = "disc-$disc", contentType = "disc") {
                     Text(
-                        "Disc $disc",
+                        stringResource(R.string.disc_number, disc),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(start = 28.dp, top = 12.dp, bottom = 8.dp),

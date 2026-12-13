@@ -18,7 +18,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
 
 /**
@@ -38,7 +40,7 @@ fun PlayShuffleButtons(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modi
         ) {
             Icon(painterResource(AppIcons.PlayArrowFilled), contentDescription = null, modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Play", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.play), style = MaterialTheme.typography.titleMedium)
         }
         FilledTonalButton(
             onClick = { haptics.press(); onShuffle() },
@@ -47,7 +49,7 @@ fun PlayShuffleButtons(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modi
         ) {
             Icon(painterResource(AppIcons.Shuffle), contentDescription = null, modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Shuffle", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.shuffle), style = MaterialTheme.typography.titleMedium)
         }
     }
 }

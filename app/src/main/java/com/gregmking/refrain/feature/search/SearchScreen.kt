@@ -40,6 +40,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.gregmking.refrain.R
 import com.gregmking.refrain.core.motion.rememberResponsiveFling
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.CoverArt
@@ -79,10 +81,10 @@ fun SearchScreen(
                     .padding(start = 8.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) { Icon(painterResource(AppIcons.ArrowBack), contentDescription = "Back") }
+                IconButton(onClick = onBack) { Icon(painterResource(AppIcons.ArrowBack), contentDescription = stringResource(R.string.back)) }
                 Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
                     if (vm.field.text.isEmpty()) {
-                        Text("Search your music", style = MaterialTheme.typography.bodyLarge.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.search_hint), style = MaterialTheme.typography.bodyLarge.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     BasicTextField(
                         state = vm.field,
@@ -97,7 +99,7 @@ fun SearchScreen(
                 }
                 if (vm.field.text.isNotEmpty()) {
                     IconButton(onClick = { vm.field.clearText(); focus.requestFocus(); keyboard?.show() }) {
-                        Icon(painterResource(AppIcons.Close), contentDescription = "Clear")
+                        Icon(painterResource(AppIcons.Close), contentDescription = stringResource(R.string.clear))
                     }
                 }
             }
@@ -109,7 +111,7 @@ fun SearchScreen(
             modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
         ) {
             if (r.albums.isNotEmpty()) {
-                item(contentType = "title") { GroupTitle("Albums") }
+                item(contentType = "title") { GroupTitle(stringResource(R.string.albums)) }
                 item(contentType = "albums") {
                     LazyRow(flingBehavior = rememberResponsiveFling(), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
                         items(r.albums, key = { it.id }) { a ->
@@ -138,7 +140,7 @@ fun SearchScreen(
                 }
             }
             if (r.artists.isNotEmpty()) {
-                item(contentType = "title") { GroupTitle("Artists") }
+                item(contentType = "title") { GroupTitle(stringResource(R.string.artists)) }
                 itemsIndexed(r.artists, key = { _, a -> "artist-${a.id}" }) { i, a ->
                     MediaRow(
                         title = highlight(a.name, words, hit),
@@ -150,11 +152,11 @@ fun SearchScreen(
                 }
             }
             if (r.songs.isNotEmpty()) {
-                item(contentType = "title") { GroupTitle("Songs") }
+                item(contentType = "title") { GroupTitle(stringResource(R.string.songs)) }
                 itemsIndexed(r.songs, key = { _, s -> "song-${s.id}" }) { i, s ->
                     MediaRow(
                         title = highlight(s.title, words, hit),
-                        subtitle = highlight("${s.artist} · ${s.album}", words, hit),
+                        subtitle = highlight(stringResource(R.string.two_parts, s.artist, s.album), words, hit),
                         index = i, count = r.songs.size,
                         onClick = { keyboard?.hide(); vm.playSong(s) },
                         art = vm.smallArt(albumArt[s.albumId]), artSize = 44.dp,
@@ -164,7 +166,7 @@ fun SearchScreen(
             if (ui.query.isNotEmpty() && r.isEmpty) {
                 item {
                     Text(
-                        "No songs, albums or artists match “${ui.query}”.",
+                        stringResource(R.string.search_no_results, ui.query),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,

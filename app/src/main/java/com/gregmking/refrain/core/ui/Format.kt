@@ -1,11 +1,18 @@
 package com.gregmking.refrain.core.ui
 
+import androidx.annotation.PluralsRes
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import com.gregmking.refrain.R
 import java.text.NumberFormat
 
-private val numbers = NumberFormat.getIntegerInstance()
+/** A whole number in the user's format: "1,204". */
+fun formatNumber(n: Int): String = NumberFormat.getIntegerInstance().format(n)
 
-/** "1 song", "1,204 songs". */
-fun count(n: Int, one: String, many: String = one + "s") = "${numbers.format(n)} ${if (n == 1) one else many}"
+/** "1 song", "1,204 songs", from a plurals resource that takes the formatted number. */
+@Composable
+fun count(@PluralsRes id: Int, n: Int): String = pluralStringResource(id, n, formatNumber(n))
 
 /** Track length: "3:48", "1:02:15". */
 fun trackLength(ms: Long): String {
@@ -17,14 +24,15 @@ fun trackLength(ms: Long): String {
 }
 
 /** Total running time: "44 min", "1 hr 32 min", "2 hr". */
+@Composable
 fun runningTime(ms: Long): String {
-    val minutes = ((ms + 30_000) / 60_000).coerceAtLeast(1)
+    val minutes = ((ms + 30_000) / 60_000).coerceAtLeast(1).toInt()
     val h = minutes / 60
     val m = minutes % 60
     return when {
-        h == 0L -> "$m min"
-        m == 0L -> "$h hr"
-        else -> "$h hr $m min"
+        h == 0 -> stringResource(R.string.running_time_minutes, m)
+        m == 0 -> stringResource(R.string.running_time_hours, h)
+        else -> stringResource(R.string.running_time_hours_minutes, h, m)
     }
 }
 
