@@ -8,6 +8,7 @@ import com.gregmking.refrain.core.design.AlbumColors
 import android.net.Uri
 import android.util.Log
 import android.util.Size
+import androidx.core.graphics.scale
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -54,8 +55,8 @@ class ArtworkStore @Inject constructor(
             val key = pixelHash(bitmap)
             val largeFile = large(key)
             if (!largeFile.exists() || !small(key).exists()) {
-                writeAtomically(largeFile, bitmap.scaledTo(LARGE_PX).encode())
-                writeAtomically(small(key), bitmap.scaledTo(SMALL_PX).encode())
+                writeAtomically(largeFile, bitmap.scaledTo(LARGE_PX).encode(bitmap))
+                writeAtomically(small(key), bitmap.scaledTo(SMALL_PX).encode(bitmap))
             }
             key
         } catch (e: Exception) {
@@ -66,7 +67,7 @@ class ArtworkStore @Inject constructor(
         }
     }
 
-    /** Deletes cached images no album refers to any more. */
+    /** Deletes cached images no album refers to any more (and any temp file left by a crash). */
     fun prune(liveKeys: Set<String>) {
         val keep = liveKeys.flatMapTo(HashSet()) { listOf(large(it).name, small(it).name) }
         dir.listFiles()?.forEach { f -> if (f.name !in keep) f.delete() }
@@ -76,12 +77,15 @@ class ArtworkStore @Inject constructor(
         val longest = maxOf(width, height)
         if (longest <= maxPx) return this
         val scale = maxPx.toFloat() / longest
-        return Bitmap.createScaledBitmap(this, (width * scale).toInt(), (height * scale).toInt(), true)
+        return scale((width * scale).toInt(), (height * scale).toInt())
     }
 
-    private fun Bitmap.encode(): ByteArray = ByteArrayOutputStream().also {
-        compress(Bitmap.CompressFormat.WEBP_LOSSY, 90, it)
-    }.toByteArray()
+    /** Encodes, then frees a scaled copy (never the original, which the caller recycles). */
+    private fun Bitmap.encode(original: Bitmap): ByteArray = try {
+        ByteArrayOutputStream().also { compress(Bitmap.CompressFormat.WEBP_LOSSY, 90, it) }.toByteArray()
+    } finally {
+        if (this !== original) recycle()
+    }
 
     private fun pixelHash(bitmap: Bitmap): String {
         val buffer = ByteBuffer.allocate(bitmap.byteCount)
@@ -92,11 +96,18 @@ class ArtworkStore @Inject constructor(
         return digest.digest().take(10).joinToString("") { "%02x".format(it) }
     }
 
-    /** Write to a temp file and rename, so a half-written image is never served. */
+    /**
+     * Write to a temp file and rename, so a half-written image is never served. Each write has
+     * its own temp file: albums sharing a cover can be saved by two threads at once.
+     */
     private fun writeAtomically(target: File, bytes: ByteArray) {
-        val tmp = File(target.parentFile, target.name + ".tmp")
-        tmp.writeBytes(bytes)
-        tmp.renameTo(target)
+        val tmp = File.createTempFile(target.name, ".tmp", target.parentFile)
+        try {
+            tmp.writeBytes(bytes)
+            if (!tmp.renameTo(target) && !target.exists()) error("Couldn't save ${target.name}")
+        } finally {
+            tmp.delete()
+        }
     }
 
     private companion object {
