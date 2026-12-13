@@ -60,6 +60,9 @@ internal object Commands {
     const val PLAY_CONTEXT = "com.gregmking.refrain.PLAY_CONTEXT"
     const val TOGGLE_SHUFFLE = "com.gregmking.refrain.TOGGLE_SHUFFLE"
     const val CYCLE_REPEAT = "com.gregmking.refrain.CYCLE_REPEAT"
+
+    /** Moves a song within the queue; [QueueArgs] gives positions in play order, shuffled or not. */
+    const val MOVE_IN_QUEUE = "com.gregmking.refrain.MOVE_IN_QUEUE"
     const val RESTORE = "com.gregmking.refrain.RESTORE"
 }
 
@@ -70,4 +73,12 @@ object PlaybackExtras {
     const val FILE_SIZE = "fileSize"
     const val CONTEXT_KIND = "contextKind"
     const val CONTEXT_ID = "contextId"
+}
+
+/** Arguments of [Commands.MOVE_IN_QUEUE]: positions in play order, counted from its start. */
+internal object QueueArgs {
+    const val FROM = "from"
+    const val TO = "to"
+
+    fun bundle(from: Int, to: Int) = Bundle().apply { putInt(FROM, from); putInt(TO, to) }
 }

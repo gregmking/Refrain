@@ -232,6 +232,7 @@ private val Libraries = listOf(
     "Dagger and Hilt" to "Apache License 2.0",
     "Guava" to "Apache License 2.0",
     "Coil" to "Apache License 2.0",
+    "Reorderable (Calvin Liang)" to "Apache License 2.0",
     "Material Symbols" to "Apache License 2.0",
     "MaterialKolor" to "MIT License; based on Material Color Utilities, Apache License 2.0",
     "Google Sans Flex" to "SIL Open Font License 1.1",

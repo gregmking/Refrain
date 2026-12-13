@@ -163,6 +163,7 @@ fun NowPlayingScreen(
         }
     }
     var showLyrics by rememberSaveable { mutableStateOf(false) }
+    var showQueue by rememberSaveable { mutableStateOf(false) }
     val lyricsShown by animateFloatAsState(
         if (showLyrics) 1f else 0f, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "lyrics",
     )
@@ -184,6 +185,7 @@ fun NowPlayingScreen(
 
     AlbumTheme(seed, dark = if (edges != null) pageDark else null) {
     val c = MaterialTheme.colorScheme
+    if (showQueue) QueueSheet(player, onDismiss = { showQueue = false })
     // The cover's edges, left to right; animated with the scheme when the album changes.
     @Composable fun animated(color: Color?) = animateColorAsState(color ?: c.surface, Motion.color(), label = "edge").value
     val bottomStops = List(ArtEdges.STOPS) { animated(edges?.bottom?.stops?.getOrNull(it)) }
@@ -340,6 +342,16 @@ fun NowPlayingScreen(
                     modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 12.dp),
                 ) {
                     Icon(painterResource(AppIcons.Lyrics), contentDescription = stringResource(R.string.lyrics))
+                }
+                FilledIconButton(
+                    onClick = { showQueue = true },
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = Color.Black.copy(alpha = 0.32f),
+                        contentColor = Color.White,
+                    ),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 68.dp, top = 12.dp),
+                ) {
+                    Icon(painterResource(AppIcons.Queue), contentDescription = stringResource(R.string.queue))
                 }
                 FilledIconButton(
                     onClick = onCollapse,

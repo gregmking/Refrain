@@ -11,6 +11,9 @@ object AppIcons {
     @DrawableRes val Shuffle = R.drawable.ic_shuffle
     @DrawableRes val Repeat = R.drawable.ic_repeat
     @DrawableRes val RepeatOne = R.drawable.ic_repeat_one
+    @DrawableRes val Queue = R.drawable.ic_queue_music
+    @DrawableRes val DragHandle = R.drawable.ic_drag_handle
+    @DrawableRes val RemoveFromQueue = R.drawable.ic_playlist_remove
     @DrawableRes val Person = R.drawable.ic_person
     @DrawableRes val PersonFilled = R.drawable.ic_person_fill
     @DrawableRes val Album = R.drawable.ic_album

@@ -55,6 +55,13 @@
     <string name="shuffle_off">Shuffle off</string>
     <string name="turn_shuffle_on">Turn shuffle on</string>
     <string name="turn_shuffle_off">Turn shuffle off</string>
+    <string name="queue">Queue</string>
+    <string name="now_playing">Now playing</string>
+    <string name="up_next">Up next</string>
+    <string name="nothing_up_next">Nothing up next</string>
+    <string name="remove_from_queue">Remove from queue</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
     <string name="repeat_off">Repeat off</string>
     <string name="repeat_all">Repeat all</string>
     <string name="repeat_one">Repeat one</string>

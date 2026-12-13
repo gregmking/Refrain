@@ -39,6 +39,8 @@ fun MediaRow(
     leading: (@Composable () -> Unit)? = null,
     trailing: String? = null,
     titleColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
+    /** After the trailing text, such as a drag handle. */
+    action: (@Composable () -> Unit)? = null,
 ) {
     Surface(
         onClick = onClick,
@@ -74,6 +76,7 @@ fun MediaRow(
             if (trailing != null) {
                 Text(trailing, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            action?.invoke()
         }
     }
 }

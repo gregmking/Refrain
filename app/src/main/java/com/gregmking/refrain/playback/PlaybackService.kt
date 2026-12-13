@@ -182,6 +182,37 @@ class PlaybackService : MediaLibraryService() {
         player.setShuffleOrder(DefaultShuffleOrder(intArrayOf(current) + rest.toIntArray(), Random.nextLong()))
     }
 
+    /** The queue's window indices in the order they play, shuffled or not. */
+    private fun playOrder(): List<Int> {
+        val timeline = player.currentTimeline
+        val shuffle = player.shuffleModeEnabled
+        val order = ArrayList<Int>(timeline.windowCount)
+        var index = if (timeline.isEmpty) C.INDEX_UNSET else timeline.getFirstWindowIndex(shuffle)
+        while (index != C.INDEX_UNSET) {
+            order += index
+            index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, shuffle)
+        }
+        return order
+    }
+
+    /**
+     * Moves the song at play-order position [from] to [to]. Shuffled, the songs keep their places
+     * in the list and the shuffle order changes instead, so turning shuffle off still goes back
+     * to the album or list order.
+     */
+    private fun moveInQueue(from: Int, to: Int): Boolean {
+        val order = playOrder()
+        if (from !in order.indices || to !in order.indices) return false
+        if (from == to) return true
+        if (player.shuffleModeEnabled) {
+            val reordered = order.toMutableList().apply { add(to, removeAt(from)) }
+            player.setShuffleOrder(DefaultShuffleOrder(reordered.toIntArray(), Random.nextLong()))
+        } else {
+            player.moveMediaItem(from, to)
+        }
+        return true
+    }
+
     /**
      * With normalization on, measures the songs that haven't been yet: the current one first,
      * then the rest of the queue in the order it will play. Each takes about a second and is
@@ -338,6 +369,7 @@ class PlaybackService : MediaLibraryService() {
                 .add(SessionCommand(Commands.PLAY_CONTEXT, Bundle.EMPTY))
                 .add(SessionCommand(Commands.TOGGLE_SHUFFLE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.CYCLE_REPEAT, Bundle.EMPTY))
+                .add(SessionCommand(Commands.MOVE_IN_QUEUE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.RESTORE, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
@@ -366,6 +398,10 @@ class PlaybackService : MediaLibraryService() {
             Commands.TOGGLE_SHUFFLE -> {
                 player.shuffleModeEnabled = !player.shuffleModeEnabled
                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            Commands.MOVE_IN_QUEUE -> {
+                val moved = moveInQueue(args.getInt(QueueArgs.FROM, -1), args.getInt(QueueArgs.TO, -1))
+                Futures.immediateFuture(SessionResult(if (moved) SessionResult.RESULT_SUCCESS else SessionError.ERROR_BAD_VALUE))
             }
             Commands.CYCLE_REPEAT -> {
                 player.repeatMode = when (player.repeatMode) {
