@@ -70,6 +70,7 @@ fun SettingsScreen(
     val scan by vm.scan.collectAsStateWithLifecycle()
     val theme by vm.themeMode.collectAsStateWithLifecycle()
     val normalize by vm.normalizeVolume.collectAsStateWithLifecycle()
+    val lyricsOnline by vm.lyricsOnline.collectAsStateWithLifecycle()
     val haptics = rememberHaptics()
     val all = folders.orEmpty()
     val on = all.filter { it.enabled }
@@ -144,9 +145,19 @@ fun SettingsScreen(
             SettingRow(
                 icon = AppIcons.VolumeUp, title = "Volume normalization",
                 subtitle = "Plays every song at a similar loudness. Each song gets one fixed volume adjustment, with no compression.",
-                index = 0, count = 1,
+                index = 0, count = 2,
                 onClick = { toggle(!normalize) },
                 trailing = { CheckSwitch(normalize, toggle) },
+            )
+        }
+        item {
+            val toggle = { on: Boolean -> haptics.toggle(on); vm.setLyricsOnline(on); Unit }
+            SettingRow(
+                icon = AppIcons.Lyrics, title = "Look up lyrics online",
+                subtitle = "Finds lyrics on LRCLIB (lrclib.net) for songs that don't have them. Only the song's title, artist, album and length are sent.",
+                index = 1, count = 2,
+                onClick = { toggle(!lyricsOnline) },
+                trailing = { CheckSwitch(lyricsOnline, toggle) },
             )
         }
 

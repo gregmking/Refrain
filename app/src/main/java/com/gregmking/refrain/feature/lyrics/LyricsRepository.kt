@@ -46,6 +46,8 @@ data class LyricsRequest(
 sealed interface LyricsResult {
     data class Found(val lyrics: Lyrics) : LyricsResult
     data object NotFound : LyricsResult
+    /** Nothing in the file, and online lookups are turned off in Settings. */
+    data object LookupOff : LyricsResult
     data object Offline : LyricsResult
     data object Failed : LyricsResult
 }
@@ -53,7 +55,8 @@ sealed interface LyricsResult {
 /**
  * Lyrics, best first: synced lyrics embedded in the song file; then LRCLIB (lrclib.net, free,
  * no account), whose answers, including "none", are cached on the phone so each song is looked
- * up once; then plain embedded lyrics. Only artist, title, album and length are ever sent.
+ * up once; then plain embedded lyrics. Only artist, title, album and length are ever sent, and
+ * nothing at all while online lookups are off in Settings.
  */
 @Singleton
 class LyricsRepository @Inject constructor(@ApplicationContext private val context: Context) {
@@ -80,7 +83,7 @@ class LyricsRepository @Inject constructor(@ApplicationContext private val conte
         awaitClose { connectivity.unregisterNetworkCallback(callback) }
     }.distinctUntilChanged()
 
-    suspend fun load(song: LyricsRequest): LyricsResult = withContext(Dispatchers.IO) {
+    suspend fun load(song: LyricsRequest, lookUpOnline: Boolean): LyricsResult = withContext(Dispatchers.IO) {
         val embedded = song.uri?.let { embedded(it) }
         if (embedded is Lyrics.Synced) return@withContext LyricsResult.Found(embedded)
 
@@ -88,10 +91,11 @@ class LyricsRepository @Inject constructor(@ApplicationContext private val conte
         val cached = readCache(cacheFile)
         val remote: Entry = when {
             cached != null -> cached
+            !lookUpOnline -> return@withContext embedded?.let { LyricsResult.Found(it) } ?: LyricsResult.LookupOff
             !isOnline() -> return@withContext embedded?.let { LyricsResult.Found(it) } ?: LyricsResult.Offline
             else -> try {
-                fetch(song).also { writeCache(cacheFile, it) }
-            } catch (e: IOException) {
+                fetch(song).also { writeCache(cacheFile, it); trimCacheOnce() }
+            } catch (e: Exception) { // I/O, or an answer that isn't the JSON expected
                 Log.w(TAG, "LRCLIB lookup failed", e)
                 return@withContext embedded?.let { LyricsResult.Found(it) }
                     ?: if (isOnline()) LyricsResult.Failed else LyricsResult.Offline
@@ -196,7 +200,12 @@ class LyricsRepository @Inject constructor(@ApplicationContext private val conte
             connection.setRequestProperty("User-Agent", userAgent)
             connection.setRequestProperty("Accept", "application/json")
             return when (val code = connection.responseCode) {
-                HttpURLConnection.HTTP_OK -> connection.inputStream.bufferedReader().use { it.readText() }
+                HttpURLConnection.HTTP_OK -> connection.inputStream.use { body ->
+                    // Lyrics are a few KB; anything past the cap isn't a real answer.
+                    val bytes = body.readNBytes(MAX_RESPONSE_BYTES + 1)
+                    if (bytes.size > MAX_RESPONSE_BYTES) throw IOException("LRCLIB answer too large")
+                    String(bytes, Charsets.UTF_8)
+                }
                 HttpURLConnection.HTTP_NOT_FOUND -> null
                 else -> throw IOException("LRCLIB answered $code")
             }
@@ -238,14 +247,33 @@ class LyricsRepository @Inject constructor(@ApplicationContext private val conte
             .put("plain", entry.plain.orEmpty())
             .put("instrumental", entry.instrumental)
             .put("at", System.currentTimeMillis())
-        val temp = File(dir, "${file.name}.tmp")
-        temp.writeText(json.toString())
-        temp.renameTo(file)
+        val temp = File.createTempFile(file.name, ".tmp", dir)
+        try {
+            temp.writeText(json.toString())
+            temp.renameTo(file)
+        } finally {
+            temp.delete()
+        }
+    }
+
+    @Volatile private var trimmed = false
+
+    /** Keeps the cache to a few MB, dropping the songs looked up longest ago. Once per launch. */
+    private fun trimCacheOnce() {
+        if (trimmed) return
+        trimmed = true
+        val files = dir.listFiles().orEmpty()
+        files.filter { it.name.endsWith(".tmp") }.forEach { it.delete() }
+        val entries = files.filter { it.name.endsWith(".json") }
+        if (entries.size <= MAX_CACHED_SONGS) return
+        entries.sortedBy { it.lastModified() }.take(entries.size - MAX_CACHED_SONGS).forEach { it.delete() }
     }
 
     private companion object {
         const val TAG = "Lyrics"
         val LYRIC_KEYS = setOf("LYRICS", "UNSYNCEDLYRICS", "SYNCEDLYRICS", "UNSYNCED LYRICS")
         val RETRY_NOT_FOUND_MS = TimeUnit.DAYS.toMillis(7)
+        const val MAX_RESPONSE_BYTES = 1 shl 20
+        const val MAX_CACHED_SONGS = 5_000
     }
 }

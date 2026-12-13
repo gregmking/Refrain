@@ -66,6 +66,7 @@ fun LyricsView(
     when (state) {
         LyricsState.Loading -> Message(modifier, loading = true)
         LyricsState.NotFound -> Message(modifier, "No lyrics for this song", "LRCLIB doesn't have them yet.")
+        LyricsState.LookupOff -> Message(modifier, "No lyrics in this file", "Online lyrics are off in Settings.")
         LyricsState.Offline -> Message(modifier, "No internet connection", "Lyrics will load when you're back online.", onRetry)
         LyricsState.Failed -> Message(modifier, "Couldn't load lyrics", "LRCLIB didn't respond.", onRetry)
         is LyricsState.Found -> when (val lyrics = state.lyrics) {
