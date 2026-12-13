@@ -27,7 +27,7 @@ class TagReader @Inject constructor(@ApplicationContext private val context: Con
         }
     } catch (e: Exception) {
         // Corrupt or unreadable file: fall back to MediaStore's tags and the file name.
-        Log.w("TagReader", "Could not read tags from $uri: ${e.message}")
+        Log.w("TagReader", "Couldn't read a file's tags: ${e.message}")
         RawTags()
     }
 }

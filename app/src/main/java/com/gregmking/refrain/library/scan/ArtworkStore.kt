@@ -60,7 +60,7 @@ class ArtworkStore @Inject constructor(
             }
             key
         } catch (e: Exception) {
-            Log.w("ArtworkStore", "Failed to save art for $songUri", e)
+            Log.w("ArtworkStore", "Couldn't save a cover", e)
             null
         } finally {
             bitmap.recycle()

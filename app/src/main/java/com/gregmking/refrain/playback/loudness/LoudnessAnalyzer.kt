@@ -112,7 +112,7 @@ class LoudnessAnalyzer @Inject constructor(@ApplicationContext private val conte
             return done.await()
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            Log.w(TAG, "Couldn't measure $uri", e)
+            Log.w(TAG, "Couldn't measure a song", e)
             return null
         } finally {
             // Stopped on the callback thread itself, so a callback can never run mid-stop (a
