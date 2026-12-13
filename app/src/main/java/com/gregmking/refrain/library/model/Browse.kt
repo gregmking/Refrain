@@ -82,6 +82,16 @@ object Folders {
         return null
     }
 
+    /** Where browsing starts: the top, or below it while there's only a single folder and no songs. */
+    fun top(songs: List<SongEntity>): String {
+        var path = ""
+        while (true) {
+            val here = list(songs, path)
+            if (here.folders.size != 1 || here.songs.isNotEmpty()) return path
+            path = here.folders.single().path
+        }
+    }
+
     fun name(path: String): String = path.trimEnd('/').substringAfterLast('/')
 
     /** Track order where the tags have it, then file name, as a file manager would list them. */

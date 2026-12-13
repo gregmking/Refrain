@@ -24,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -41,11 +42,11 @@ class PlaylistsViewModel @Inject constructor(
     private val importer: PlaylistImporter,
 ) : ViewModel() {
     val playlists: StateFlow<List<PlaylistSummary>?> = userData.playlists.state(null)
-    val likedCount: StateFlow<Int> = userData.songs(SmartList.Liked).map { it.size }.state(0)
+    /** Song counts for the smart lists, by list. */
+    val smartCounts: StateFlow<Map<SmartList, Int>> = combine(SmartList.entries.map { list -> userData.songs(list).map { list to it.size } }) { it.toMap() }
+        .flowOn(Dispatchers.Default).state(emptyMap())
     val genreCount: StateFlow<Int?> = library.songs.map { Genres.all(it).size }.flowOn(Dispatchers.Default).state(null)
-    private val artByAlbum: StateFlow<Map<Long, String?>> = library.albums.map { a -> a.associate { it.id to it.artKey } }.state(emptyMap())
-
-    fun art(albumId: Long?): File? = albumId?.let { artByAlbum.value[it] }?.let(library::smallArt)
+    val covers: StateFlow<Covers> = library.covers().state(Covers())
 
     fun create(name: String, then: (Long) -> Unit = {}) = viewModelScope.launch { then(userData.createPlaylist(name)) }
 
@@ -88,9 +89,7 @@ class PlaylistViewModel @AssistedInject constructor(
         smart?.let { list -> userData.songs(list).map { songs -> songs.mapIndexed { i, s -> PlaylistTrack(s, i) } } }
             ?: userData.tracks(id)
         ).state(null)
-    private val artByAlbum: StateFlow<Map<Long, String?>> = library.albums.map { a -> a.associate { it.id to it.artKey } }.state(emptyMap())
-
-    fun art(albumId: Long): File? = artByAlbum.value[albumId]?.let(library::smallArt)
+    val covers: StateFlow<Covers> = library.covers().state(Covers())
 
     fun play() = playback.play(context)
     fun shuffle() = playback.play(context, shuffle = true)

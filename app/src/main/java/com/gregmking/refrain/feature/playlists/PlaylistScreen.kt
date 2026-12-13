@@ -1,6 +1,8 @@
 package com.gregmking.refrain.feature.playlists
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -63,6 +66,7 @@ fun PlaylistScreen(
 ) {
     val playlist by vm.playlist.collectAsStateWithLifecycle()
     val loaded by vm.tracks.collectAsStateWithLifecycle()
+    val covers by vm.covers.collectAsStateWithLifecycle()
     val actions = LocalMediaActions.current
     val now = LocalNowPlaying.current
     val haptics = rememberHaptics()
@@ -118,7 +122,7 @@ fun PlaylistScreen(
                     SmartList.Liked -> IconTile(AppIcons.FavoriteFilled, 160.dp)
                     SmartList.RecentlyAdded -> IconTile(AppIcons.NewReleases, 160.dp)
                     SmartList.RecentlyPlayed -> IconTile(AppIcons.History, 160.dp)
-                    null -> PlaylistArt(tracks.firstOrNull()?.let { vm.art(it.song.albumId) }, 160.dp)
+                    null -> PlaylistArt(covers[tracks.firstOrNull()?.song?.albumId], 160.dp)
                 }
                 Text(
                     title,
@@ -128,7 +132,7 @@ fun PlaylistScreen(
                 )
                 if (loaded != null) {
                     Text(
-                        listOf(count(R.plurals.song_count, tracks.size), runningTime(tracks.sumOf { it.song.durationMs }))
+                        listOfNotNull(count(R.plurals.song_count, tracks.size), tracks.takeIf { it.isNotEmpty() }?.let { runningTime(it.sumOf { t -> t.song.durationMs }) })
                             .joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -156,7 +160,7 @@ fun PlaylistScreen(
         }
         itemsIndexed(tracks, key = { _, t -> t.position }, contentType = { _, _ -> "track" }) { i, t ->
             val s = t.song
-            val art = vm.art(s.albumId)
+            val art = covers[s.albumId]
             val target = ActionTarget.Song(
                 s.id, s.albumId, s.artistId, s.title, s.artist, art,
                 playlist = if (editable) PlaylistSlot(vm.id, i) else null,
@@ -183,6 +187,9 @@ fun PlaylistScreen(
                             Box(
                                 Modifier
                                     .size(40.dp)
+                                    // The handle owns its touches: holding it before dragging mustn't
+                                    // count as a long press on the row, which opens the actions sheet.
+                                    .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() } }
                                     .draggableHandle(
                                         onDragStarted = { dragging = true; haptics.threshold() },
                                         onDragStopped = { dragging = false; save(); haptics.release() },

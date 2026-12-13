@@ -29,6 +29,7 @@ import com.gregmking.refrain.core.ui.runningTime
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalMediaActions
 import com.gregmking.refrain.feature.detail.DetailScaffold
+import com.gregmking.refrain.feature.playlists.Covers
 import com.gregmking.refrain.feature.playlists.IconTile
 import com.gregmking.refrain.feature.playlists.PlaylistArt
 import com.gregmking.refrain.library.db.SongEntity
@@ -39,6 +40,7 @@ import com.gregmking.refrain.library.model.Folders
 fun GenresScreen(contentPadding: PaddingValues, onBack: () -> Unit, onGenre: (Long) -> Unit, vm: GenresViewModel = hiltViewModel()) {
     val genres by vm.genres.collectAsStateWithLifecycle()
     val list = genres.orEmpty()
+    val covers by vm.covers.collectAsStateWithLifecycle()
     DetailScaffold(onBack, contentPadding) {
         item(contentType = "header") {
             PageHeader(
@@ -56,7 +58,7 @@ fun GenresScreen(contentPadding: PaddingValues, onBack: () -> Unit, onGenre: (Lo
                 count = list.size,
                 onClick = { onGenre(g.id) },
                 showArt = false,
-                leading = { PlaylistArt(vm.art(g.songs.firstOrNull()?.albumId), 56.dp) },
+                leading = { PlaylistArt(covers[g.songs.firstOrNull()?.albumId], 56.dp) },
                 modifier = Modifier.padding(horizontal = 12.dp),
             )
         }
@@ -73,17 +75,18 @@ fun GenreScreen(
 ) {
     val genre by vm.genre.collectAsStateWithLifecycle()
     val songs = genre?.songs.orEmpty()
+    val covers by vm.covers.collectAsStateWithLifecycle()
     DetailScaffold(onBack, contentPadding) {
         item(contentType = "header") {
             PageHeader(
-                tile = { PlaylistArt(vm.art(songs.firstOrNull()?.albumId), 160.dp) },
+                tile = { PlaylistArt(covers[songs.firstOrNull()?.albumId], 160.dp) },
                 title = genre?.name.orEmpty(),
                 subtitle = genre?.let { listOf(count(R.plurals.song_count, songs.size), runningTime(songs.sumOf { it.durationMs })).joinToString(" · ") },
                 onPlay = vm::play.takeIf { songs.isNotEmpty() },
                 onShuffle = vm::shuffle,
             )
         }
-        songRows(songs, vm::art, vm::playSong)
+        songRows(songs, covers, vm::playSong)
     }
 }
 
@@ -96,14 +99,17 @@ fun FolderScreen(
     onFolder: (String) -> Unit,
     vm: FolderViewModel = hiltViewModel<FolderViewModel, FolderViewModel.Factory>(key = "folder-$path") { it.create(path) },
 ) {
-    val listing by vm.listing.collectAsStateWithLifecycle()
-    val (contents, total) = listing ?: (null to 0)
+    val page by vm.page.collectAsStateWithLifecycle()
+    val shown = page?.path ?: path
+    val contents = page?.listing
+    val total = page?.total ?: 0
     val folders = contents?.folders.orEmpty()
+    val covers by vm.covers.collectAsStateWithLifecycle()
     DetailScaffold(onBack, contentPadding) {
         item(contentType = "header") {
             PageHeader(
                 tile = { IconTile(AppIcons.Folder, 160.dp) },
-                title = Folders.name(path).ifEmpty { stringResource(R.string.folders) },
+                title = Folders.name(shown).ifEmpty { stringResource(R.string.folders) },
                 subtitle = contents?.let {
                     listOfNotNull(
                         if (folders.isNotEmpty()) count(R.plurals.folder_count, folders.size) else null,
@@ -112,7 +118,7 @@ fun FolderScreen(
                 },
                 onPlay = vm::play.takeIf { total > 0 },
                 onShuffle = vm::shuffle,
-                path = path.trimEnd('/').takeIf { it.contains('/') },
+                path = shown.trimEnd('/').takeIf { it.contains('/') },
             )
         }
         itemsIndexed(folders, key = { _, f -> "folder-${f.path}" }) { i, f ->
@@ -130,7 +136,7 @@ fun FolderScreen(
         if (folders.isNotEmpty() && contents?.songs?.isNotEmpty() == true) {
             item(key = "gap") { androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 16.dp)) }
         }
-        songRows(contents?.songs.orEmpty(), vm::art, vm::playSong)
+        songRows(contents?.songs.orEmpty(), covers, vm::playSong)
     }
 }
 
@@ -177,11 +183,11 @@ private fun PageHeader(
 }
 
 /** Song rows with covers; a tap plays from that song, a long press opens the actions sheet. */
-private fun LazyListScope.songRows(songs: List<SongEntity>, art: (Long?) -> java.io.File?, play: (Long) -> Unit) {
+private fun LazyListScope.songRows(songs: List<SongEntity>, covers: Covers, play: (Long) -> Unit) {
     itemsIndexed(songs, key = { _, s -> "song-${s.id}" }) { i, s ->
         val actions = LocalMediaActions.current
         val now = LocalNowPlaying.current
-        val cover = art(s.albumId)
+        val cover = covers[s.albumId]
         MediaRow(
             title = s.title,
             subtitle = s.artist,

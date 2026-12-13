@@ -38,6 +38,14 @@ class BrowseTest {
     }
 
     @Test
+    fun top_skipsLoneFolders_untilThereIsAChoice() {
+        assertEquals("Music/", Folders.top(listOf(song(1, "Music/A/"), song(2, "Music/B/"))))
+        assertEquals("Music/A/", Folders.top(listOf(song(1, "Music/A/X/"), song(2, "Music/A/Y/"))))
+        assertEquals("", Folders.top(listOf(song(1, "Music/"), song(2, "Podcasts/"))))
+        assertEquals("Music/", Folders.top(listOf(song(1, "Music/"))))
+    }
+
+    @Test
     fun pathOf_findsAncestorFolders() {
         val songs = listOf(song(1, "Music/A/X/"))
         assertEquals("Music/A/", Folders.pathOf(songs, Folders.id("Music/A/")))

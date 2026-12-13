@@ -2,6 +2,8 @@ package com.gregmking.refrain.feature.browse
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gregmking.refrain.feature.playlists.Covers
+import com.gregmking.refrain.feature.playlists.covers
 import com.gregmking.refrain.library.LibraryRepository
 import com.gregmking.refrain.library.model.FolderListing
 import com.gregmking.refrain.library.model.Folders
@@ -20,15 +22,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import java.io.File
 import javax.inject.Inject
 
 /** Album covers by album id, for rows that show a song's or a genre's art. */
-abstract class ArtViewModel(private val library: LibraryRepository) : ViewModel() {
-    private val artByAlbum: StateFlow<Map<Long, String?>> =
-        library.albums.map { a -> a.associate { it.id to it.artKey } }.state(emptyMap())
-
-    fun art(albumId: Long?): File? = albumId?.let { artByAlbum.value[it] }?.let(library::smallArt)
+abstract class ArtViewModel(library: LibraryRepository) : ViewModel() {
+    val covers: StateFlow<Covers> by lazy { library.covers().state(Covers()) }
 
     protected fun <T> Flow<T>.state(initial: T) = stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
 }
@@ -56,21 +54,26 @@ class GenreViewModel @AssistedInject constructor(
     @AssistedFactory interface Factory { fun create(id: Long): GenreViewModel }
 }
 
+data class FolderPage(val path: String, val listing: FolderListing, val total: Int)
+
 @HiltViewModel(assistedFactory = FolderViewModel.Factory::class)
 class FolderViewModel @AssistedInject constructor(
     @Assisted val path: String,
     library: LibraryRepository,
     private val playback: PlayerConnection,
 ) : ArtViewModel(library) {
-    /** The folder's contents, and how many songs are in it and below. */
-    val listing: StateFlow<Pair<FolderListing, Int>?> = library.songs
-        .map { songs -> Folders.list(songs, path) to songs.count { it.relativePath.startsWith(path) } }
+    /** The folder shown (the top skips past a lone folder), its contents, and how many songs are in it and below. */
+    val page: StateFlow<FolderPage?> = library.songs
+        .map { songs ->
+            val shown = if (path.isEmpty()) Folders.top(songs) else path
+            FolderPage(shown, Folders.list(songs, shown), songs.count { it.relativePath.startsWith(shown) })
+        }
         .flowOn(Dispatchers.Default).state(null)
 
-    private val context = PlayContext.Folder(Folders.id(path))
-    fun play() = playback.play(context)
-    fun shuffle() = playback.play(context, shuffle = true)
-    fun playSong(songId: Long) = playback.play(context, startSongId = songId)
+    private fun context() = PlayContext.Folder(Folders.id(page.value?.path ?: path))
+    fun play() = playback.play(context())
+    fun shuffle() = playback.play(context(), shuffle = true)
+    fun playSong(songId: Long) = playback.play(context(), startSongId = songId)
 
     @AssistedFactory interface Factory { fun create(path: String): FolderViewModel }
 }

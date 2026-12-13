@@ -70,7 +70,8 @@ fun PlaylistsTab(
 ) {
     val genres by vm.genreCount.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
-    val liked by vm.likedCount.collectAsStateWithLifecycle()
+    val counts by vm.smartCounts.collectAsStateWithLifecycle()
+    val covers by vm.covers.collectAsStateWithLifecycle()
     val scan by library.scan.collectAsStateWithLifecycle()
     val snackbars = LocalSnackbars.current
     val scope = rememberCoroutineScope()
@@ -120,7 +121,7 @@ fun PlaylistsTab(
         itemsIndexed(smart, key = { _, s -> "smart-${s.first}" }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { i, (list, icon, label) ->
             MediaRow(
                 title = stringResource(label),
-                subtitle = if (list == SmartList.Liked) count(R.plurals.song_count, liked) else null,
+                subtitle = counts[list]?.let { count(R.plurals.song_count, it) },
                 index = i,
                 count = smart.size,
                 onClick = { onPlaylist(list.id) },
@@ -211,7 +212,7 @@ fun PlaylistsTab(
                 count = list.size,
                 onClick = { onPlaylist(p.playlist.id) },
                 showArt = false,
-                leading = { PlaylistArt(vm.art(p.firstAlbumId), 56.dp) },
+                leading = { PlaylistArt(covers[p.firstAlbumId], 56.dp) },
             )
         }
     }

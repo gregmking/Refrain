@@ -45,6 +45,7 @@ import kotlinx.coroutines.launch
 fun AddToPlaylistSheet(target: ActionTarget, onDismiss: () -> Unit, onDone: (String) -> Unit) {
     val vm: PlaylistsViewModel = hiltViewModel()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
+    val covers by vm.covers.collectAsStateWithLifecycle()
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var naming by rememberSaveable { mutableStateOf(false) }
@@ -95,7 +96,7 @@ fun AddToPlaylistSheet(target: ActionTarget, onDismiss: () -> Unit, onDone: (Str
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    PlaylistArt(vm.art(p.firstAlbumId), 48.dp)
+                    PlaylistArt(covers[p.firstAlbumId], 48.dp)
                     Column(Modifier.weight(1f)) {
                         Text(p.playlist.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
