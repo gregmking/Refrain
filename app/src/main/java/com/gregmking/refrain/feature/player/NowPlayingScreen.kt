@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
@@ -32,7 +34,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.Icon
@@ -54,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -63,6 +68,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -104,6 +110,7 @@ import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.lyrics.LyricsRequest
 import com.gregmking.refrain.feature.lyrics.LyricsView
 import com.gregmking.refrain.feature.lyrics.LyricsViewModel
+import com.gregmking.refrain.navigation.WIDE_WINDOW
 import com.gregmking.refrain.playback.PlayContext
 import com.gregmking.refrain.playback.PlaybackExtras
 
@@ -211,185 +218,116 @@ fun NowPlayingScreen(
     }
 
     CompositionLocalProvider(LocalContentColor provides c.onSurface) {
-    Column(
-        modifier
-            .fillMaxSize()
-            .onGloballyPositioned { pageInRoot = it.positionInRoot() }
-            .drawBehind {
-                drawRect(c.surface)
-                val art = artInRoot.translate(-pageInRoot)
-                if (art.isEmpty) return@drawBehind
-                // Above the cover: its top edge carried up under the status bar, behind the veil.
-                if (art.top > 0f) {
-                    val area = Size(size.width, art.top)
-                    drawRect(edgeBrush(topStops, art.left, art.right), size = area)
-                    drawRect(
-                        Brush.verticalGradient(
-                            0f to veil.copy(alpha = VEIL_TOP), 1f to veil.copy(alpha = VEIL_EDGE),
-                            endY = art.top,
-                        ),
-                        size = area,
-                    )
-                }
-                // Below the cover: its bottom edge carried straight down. The slices first settle
-                // into the edge's overall color, so no single detail streaks the page, then that
-                // fades into the page by the time it reaches the title.
-                val top = art.bottom
-                val bottom = maxOf(belowTop + EDGE_INTO_TEXT.toPx(), top + MIN_EDGE_FADE.toPx())
-                val area = Size(size.width, bottom - top)
-                val at = Offset(0f, top)
-                drawRect(edgeBrush(bottomStops, art.left, art.right), topLeft = at, size = area)
-                drawRect(
-                    Brush.verticalGradient(
-                        0f to bottomAverage.copy(alpha = 0f),
-                        0.45f to bottomAverage.copy(alpha = 0.85f),
-                        0.7f to bottomAverage,
-                        startY = top, endY = bottom,
-                    ),
-                    topLeft = at, size = area,
-                )
-                drawRect(
-                    Brush.verticalGradient(
-                        0f to c.surface.copy(alpha = 0f),
-                        0.25f to c.surface.copy(alpha = 0.08f),
-                        0.55f to c.surface.copy(alpha = 0.45f),
-                        0.8f to c.surface.copy(alpha = 0.85f),
-                        1f to c.surface,
-                        startY = top, endY = bottom,
-                    ),
-                    topLeft = at, size = area,
-                )
-                // Lyrics: everything behind the controls goes under one page-colored scrim.
-                if (lyricsShown > 0f) drawRect(c.surface.copy(alpha = LYRICS_SCRIM * lyricsShown))
-            },
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        // The cover starts below the status bar, full width and square, never cropped or altered.
-        // When the controls need more room (a title on two lines), the cover keeps its size and
-        // reaches up to ART_OVERLAP under the text, into its own faded bottom edge, rather than
-        // shrinking and leaving bars at its sides. Only on a screen too short even for that does
-        // it shrink to fit.
-        Column(Modifier.weight(1f, fill = false).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-            BoxWithConstraints(Modifier.weight(1f, fill = false).fillMaxWidth()) {
-            val side = minOf(maxWidth, maxHeight + ART_OVERLAP)
-            val underText = (side - maxHeight).coerceAtLeast(0.dp)
-            Box(
+    BoxWithConstraints(modifier.fillMaxSize()) {
+    val wide = maxWidth > maxHeight && maxWidth >= WIDE_WINDOW
+    // The cover with its buttons, and lyrics over it. [underText] is how far the cover reaches
+    // under the text below it, which the lyrics keep clear of.
+    val artPane: @Composable (side: Dp, shape: Shape, blend: Boolean, underText: Dp, boxModifier: Modifier) -> Unit = { side, shape, blend, underText, boxModifier ->
+        Box(boxModifier.size(side).clip(shape)) {
+            CoverArt(
+                artFile,
+                shape,
+                side,
+                if (lyricsShown > 0.01f) Modifier.blur(LYRICS_BLUR * lyricsShown) else Modifier,
+            )
+            // The cover's own edges ease into the colors above and below it: its last strip
+            // takes on the sampled bottom colors, its first strip the top colors and the veil.
+            // The rest of the cover is untouched.
+            if (blend) Spacer(
                 Modifier
-                    .wrapContentHeight(Alignment.Top, unbounded = true)
-                    .size(side)
-                    .onGloballyPositioned { artInRoot = Rect(it.positionInRoot(), it.size.toSize()) },
-            ) {
-                CoverArt(
-                    artFile,
-                    RectangleShape,
-                    side,
-                    if (lyricsShown > 0.01f) Modifier.blur(LYRICS_BLUR * lyricsShown) else Modifier,
-                )
-                // The cover's own edges ease into the colors above and below it: its last strip
-                // takes on the sampled bottom colors, its first strip the top colors and the veil.
-                // The rest of the cover is untouched.
-                Spacer(
-                    Modifier
-                        .matchParentSize()
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawBehind {
-                            val w = size.width
-                            val h = size.height
-                            val b = ART_BLEND_BOTTOM.toPx()
-                            drawRect(edgeBrush(bottomStops, 0f, w), topLeft = Offset(0f, h - b), size = Size(w, b))
-                            drawRect(
-                                Brush.verticalGradient(
-                                    0f to Color.Transparent,
-                                    0.5f to Color.Black.copy(alpha = 0.3f),
-                                    1f to Color.Black.copy(alpha = 0.9f),
-                                    startY = h - b, endY = h,
-                                ),
-                                topLeft = Offset(0f, h - b), size = Size(w, b), blendMode = BlendMode.DstIn,
-                            )
-                            val t = ART_BLEND_TOP.toPx()
-                            drawRect(edgeBrush(topStops, 0f, w), size = Size(w, t))
-                            drawRect(
-                                Brush.verticalGradient(
-                                    0f to Color.Black.copy(alpha = 0.85f),
-                                    1f to Color.Transparent,
-                                    endY = t,
-                                ),
-                                size = Size(w, t), blendMode = BlendMode.DstIn,
-                            )
-                            drawRect(
-                                Brush.verticalGradient(0f to veil.copy(alpha = VEIL_EDGE), 1f to veil.copy(alpha = 0f), endY = t),
-                                size = Size(w, t),
-                            )
-                        },
-                )
-                if (lyricsShown > 0f) {
-                    Box(Modifier.matchParentSize().graphicsLayer { alpha = lyricsShown }.background(c.surface.copy(alpha = LYRICS_SCRIM)))
-                    LyricsView(
-                        state = lyrics,
-                        positionMs = { progress.currentPositionMs },
-                        onSeek = { player.seekTo(it) },
-                        onRetry = lyricsVm::retry,
-                        modifier = Modifier.matchParentSize().padding(bottom = underText).graphicsLayer { alpha = lyricsShown },
-                    )
-                }
-                FilledIconToggleButton(
-                    checked = showLyrics,
-                    onCheckedChange = { haptics.toggle(it); showLyrics = it },
-                    colors = IconButtonDefaults.filledIconToggleButtonColors(
-                        containerColor = Color.Black.copy(alpha = 0.32f),
-                        contentColor = Color.White,
-                        checkedContainerColor = c.primary,
-                        checkedContentColor = c.onPrimary,
-                    ),
-                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 68.dp, top = 12.dp),
-                ) {
-                    Icon(painterResource(AppIcons.Lyrics), contentDescription = stringResource(R.string.lyrics))
-                }
-                FilledIconButton(
-                    onClick = { showQueue = true },
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = Color.Black.copy(alpha = 0.32f),
-                        contentColor = Color.White,
-                    ),
-                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 124.dp, top = 12.dp),
-                ) {
-                    Icon(painterResource(AppIcons.Queue), contentDescription = stringResource(R.string.queue))
-                }
-                NowPlayingMenu(
-                    song = remember(songId, metadata) {
-                        songId?.toLongOrNull()?.let { id ->
-                            ActionTarget.Song(
-                                id, metadata.albumId ?: 0, metadata.artistId ?: 0,
-                                metadata.title?.toString().orEmpty(), metadata.artist?.toString(), metadata.artFile,
-                            )
-                        }
+                    .matchParentSize()
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawBehind {
+                        val w = size.width
+                        val h = size.height
+                        val b = ART_BLEND_BOTTOM.toPx()
+                        drawRect(edgeBrush(bottomStops, 0f, w), topLeft = Offset(0f, h - b), size = Size(w, b))
+                        drawRect(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.5f to Color.Black.copy(alpha = 0.3f),
+                                1f to Color.Black.copy(alpha = 0.9f),
+                                startY = h - b, endY = h,
+                            ),
+                            topLeft = Offset(0f, h - b), size = Size(w, b), blendMode = BlendMode.DstIn,
+                        )
+                        val t = ART_BLEND_TOP.toPx()
+                        drawRect(edgeBrush(topStops, 0f, w), size = Size(w, t))
+                        drawRect(
+                            Brush.verticalGradient(
+                                0f to Color.Black.copy(alpha = 0.85f),
+                                1f to Color.Transparent,
+                                endY = t,
+                            ),
+                            size = Size(w, t), blendMode = BlendMode.DstIn,
+                        )
+                        drawRect(
+                            Brush.verticalGradient(0f to veil.copy(alpha = VEIL_EDGE), 1f to veil.copy(alpha = 0f), endY = t),
+                            size = Size(w, t),
+                        )
                     },
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = Color.Black.copy(alpha = 0.32f),
-                        contentColor = Color.White,
-                    ),
-                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 12.dp),
+            )
+            if (lyricsShown > 0f) {
+                Box(Modifier.matchParentSize().graphicsLayer { alpha = lyricsShown }.background(c.surface.copy(alpha = LYRICS_SCRIM)))
+                LyricsView(
+                    state = lyrics,
+                    positionMs = { progress.currentPositionMs },
+                    onSeek = { player.seekTo(it) },
+                    onRetry = lyricsVm::retry,
+                    modifier = Modifier.matchParentSize().padding(bottom = underText).graphicsLayer { alpha = lyricsShown },
                 )
-                FilledIconButton(
-                    onClick = onCollapse,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = Color.Black.copy(alpha = 0.32f),
-                        contentColor = Color.White,
-                    ),
-                    modifier = Modifier.padding(start = 12.dp, top = 12.dp),
-                ) {
-                    Icon(painterResource(AppIcons.KeyboardArrowDown), contentDescription = stringResource(R.string.collapse), modifier = Modifier.size(28.dp))
-                }
             }
+            FilledIconToggleButton(
+                checked = showLyrics,
+                onCheckedChange = { haptics.toggle(it); showLyrics = it },
+                colors = IconButtonDefaults.filledIconToggleButtonColors(
+                    containerColor = Color.Black.copy(alpha = 0.32f),
+                    contentColor = Color.White,
+                    checkedContainerColor = c.primary,
+                    checkedContentColor = c.onPrimary,
+                ),
+                modifier = Modifier.align(Alignment.TopEnd).padding(end = 68.dp, top = 12.dp),
+            ) {
+                Icon(painterResource(AppIcons.Lyrics), contentDescription = stringResource(R.string.lyrics))
+            }
+            FilledIconButton(
+                onClick = { showQueue = true },
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = Color.Black.copy(alpha = 0.32f),
+                    contentColor = Color.White,
+                ),
+                modifier = Modifier.align(Alignment.TopEnd).padding(end = 124.dp, top = 12.dp),
+            ) {
+                Icon(painterResource(AppIcons.Queue), contentDescription = stringResource(R.string.queue))
+            }
+            NowPlayingMenu(
+                song = remember(songId, metadata) {
+                    songId?.toLongOrNull()?.let { id ->
+                        ActionTarget.Song(
+                            id, metadata.albumId ?: 0, metadata.artistId ?: 0,
+                            metadata.title?.toString().orEmpty(), metadata.artist?.toString(), metadata.artFile,
+                        )
+                    }
+                },
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = Color.Black.copy(alpha = 0.32f),
+                    contentColor = Color.White,
+                ),
+                modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 12.dp),
+            )
+            FilledIconButton(
+                onClick = onCollapse,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = Color.Black.copy(alpha = 0.32f),
+                    contentColor = Color.White,
+                ),
+                modifier = Modifier.padding(start = 12.dp, top = 12.dp),
+            ) {
+                Icon(painterResource(AppIcons.KeyboardArrowDown), contentDescription = stringResource(R.string.collapse), modifier = Modifier.size(28.dp))
             }
         }
-
-        Column(
-            Modifier
-                .onGloballyPositioned { belowTop = it.positionInParent().y }
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
-        ) {
+    }
+    val controls: @Composable ColumnScope.() -> Unit = {
         val label = listOfNotNull(
             source.subtitle?.toString()?.takeIf { it.isNotBlank() },
             source.title?.toString()?.takeIf { it.isNotBlank() },
@@ -523,7 +461,109 @@ fun NowPlayingScreen(
             VolumeSlider(Modifier.weight(1f))
             OutputChip()
         }
+    }
+    if (wide) {
+        // Landscape on a wide window: the cover on the left, the controls beside it. The cover's
+        // colors don't bleed into the page here; that's made for a cover across the full width.
+        Row(
+            Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    drawRect(c.surface)
+                    if (lyricsShown > 0f) drawRect(c.surface.copy(alpha = LYRICS_SCRIM * lyricsShown))
+                }
+                .windowInsetsPadding(WindowInsets.safeDrawing),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().padding(24.dp), contentAlignment = Alignment.Center) {
+                artPane(minOf(maxWidth, maxHeight), RoundedCornerShape(28.dp), false, 0.dp, Modifier)
+            }
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                Column(Modifier.verticalScroll(rememberScrollState())) { controls() }
+            }
         }
+    } else {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { pageInRoot = it.positionInRoot() }
+                .drawBehind {
+                    drawRect(c.surface)
+                    val art = artInRoot.translate(-pageInRoot)
+                    if (art.isEmpty) return@drawBehind
+                    // Above the cover: its top edge carried up under the status bar, behind the veil.
+                    if (art.top > 0f) {
+                        val area = Size(size.width, art.top)
+                        drawRect(edgeBrush(topStops, art.left, art.right), size = area)
+                        drawRect(
+                            Brush.verticalGradient(
+                                0f to veil.copy(alpha = VEIL_TOP), 1f to veil.copy(alpha = VEIL_EDGE),
+                                endY = art.top,
+                            ),
+                            size = area,
+                        )
+                    }
+                    // Below the cover: its bottom edge carried straight down. The slices first settle
+                    // into the edge's overall color, so no single detail streaks the page, then that
+                    // fades into the page by the time it reaches the title.
+                    val top = art.bottom
+                    val bottom = maxOf(belowTop + EDGE_INTO_TEXT.toPx(), top + MIN_EDGE_FADE.toPx())
+                    val area = Size(size.width, bottom - top)
+                    val at = Offset(0f, top)
+                    drawRect(edgeBrush(bottomStops, art.left, art.right), topLeft = at, size = area)
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to bottomAverage.copy(alpha = 0f),
+                            0.45f to bottomAverage.copy(alpha = 0.85f),
+                            0.7f to bottomAverage,
+                            startY = top, endY = bottom,
+                        ),
+                        topLeft = at, size = area,
+                    )
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to c.surface.copy(alpha = 0f),
+                            0.25f to c.surface.copy(alpha = 0.08f),
+                            0.55f to c.surface.copy(alpha = 0.45f),
+                            0.8f to c.surface.copy(alpha = 0.85f),
+                            1f to c.surface,
+                            startY = top, endY = bottom,
+                        ),
+                        topLeft = at, size = area,
+                    )
+                    // Lyrics: everything behind the controls goes under one page-colored scrim.
+                    if (lyricsShown > 0f) drawRect(c.surface.copy(alpha = LYRICS_SCRIM * lyricsShown))
+                },
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            // The cover starts below the status bar, full width and square, never cropped or altered.
+            // When the controls need more room (a title on two lines), the cover keeps its size and
+            // reaches up to ART_OVERLAP under the text, into its own faded bottom edge, rather than
+            // shrinking and leaving bars at its sides. Only on a screen too short even for that does
+            // it shrink to fit.
+            Column(Modifier.weight(1f, fill = false).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+                BoxWithConstraints(Modifier.weight(1f, fill = false).fillMaxWidth()) {
+                val side = minOf(maxWidth, maxHeight + ART_OVERLAP)
+                val underText = (side - maxHeight).coerceAtLeast(0.dp)
+                artPane(
+                side, RectangleShape, true, underText,
+                Modifier
+                    .wrapContentHeight(Alignment.Top, unbounded = true)
+                    .onGloballyPositioned { artInRoot = Rect(it.positionInRoot(), it.size.toSize()) },
+            )
+                }
+            }
+
+            Column(
+                Modifier
+                    .onGloballyPositioned { belowTop = it.positionInParent().y }
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
+            ) {
+            controls()
+            }
+        }
+    }
     }
     }
     }

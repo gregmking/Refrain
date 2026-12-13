@@ -8,11 +8,13 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.Orientation
@@ -20,12 +22,22 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
@@ -170,6 +182,9 @@ private fun LibraryShell() {
     val haptics = rememberHaptics()
     val density = LocalDensity.current
     val screenHeight = LocalWindowInfo.current.containerSize.height.toFloat().coerceAtLeast(1f)
+    // Wide windows (landscape, unfolded, tablets) get a navigation rail at the side instead of
+    // the bar along the bottom, which would stretch four tabs across the whole width.
+    val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= WIDE_WINDOW
     val sheetOffset = remember { Animatable(if (nowPlaying) 0f else screenHeight) }
     val backProgress = remember { Animatable(0f) }
     val collapseLatch = remember(haptics) { ThresholdLatch { haptics.threshold() } }
@@ -283,8 +298,31 @@ private fun LibraryShell() {
         LocalNowPlaying provides nowPlayingSong,
     ) {
     Box(Modifier.fillMaxSize()) {
+    Row(Modifier.fillMaxSize()) {
+    AnimatedVisibility(
+        visible = wide && showNav,
+        enter = expandHorizontally(Motion.surface()),
+        exit = shrinkHorizontally(Motion.surface()),
+    ) {
+        NavigationRail(containerColor = MaterialTheme.colorScheme.page) {
+            Spacer(Modifier.weight(1f))
+            Tab.entries.forEach { tab ->
+                val selected = tab == currentTab
+                NavigationRailItem(
+                    selected = selected,
+                    onClick = { selectTab(tab) },
+                    icon = { Icon(painterResource(if (selected) tab.selectedIcon else tab.icon), contentDescription = null) },
+                    label = { Text(tab.label) },
+                    modifier = Modifier.padding(vertical = 4.dp),
+                )
+            }
+            Spacer(Modifier.weight(1f))
+        }
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.page,
+        // The rail already keeps clear of the side the system bars or cutout are on.
+        modifier = if (wide && showNav) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier,
         snackbarHost = { SnackbarHost(snackbars) },
         bottomBar = {
             AnimatedVisibility(
@@ -294,7 +332,7 @@ private fun LibraryShell() {
             ) {
               Column {
                 player?.let { MiniPlayer(it, seeds, expanded = nowPlaying, onOpen = { nowPlaying = true }) }
-                ShortNavigationBar {
+                if (!wide) ShortNavigationBar {
                     Tab.entries.forEach { tab ->
                         val selected = tab == currentTab
                         ShortNavigationBarItem(
@@ -357,6 +395,7 @@ private fun LibraryShell() {
                 entry<AlbumRoute> { key -> AlbumScreen(key.id, padding, onBack = ::pop, onArtist = { push(ArtistRoute(it)) }) }
             },
         )
+    }
     }
 
     // Now Playing covers the whole app, nav bar included. It moves by placement (offset), so
@@ -454,6 +493,9 @@ private fun LibraryShell() {
 }
 
 private const val PREDICTIVE_MS = 300
+
+/** From this width a window counts as wide (Material's "medium" size and up). */
+val WIDE_WINDOW = 600.dp
 
 /** A release faster than this closes (down) or keeps open (up) Now Playing: Material's sheet value. */
 private val SHEET_FLING_VELOCITY = 125.dp
