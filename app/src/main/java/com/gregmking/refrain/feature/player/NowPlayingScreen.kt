@@ -22,7 +22,6 @@ import com.gregmking.refrain.core.design.ArtEdges
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.runtime.CompositionLocalProvider
@@ -43,7 +42,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.animation.animateColorAsState
 import android.app.Activity
@@ -54,6 +52,9 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -181,7 +182,10 @@ fun NowPlayingScreen(
     val bottomAverage = animated(edges?.bottom?.average)
     // Protection for the status bar icons: a veil that lifts a light top or dims a dark one.
     val veil by animateColorAsState(if (lightTop) Color.White else Color.Black, Motion.color(), label = "veil")
-    var art by remember { mutableStateOf(Rect.Zero) }
+    // The cover's bounds and the page's origin, both in root coordinates: the cover can reach
+    // past its own slot (see below), so its parent's bounds don't tell where it is.
+    var artInRoot by remember { mutableStateOf(Rect.Zero) }
+    var pageInRoot by remember { mutableStateOf(Offset.Zero) }
     var belowTop by remember { mutableFloatStateOf(0f) }
 
     val sourceKind = source.extras?.getString(PlaybackExtras.CONTEXT_KIND)
@@ -196,8 +200,10 @@ fun NowPlayingScreen(
     Column(
         modifier
             .fillMaxSize()
+            .onGloballyPositioned { pageInRoot = it.positionInRoot() }
             .drawBehind {
                 drawRect(c.surface)
+                val art = artInRoot.translate(-pageInRoot)
                 if (art.isEmpty) return@drawBehind
                 // Above the cover: its top edge carried up under the status bar, behind the veil.
                 if (art.top > 0f) {
@@ -245,19 +251,25 @@ fun NowPlayingScreen(
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         // The cover starts below the status bar, full width and square, never cropped or altered.
-        // On a screen too short for that plus the controls, it shrinks to fit.
+        // When the controls need more room (a title on two lines), the cover keeps its size and
+        // reaches up to ART_OVERLAP under the text, into its own faded bottom edge, rather than
+        // shrinking and leaving bars at its sides. Only on a screen too short even for that does
+        // it shrink to fit.
         Column(Modifier.weight(1f, fill = false).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-            BoxWithConstraints(
+            BoxWithConstraints(Modifier.weight(1f, fill = false).fillMaxWidth()) {
+            val side = minOf(maxWidth, maxHeight + ART_OVERLAP)
+            val underText = (side - maxHeight).coerceAtLeast(0.dp)
+            Box(
                 Modifier
-                    .weight(1f, fill = false)
-                    .aspectRatio(1f)
-                    .onGloballyPositioned { art = it.boundsInParent().translate(0f, it.parentLayoutCoordinates?.positionInParent()?.y ?: 0f) },
+                    .wrapContentHeight(Alignment.Top, unbounded = true)
+                    .size(side)
+                    .onGloballyPositioned { artInRoot = Rect(it.positionInRoot(), it.size.toSize()) },
             ) {
                 CoverArt(
                     artFile,
                     RectangleShape,
-                    maxWidth,
+                    side,
                     if (lyricsShown > 0.01f) Modifier.blur(LYRICS_BLUR * lyricsShown) else Modifier,
                 )
                 // The cover's own edges ease into the colors above and below it: its last strip
@@ -304,7 +316,7 @@ fun NowPlayingScreen(
                         positionMs = { progress.currentPositionMs },
                         onSeek = { player.seekTo(it) },
                         onRetry = lyricsVm::retry,
-                        modifier = Modifier.matchParentSize().graphicsLayer { alpha = lyricsShown },
+                        modifier = Modifier.matchParentSize().padding(bottom = underText).graphicsLayer { alpha = lyricsShown },
                     )
                 }
                 FilledIconToggleButton(
@@ -330,6 +342,7 @@ fun NowPlayingScreen(
                 ) {
                     Icon(painterResource(AppIcons.KeyboardArrowDown), contentDescription = "Collapse", modifier = Modifier.size(28.dp))
                 }
+            }
             }
         }
 
@@ -474,6 +487,9 @@ private fun edgeBrush(stops: List<Color>, startX: Float, endX: Float) = Brush.ho
 
 /** How much of the cover's bottom eases into the colors below it. */
 private val ART_BLEND_BOTTOM = 72.dp
+
+/** How far the cover may reach under the title before it shrinks instead: more than one extra title line. */
+private val ART_OVERLAP = 48.dp
 /** How much of the cover's top eases into the status bar's colors. */
 private val ART_BLEND_TOP = 32.dp
 /** The status bar veil's strength at the screen's top edge and where it meets the cover. */
