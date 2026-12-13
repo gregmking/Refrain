@@ -239,7 +239,7 @@
     <string name="theme_system">System</string>
     <string name="settings_playback">Playback</string>
     <string name="volume_normalization">Volume normalization</string>
-    <string name="volume_normalization_summary">Plays every song at a similar loudness. Each song gets one fixed volume adjustment, with no compression.</string>
+    <string name="volume_normalization_summary">Plays every song at a similar loudness. Each song gets one fixed volume adjustment, with no compression. Uses ReplayGain tags when a song has them, and keeps an album\'s own levels when you play it in order.</string>
     <string name="lyrics_online">Look up lyrics online</string>
     <string name="lyrics_online_summary">Finds lyrics on LRCLIB (lrclib.net) for songs that don\'t have them. Only the song\'s title, artist, album and length are sent.</string>
     <string name="settings_about">About</string>

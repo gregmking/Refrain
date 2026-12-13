@@ -29,18 +29,28 @@ data class Loudness(val lufs: Double, val peakDb: Double) {
 }
 
 /**
- * Measured loudness by song, kept in a small file so every song is measured once, plus whether
+ * Each song's loudness, kept in small files so every song is looked at once, plus whether
  * normalization is on. Read from the audio thread, so everything here is thread-safe.
  *
- * Each measurement also records the file's size, and a gain is only used while the file still
- * has that size, so an edited or replaced file plays as it is until it's measured again.
+ * A song's ReplayGain tags are used when it has them; otherwise its measured loudness. Each
+ * entry also records the file's size, and is only used while the file still has that size, so
+ * an edited or replaced file plays as it is until it's looked at again.
  */
 @Singleton
 class LoudnessStore @Inject constructor(@ApplicationContext context: Context) {
     private val file = File(context.filesDir, "loudness.tsv")
     private val songs = ConcurrentHashMap<String, Pair<Long, Loudness>>()
+    private val tagsFile = File(context.filesDir, "replaygain.tsv")
+    private val tags = ConcurrentHashMap<String, Pair<Long, ReplayGain>>()
 
     @Volatile var enabled = false
+
+    /**
+     * The album playing in order, if one is: its songs use album gain, keeping the album's own
+     * loud and quiet tracks. Anything else (shuffle, a playlist, songs queued from elsewhere)
+     * uses track gain.
+     */
+    @Volatile var albumInOrder: Long? = null
 
     @Volatile private var loaded = false
 
@@ -66,6 +76,17 @@ class LoudnessStore @Inject constructor(@ApplicationContext context: Context) {
             } catch (e: Exception) {
                 Log.w(TAG, "Couldn't read the loudness file", e)
             }
+            try {
+                if (tagsFile.exists()) tagsFile.forEachLine { line ->
+                    val f = line.split('\t')
+                    if (f.size == 6) {
+                        val n = f.drop(2).map { it.toDoubleOrNull() }
+                        tags[f[0]] = f[1].toLong() to ReplayGain(n[0], n[1], n[2], n[3])
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Couldn't read the ReplayGain file", e)
+            }
         }
     }
 
@@ -77,11 +98,34 @@ class LoudnessStore @Inject constructor(@ApplicationContext context: Context) {
         tmp.renameTo(file)
     }
 
-    /** The linear gain that normalizes a song, or 1 if it hasn't been measured (as this file) yet. */
-    fun measuredGain(mediaId: String?, fileSize: Long?): Float {
-        val (size, loudness) = mediaId?.let { songs[it] } ?: return 1f
-        if (fileSize != null && fileSize != size) return 1f
-        return 10.0.pow(loudness.gainDb / 20).toFloat()
+    /**
+     * The linear gain that normalizes a song: from its ReplayGain tags (album gain if [albumId]
+     * is the album playing in order), else from measuring it, else 1 if neither is known yet.
+     */
+    fun gain(mediaId: String?, fileSize: Long?, albumId: Long?): Float {
+        mediaId ?: return 1f
+        val db = tags[mediaId]?.takeIf { fileSize == null || it.first == fileSize }?.second
+            ?.gainDb(album = albumId != null && albumId == albumInOrder)
+            ?: songs[mediaId]?.takeIf { fileSize == null || it.first == fileSize }?.second?.gainDb
+            ?: return 1f
+        return 10.0.pow(db / 20).toFloat()
+    }
+
+    /** Whether a song's tags haven't been read yet (or were read from a file of a different size). */
+    fun needsTags(mediaId: String, fileSize: Long) = tags[mediaId]?.first != fileSize
+
+    /** Whether a song has a ReplayGain gain to use, so needn't be measured. */
+    fun hasTagGain(mediaId: String) = tags[mediaId]?.second?.isEmpty == false
+
+    @Synchronized
+    fun putTags(mediaId: String, fileSize: Long, rg: ReplayGain) {
+        tags[mediaId] = fileSize to rg
+        try {
+            val v = listOf(rg.trackGain, rg.trackPeak, rg.albumGain, rg.albumPeak).joinToString("\t") { it?.toString().orEmpty() }
+            tagsFile.appendText("$mediaId\t$fileSize\t$v\n")
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't save a song's ReplayGain", e)
+        }
     }
 
     /** Whether a song's measurement is missing or was taken from a file of a different size. */

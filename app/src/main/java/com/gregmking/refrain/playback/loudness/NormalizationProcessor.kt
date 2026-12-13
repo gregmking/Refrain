@@ -40,7 +40,12 @@ class NormalizationProcessor(private val store: LoudnessStore) : BaseAudioProces
 
     override fun onFlush(metadata: StreamMetadata) {
         val item = mediaItemOf(metadata)
-        songGain = store.measuredGain(item?.mediaId, item?.mediaMetadata?.extras?.getLong(PlaybackExtras.FILE_SIZE)?.takeIf { it > 0 })
+        val extras = item?.mediaMetadata?.extras
+        songGain = store.gain(
+            item?.mediaId,
+            extras?.getLong(PlaybackExtras.FILE_SIZE)?.takeIf { it > 0 },
+            extras?.getLong(PlaybackExtras.ALBUM_ID)?.takeIf { it != 0L },
+        )
         gain = target() // a new song or a seek: no glide
     }
 

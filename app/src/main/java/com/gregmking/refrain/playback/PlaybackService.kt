@@ -38,6 +38,7 @@ import com.gregmking.refrain.library.UserDataRepository
 import com.gregmking.refrain.playback.loudness.LoudnessAnalyzer
 import com.gregmking.refrain.playback.loudness.LoudnessStore
 import com.gregmking.refrain.playback.loudness.NormalizationProcessor
+import com.gregmking.refrain.playback.loudness.ReplayGainReader
 import com.gregmking.refrain.settings.LastSession
 import com.gregmking.refrain.settings.SettingsRepository
 import dagger.hilt.android.AndroidEntryPoint
@@ -70,6 +71,7 @@ class PlaybackService : MediaLibraryService() {
     @Inject lateinit var settings: SettingsRepository
     @Inject lateinit var loudness: LoudnessStore
     @Inject lateinit var analyzer: LoudnessAnalyzer
+    @Inject lateinit var replayGain: ReplayGainReader
     @Inject lateinit var queueStore: QueueStore
     @Inject lateinit var userData: UserDataRepository
 
@@ -324,8 +326,17 @@ class PlaybackService : MediaLibraryService() {
         return true
     }
 
+    /** An album playing unshuffled gets album gain; see [LoudnessStore.albumInOrder]. */
+    private fun updateAlbumInOrder() {
+        val extras = player.playlistMetadata.extras
+        loudness.albumInOrder = extras?.takeIf {
+            !player.shuffleModeEnabled && it.getString(PlaybackExtras.CONTEXT_KIND) == PlayContext.KIND_ALBUM
+        }?.getLong(PlaybackExtras.CONTEXT_ID)
+    }
+
     /**
-     * With normalization on, measures the songs that haven't been yet: the current one first,
+     * With normalization on, reads ReplayGain tags for songs not yet looked at, and measures
+     * the ones without tags: the current one first,
      * then the rest of the queue in the order it will play. Each takes about a second and is
      * remembered, so a library is measured once, a little at a time, as it's listened to.
      */
@@ -344,7 +355,13 @@ class PlaybackService : MediaLibraryService() {
             for (item in order) {
                 val uri = item.localConfiguration?.uri ?: continue
                 val size = analyzer.fileSize(uri) ?: continue
-                if (!loudness.needs(item.mediaId, size)) continue
+                if (loudness.needsTags(item.mediaId, size)) {
+                    replayGain.read(uri)?.let { rg ->
+                        loudness.putTags(item.mediaId, size, rg)
+                        if (!rg.isEmpty) Log.i("Loudness", "Song ${item.mediaId}: ReplayGain $rg")
+                    }
+                }
+                if (loudness.hasTagGain(item.mediaId) || !loudness.needs(item.mediaId, size)) continue
                 val started = SystemClock.elapsedRealtime()
                 val measured = analyzer.measure(uri) ?: continue
                 loudness.put(item.mediaId, size, measured)
@@ -420,7 +437,10 @@ class PlaybackService : MediaLibraryService() {
             scope.launch { settings.setRepeatMode(repeatMode) }
         }
 
+        override fun onPlaylistMetadataChanged(mediaMetadata: MediaMetadata) = updateAlbumInOrder()
+
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            updateAlbumInOrder()
             if (shuffleModeEnabled) shuffleOrRestoreOrder()
             updateMediaButtons()
             save()
