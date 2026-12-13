@@ -19,6 +19,10 @@ sealed interface Route : NavKey
 @Serializable data class AlbumRoute(val id: Long) : Route
 /** A playlist, or with a negative id a smart list. */
 @Serializable data class PlaylistRoute(val id: Long) : Route
+@Serializable data object GenresRoute : Route
+@Serializable data class GenreRoute(val id: Long) : Route
+/** A folder by its relative path ("Music/Band/"); "" is the top. */
+@Serializable data class FolderRoute(val path: String) : Route
 
 /** The bottom-nav tabs, in order. Artists is where the app opens. */
 enum class Tab(

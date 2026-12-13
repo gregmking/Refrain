@@ -12,6 +12,8 @@ import com.gregmking.refrain.library.UserDataRepository
 import com.gregmking.refrain.library.db.AlbumEntity
 import com.gregmking.refrain.library.db.RefrainDatabase
 import com.gregmking.refrain.library.db.SongEntity
+import com.gregmking.refrain.library.model.Folders
+import com.gregmking.refrain.library.model.Genres
 import com.gregmking.refrain.library.model.Sorting
 import com.gregmking.refrain.library.scan.ArtworkStore
 import com.gregmking.refrain.settings.SettingsRepository
@@ -43,6 +45,10 @@ class QueueBuilder @Inject constructor(
             is PlayContext.Artist -> db.songs().observeForArtist(playContext.id).first()
             is PlayContext.Playlist -> SmartList.of(playContext.id)?.let { userData.songs(it).first() }
                 ?: userData.playlistSongs(playContext.id)
+            is PlayContext.Genre -> Genres.all(db.songs().getAll()).firstOrNull { it.id == playContext.id }?.songs.orEmpty()
+            is PlayContext.Folder -> db.songs().getAll().let { all ->
+                Folders.pathOf(all, playContext.id)?.let { Folders.songsUnder(all, it) }.orEmpty()
+            }
         }
         // Each album's cover is looked up once, not once per song.
         val art = HashMap<Long, Uri?>()
@@ -69,6 +75,10 @@ class QueueBuilder @Inject constructor(
                 SmartList.RecentlyPlayed -> R.string.playing_from to context.getString(R.string.recently_played)
                 null -> R.string.playing_from_playlist to (userData.playlistName(playContext.id) ?: "")
             }
+            is PlayContext.Genre -> R.string.playing_from_genre to
+                (Genres.all(db.songs().getAll()).firstOrNull { it.id == playContext.id }?.name ?: "")
+            is PlayContext.Folder -> R.string.playing_from_folder to
+                (Folders.pathOf(db.songs().getAll(), playContext.id)?.let(Folders::name)?.ifEmpty { null } ?: context.getString(R.string.folders))
         }
         MediaMetadata.Builder()
             .setTitle(name)

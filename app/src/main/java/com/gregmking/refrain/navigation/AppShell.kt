@@ -80,6 +80,9 @@ import com.gregmking.refrain.feature.actions.MediaActionsSheet
 import com.gregmking.refrain.feature.actions.SongInfoSheet
 import com.gregmking.refrain.feature.actions.SongToolsViewModel
 import com.gregmking.refrain.feature.actions.rememberSongDelete
+import com.gregmking.refrain.feature.browse.FolderScreen
+import com.gregmking.refrain.feature.browse.GenreScreen
+import com.gregmking.refrain.feature.browse.GenresScreen
 import com.gregmking.refrain.feature.detail.AlbumScreen
 import com.gregmking.refrain.feature.detail.ArtistScreen
 import com.gregmking.refrain.feature.library.AlbumsTab
@@ -335,7 +338,16 @@ private fun LibraryShell() {
                 entry<ArtistsRoute> { ArtistsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }, { push(ArtistRoute(it)) }) }
                 entry<AlbumsRoute> { AlbumsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }, { push(AlbumRoute(it)) }) }
                 entry<SongsRoute> { SongsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }) }
-                entry<PlaylistsRoute> { PlaylistsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }, { push(PlaylistRoute(it)) }) }
+                entry<PlaylistsRoute> {
+                    PlaylistsTab(
+                        library, padding, { push(SearchRoute) }, { push(SettingsRoute) }, { push(PlaylistRoute(it)) },
+                        onGenres = { push(GenresRoute) },
+                        onFolders = { push(FolderRoute("")) },
+                    )
+                }
+                entry<GenresRoute> { GenresScreen(padding, onBack = ::pop, onGenre = { push(GenreRoute(it)) }) }
+                entry<GenreRoute> { key -> GenreScreen(key.id, padding, onBack = ::pop) }
+                entry<FolderRoute> { key -> FolderScreen(key.path, padding, onBack = ::pop, onFolder = { push(FolderRoute(it)) }) }
                 entry<PlaylistRoute> { key -> PlaylistScreen(key.id, padding, onBack = ::pop) }
                 entry<SearchRoute> { SearchScreen(onBack = ::pop, onArtist = { push(ArtistRoute(it)) }, onAlbum = { push(AlbumRoute(it)) }) }
                 entry<SettingsRoute> { SettingsScreen(onBack = ::pop, onFolders = { push(FoldersRoute) }, onLicenses = { push(LicensesRoute) }) }

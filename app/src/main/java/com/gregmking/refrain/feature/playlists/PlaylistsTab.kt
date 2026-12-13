@@ -64,8 +64,11 @@ fun PlaylistsTab(
     onSearch: () -> Unit,
     onSettings: () -> Unit,
     onPlaylist: (Long) -> Unit,
+    onGenres: () -> Unit,
+    onFolders: () -> Unit,
     vm: PlaylistsViewModel = hiltViewModel(),
 ) {
+    val genres by vm.genreCount.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val liked by vm.likedCount.collectAsStateWithLifecycle()
     val scan by library.scan.collectAsStateWithLifecycle()
@@ -123,6 +126,35 @@ fun PlaylistsTab(
                 onClick = { onPlaylist(list.id) },
                 showArt = false,
                 leading = { IconTile(icon, 56.dp) },
+            )
+        }
+        item(key = "browse", span = { GridItemSpan(maxLineSpan) }) {
+            Text(
+                stringResource(R.string.browse),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(start = 8.dp, top = 24.dp, bottom = 12.dp).semantics { heading() },
+            )
+        }
+        item(key = "genres", span = { GridItemSpan(maxLineSpan) }) {
+            MediaRow(
+                title = stringResource(R.string.genres),
+                subtitle = genres?.let { count(R.plurals.genre_count, it) },
+                index = 0,
+                count = 2,
+                onClick = onGenres,
+                showArt = false,
+                leading = { IconTile(AppIcons.Genre, 56.dp) },
+            )
+        }
+        item(key = "folders", span = { GridItemSpan(maxLineSpan) }) {
+            MediaRow(
+                title = stringResource(R.string.folders),
+                subtitle = stringResource(R.string.browse_folders_summary),
+                index = 1,
+                count = 2,
+                onClick = onFolders,
+                showArt = false,
+                leading = { IconTile(AppIcons.Folder, 56.dp) },
             )
         }
         item(key = "yours", span = { GridItemSpan(maxLineSpan) }) {

@@ -1,0 +1,90 @@
+package com.gregmking.refrain.library.model
+
+import com.gregmking.refrain.library.db.SongEntity
+
+data class Genre(val id: Long, val name: String, val songs: List<SongEntity>)
+
+/**
+ * Genres from the genre tag. A tag can hold several, separated by ";" (or the null and "|"
+ * separators some taggers write); "/" isn't split on, since names like "Hip-Hop/Rap" use it.
+ * Spelling differences in case and spacing count as the same genre.
+ */
+object Genres {
+    private val numeric = Regex("^\\((\\d+)\\)")
+
+    fun split(raw: String?): List<String> = raw.orEmpty()
+        .split(';', '\u0000', '|')
+        .map { it.replace(numeric, "").trim().replace(Regex("\\s+"), " ") }
+        .filter { it.isNotEmpty() && it.any(Char::isLetter) }
+        .distinctBy { it.lowercase() }
+
+    fun id(name: String): Long = TagNormalizer.stableId("genre:" + name.lowercase())
+
+    /** Every genre, by name, each with its songs by artist, album and track. */
+    fun all(songs: List<SongEntity>): List<Genre> {
+        val names = HashMap<String, String>()
+        val members = HashMap<String, MutableList<SongEntity>>()
+        for (s in songs) for (g in split(s.genre)) {
+            val key = g.lowercase()
+            names.putIfAbsent(key, g)
+            members.getOrPut(key) { ArrayList() } += s
+        }
+        return members.map { (key, list) -> Genre(id(key), names.getValue(key), Sorting.songs(list, SongSort.Album)) }
+            .sortedBy { TagNormalizer.sortKey(it.name) }
+    }
+}
+
+data class FolderEntry(val path: String, val name: String, val songCount: Int)
+
+/** One folder's contents: its subfolders (with every song below each) and the songs directly in it. */
+data class FolderListing(val folders: List<FolderEntry>, val songs: List<SongEntity>)
+
+/**
+ * Folders as the files are laid out, from each song's relative path ("Music/Band/Album/").
+ * The root is "".
+ */
+object Folders {
+    fun id(path: String): Long = TagNormalizer.stableId("folder:$path")
+
+    fun list(songs: List<SongEntity>, path: String): FolderListing {
+        val counts = HashMap<String, Int>()
+        val here = ArrayList<SongEntity>()
+        for (s in songs) {
+            val rel = s.relativePath
+            if (rel == path) here += s
+            else if (rel.startsWith(path)) {
+                val child = path + rel.substring(path.length).substringBefore('/') + "/"
+                counts[child] = (counts[child] ?: 0) + 1
+            }
+        }
+        val folders = counts.map { (p, n) -> FolderEntry(p, name(p), n) }.sortedBy { TagNormalizer.sortKey(it.name) }
+        return FolderListing(folders, sortedInFolder(here))
+    }
+
+    /** Every song in [path] and below, folder by folder. */
+    fun songsUnder(songs: List<SongEntity>, path: String): List<SongEntity> =
+        songs.filter { it.relativePath.startsWith(path) }
+            .groupBy { it.relativePath }
+            .toSortedMap(compareBy { it.lowercase() })
+            .values.flatMap(::sortedInFolder)
+
+    /** The folder an [id] stands for, if any song is in it or below. */
+    fun pathOf(songs: List<SongEntity>, id: Long): String? {
+        if (id == id("")) return ""
+        val seen = HashSet<String>()
+        for (s in songs) {
+            var p = s.relativePath
+            while (p.isNotEmpty() && seen.add(p)) {
+                if (id(p) == id) return p
+                p = p.dropLast(1).substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
+            }
+        }
+        return null
+    }
+
+    fun name(path: String): String = path.trimEnd('/').substringAfterLast('/')
+
+    /** Track order where the tags have it, then file name, as a file manager would list them. */
+    private fun sortedInFolder(list: List<SongEntity>) =
+        list.sortedWith(compareBy<SongEntity>({ it.discNo ?: 1 }, { it.trackNo ?: Int.MAX_VALUE }, { it.fileName.lowercase() }))
+}

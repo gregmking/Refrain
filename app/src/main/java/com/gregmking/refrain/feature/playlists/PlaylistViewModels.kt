@@ -13,17 +13,20 @@ import com.gregmking.refrain.library.UserDataRepository
 import com.gregmking.refrain.library.db.PlaylistEntity
 import com.gregmking.refrain.library.db.PlaylistSummary
 import com.gregmking.refrain.library.db.PlaylistTrack
+import com.gregmking.refrain.library.model.Genres
 import com.gregmking.refrain.playback.PlayContext
 import com.gregmking.refrain.playback.PlayerConnection
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -39,6 +42,7 @@ class PlaylistsViewModel @Inject constructor(
 ) : ViewModel() {
     val playlists: StateFlow<List<PlaylistSummary>?> = userData.playlists.state(null)
     val likedCount: StateFlow<Int> = userData.songs(SmartList.Liked).map { it.size }.state(0)
+    val genreCount: StateFlow<Int?> = library.songs.map { Genres.all(it).size }.flowOn(Dispatchers.Default).state(null)
     private val artByAlbum: StateFlow<Map<Long, String?>> = library.albums.map { a -> a.associate { it.id to it.artKey } }.state(emptyMap())
 
     fun art(albumId: Long?): File? = albumId?.let { artByAlbum.value[it] }?.let(library::smallArt)

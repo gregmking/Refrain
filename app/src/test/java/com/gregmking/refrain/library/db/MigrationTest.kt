@@ -100,6 +100,37 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun from6_keepsPlaylists_andAddsGenre() {
+        createFromSchema(6) { db ->
+            db.execSQL(
+                "INSERT INTO song (id, uri, folderKey, relativePath, fileName, dateModified, dateAdded, size, mime, title, " +
+                    "sortTitle, artist, album, albumArtistTag, trackNo, discNo, year, durationMs, albumId, artistId) VALUES " +
+                    "(7, 'content://media/7', 'Music/', 'Music/', 'a.flac', 100, 50, 2000, 'audio/flac', 'Song', 'song', " +
+                    "'Artist', 'Album', NULL, 1, 1, 2020, 180000, 3, 4)",
+            )
+            db.execSQL("INSERT INTO playlist (id, name, createdAt, updatedAt) VALUES (1, 'Mix', 3, 3)")
+            db.execSQL("INSERT INTO playlist_song (playlistId, position, songId) VALUES (1, 0, 7)")
+            db.execSQL("INSERT INTO liked (songId, likedAt) VALUES (7, 1)")
+        }
+
+        val room = Room.databaseBuilder(context, RefrainDatabase::class.java, name)
+            .addMigrations(*RefrainDatabase.MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val db = room.openHelper.writableDatabase // migrates and validates
+            db.query("SELECT (SELECT COUNT(*) FROM playlist_song), (SELECT COUNT(*) FROM liked), (SELECT genre FROM song WHERE id = 7)").use { c ->
+                c.moveToFirst()
+                assertEquals(1, c.getInt(0))
+                assertEquals(1, c.getInt(1))
+                assertEquals(true, c.isNull(2)) // filled in by the next scan
+            }
+        } finally {
+            room.close()
+        }
+    }
+
     /** The database exactly as [version] created it, from its exported schema, then [fill]. */
     private fun createFromSchema(version: Int, fill: (SQLiteDatabase) -> Unit) {
         val schema = JSONObject(File("schemas/${RefrainDatabase::class.java.name}/$version.json").readText())

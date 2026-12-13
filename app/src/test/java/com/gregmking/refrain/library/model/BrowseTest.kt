@@ -1,0 +1,47 @@
+package com.gregmking.refrain.library.model
+
+import com.gregmking.refrain.library.db.SongEntity
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class BrowseTest {
+    private fun song(id: Long, path: String, genre: String? = null, track: Int? = null) = SongEntity(
+        id = id, uri = "", folderKey = "", relativePath = path, fileName = "$id.mp3", dateModified = 0, dateAdded = 0,
+        size = 0, mime = null, title = "t$id", sortTitle = "t$id", artist = "a", album = "b", albumArtistTag = null,
+        trackNo = track, discNo = null, year = null, durationMs = 0, genre = genre,
+    )
+
+    @Test
+    fun split_onSemicolons_keepsSlashNames_dropsNumbersAndRepeats() {
+        assertEquals(listOf("Metal", "Hip-Hop/Rap"), Genres.split(" Metal ;Hip-Hop/Rap; metal; (17); "))
+        assertEquals(listOf("Rock"), Genres.split("(17)Rock"))
+    }
+
+    @Test
+    fun all_groupsAcrossCaseAndSeveralGenres() {
+        val songs = listOf(song(1, "M/", "Metal; Djent"), song(2, "M/", "metal"), song(3, "M/", null))
+        val genres = Genres.all(songs)
+        assertEquals(listOf("Djent", "Metal"), genres.map { it.name })
+        assertEquals(listOf(1L, 2L), genres[1].songs.map { it.id }.sorted())
+    }
+
+    @Test
+    fun list_showsSubfoldersWithCounts_andSongsHere() {
+        val songs = listOf(
+            song(1, "Music/A/X/"), song(2, "Music/A/Y/"), song(3, "Music/B/"), song(4, "Music/", track = 2), song(5, "Music/", track = 1),
+        )
+        val root = Folders.list(songs, "")
+        assertEquals(listOf(FolderEntry("Music/", "Music", 5)), root.folders)
+        val music = Folders.list(songs, "Music/")
+        assertEquals(listOf(FolderEntry("Music/A/", "A", 2), FolderEntry("Music/B/", "B", 1)), music.folders)
+        assertEquals(listOf(5L, 4L), music.songs.map { it.id })
+    }
+
+    @Test
+    fun pathOf_findsAncestorFolders() {
+        val songs = listOf(song(1, "Music/A/X/"))
+        assertEquals("Music/A/", Folders.pathOf(songs, Folders.id("Music/A/")))
+        assertEquals("", Folders.pathOf(songs, Folders.id("")))
+        assertEquals(null, Folders.pathOf(songs, Folders.id("Nope/")))
+    }
+}

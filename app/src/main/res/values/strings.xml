@@ -65,6 +65,15 @@
     <string name="recently_added">Recently added</string>
     <string name="recently_played">Recently played</string>
     <string name="your_playlists">Your playlists</string>
+    <string name="browse">Browse</string>
+    <string name="genres">Genres</string>
+    <string name="folders">Folders</string>
+    <plurals name="genre_count">
+        <item quantity="one">%s genre</item>
+        <item quantity="other">%s genres</item>
+    </plurals>
+    <string name="no_genres">None of your songs have a genre tag.</string>
+    <string name="browse_folders_summary">Your music as it\'s laid out in folders</string>
     <string name="new_playlist">New playlist</string>
     <string name="new_short">New</string>
     <string name="import_playlist">Import from file</string>
@@ -168,6 +177,8 @@
     <string name="playing_from_album">PLAYING FROM ALBUM</string>
     <string name="playing_from_artist">PLAYING FROM ARTIST</string>
     <string name="playing_from_playlist">PLAYING FROM PLAYLIST</string>
+    <string name="playing_from_genre">PLAYING FROM GENRE</string>
+    <string name="playing_from_folder">PLAYING FROM FOLDER</string>
 
     <!-- Lyrics -->
     <string name="lyrics_not_found">No lyrics for this song</string>

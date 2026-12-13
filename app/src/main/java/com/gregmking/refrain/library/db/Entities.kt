@@ -28,6 +28,8 @@ data class SongEntity(
     val dateModified: Long,
     /** When the file arrived on the phone (MediaStore DATE_ADDED, seconds), for "date added" sorting. */
     @ColumnInfo(defaultValue = "0") val dateAdded: Long = 0,
+    /** The genre tag as written, possibly several ("Rock; Pop"); see Genres. */
+    val genre: String? = null,
     val size: Long,
     val mime: String?,
     val title: String,
@@ -83,4 +85,4 @@ data class SearchEntry(
 )
 
 /** Just enough of a song row to decide whether it changed. */
-data class SongFingerprint(val id: Long, val dateModified: Long, val size: Long, val dateAdded: Long)
+data class SongFingerprint(val id: Long, val dateModified: Long, val size: Long, val dateAdded: Long, val genre: String?)

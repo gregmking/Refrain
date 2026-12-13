@@ -12,18 +12,26 @@ sealed interface PlayContext {
     data class Artist(val id: Long) : PlayContext
     /** A playlist; a negative id is a [com.gregmking.refrain.library.SmartList]. */
     data class Playlist(val id: Long) : PlayContext
+    /** A genre, by [com.gregmking.refrain.library.model.Genres.id]. */
+    data class Genre(val id: Long) : PlayContext
+    /** A folder and everything below it, by [com.gregmking.refrain.library.model.Folders.id]. */
+    data class Folder(val id: Long) : PlayContext
 
     val kind: String get() = when (this) {
         AllSongs -> KIND_SONGS
         is Album -> KIND_ALBUM
         is Artist -> KIND_ARTIST
         is Playlist -> KIND_PLAYLIST
+        is Genre -> KIND_GENRE
+        is Folder -> KIND_FOLDER
     }
     val refId: Long get() = when (this) {
         AllSongs -> 0
         is Album -> id
         is Artist -> id
         is Playlist -> id
+        is Genre -> id
+        is Folder -> id
     }
 
     companion object {
@@ -31,12 +39,16 @@ sealed interface PlayContext {
         const val KIND_ALBUM = "album"
         const val KIND_ARTIST = "artist"
         const val KIND_PLAYLIST = "playlist"
+        const val KIND_GENRE = "genre"
+        const val KIND_FOLDER = "folder"
 
         fun of(kind: String?, id: Long): PlayContext? = when (kind) {
             KIND_SONGS -> AllSongs
             KIND_ALBUM -> Album(id)
             KIND_ARTIST -> Artist(id)
             KIND_PLAYLIST -> Playlist(id)
+            KIND_GENRE -> Genre(id)
+            KIND_FOLDER -> Folder(id)
             else -> null
         }
     }

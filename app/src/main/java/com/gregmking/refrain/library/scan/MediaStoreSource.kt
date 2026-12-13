@@ -16,6 +16,8 @@ data class AudioRow(
     val size: Long,
     val dateModified: Long,
     val dateAdded: Long,
+    /** As MediaStore read it from the tags; may hold several, as "Rock; Pop". */
+    val genre: String?,
     val durationMs: Long,
     val mime: String?,
     val storeTags: RawTags,
@@ -42,6 +44,7 @@ class MediaStoreSource @Inject constructor(private val resolver: ContentResolver
             MediaStore.Audio.Media.DISC_NUMBER,
             MediaStore.Audio.Media.YEAR,
             MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.GENRE,
         )
         val rows = ArrayList<AudioRow>()
         resolver.query(collection, projection, null, null, null)?.use { c ->
@@ -56,6 +59,7 @@ class MediaStoreSource @Inject constructor(private val resolver: ContentResolver
                     size = c.getLong(3),
                     dateModified = c.getLong(4),
                     dateAdded = c.getLong(14),
+                    genre = s(15),
                     durationMs = c.getLong(5),
                     mime = s(6),
                     storeTags = RawTags(

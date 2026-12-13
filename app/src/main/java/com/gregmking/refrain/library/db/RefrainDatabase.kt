@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     // and artists are a cache of the device's music, so a migration may just recreate those
     // tables and let the next scan refill them, but it must keep the folders table and the
     // tables in UserData.kt: those are the user's choices.
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class RefrainDatabase : RoomDatabase() {
@@ -44,7 +44,14 @@ abstract class RefrainDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS = arrayOf(MIGRATION_4_5, MIGRATION_5_6)
+        /** 7: each song's genre tag, for browsing by genre. The next scan fills it in. */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE song ADD COLUMN genre TEXT")
+            }
+        }
+
+        val MIGRATIONS = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
     }
 
     abstract fun folders(): FolderDao
