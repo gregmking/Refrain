@@ -14,12 +14,12 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
 
@@ -40,7 +40,7 @@ fun PlayShuffleButtons(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modi
         ) {
             Icon(painterResource(AppIcons.PlayArrowFilled), contentDescription = null, modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.play), style = MaterialTheme.typography.titleMedium)
+            FitText(stringResource(R.string.play), style = MaterialTheme.typography.titleMedium, minSize = 13.sp)
         }
         FilledTonalButton(
             onClick = { haptics.press(); onShuffle() },
@@ -49,7 +49,7 @@ fun PlayShuffleButtons(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modi
         ) {
             Icon(painterResource(AppIcons.Shuffle), contentDescription = null, modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.shuffle), style = MaterialTheme.typography.titleMedium)
+            FitText(stringResource(R.string.shuffle), style = MaterialTheme.typography.titleMedium, minSize = 13.sp)
         }
     }
 }

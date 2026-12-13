@@ -1,5 +1,6 @@
 package com.gregmking.refrain.feature.actions
 
+import android.content.res.Resources
 import android.app.Activity
 import android.content.ClipData
 import android.content.Context
@@ -32,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -48,6 +50,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
+import java.text.NumberFormat
 import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
@@ -159,7 +162,7 @@ fun SongInfoSheet(songId: Long, onDismiss: () -> Unit) {
                     }
                     s.year?.let { InfoRow(R.string.info_year, it.toString()) }
                     InfoRow(R.string.info_length, trackLength(s.durationMs))
-                    InfoRow(R.string.info_format, format(s, details))
+                    InfoRow(R.string.info_format, format(LocalResources.current, s, details))
                     InfoRow(R.string.info_size, Formatter.formatFileSize(context, s.size))
                     InfoRow(R.string.info_location, s.relativePath + s.fileName)
                     if (s.dateAdded > 0) {
@@ -171,13 +174,16 @@ fun SongInfoSheet(songId: Long, onDismiss: () -> Unit) {
     }
 }
 
-/** "FLAC · 44.1 kHz · 16-bit · 912 kbps", with whatever the file reports. */
-private fun format(song: SongEntity, d: AudioDetails): String = listOfNotNull(
-    song.fileName.substringAfterLast('.', "").uppercase(Locale.ROOT).ifBlank { null },
-    d.sampleRateHz?.let { "%s kHz".format(Locale.getDefault(), (it / 1000.0).toString().removeSuffix(".0")) },
-    d.bitsPerSample?.let { "$it-bit" },
-    d.bitrate?.let { "${it / 1000} kbps" },
-).joinToString(" · ")
+/** "FLAC · 44.1 kHz · 16-bit · 912 kbps", with whatever the file reports, in the phone's number format. */
+private fun format(res: Resources, song: SongEntity, d: AudioDetails): String {
+    val number = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
+    return listOfNotNull(
+        song.fileName.substringAfterLast('.', "").uppercase(Locale.ROOT).ifBlank { null },
+        d.sampleRateHz?.let { res.getString(R.string.info_sample_rate, number.format(it / 1000.0)) },
+        d.bitsPerSample?.let { res.getString(R.string.info_bit_depth, it) },
+        d.bitrate?.let { res.getString(R.string.info_bitrate, number.format(it / 1000)) },
+    ).joinToString(" · ")
+}
 
 @Composable
 private fun InfoRow(label: Int, value: String) {

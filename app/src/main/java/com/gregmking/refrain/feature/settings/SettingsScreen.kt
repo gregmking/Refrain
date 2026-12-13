@@ -49,7 +49,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.foundation.selection.toggleable
@@ -84,6 +83,8 @@ import com.gregmking.refrain.settings.MAX_CROSSFADE_SECONDS
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.text.DateFormat
+import java.util.Date
 
 private const val PRIVACY_POLICY_URL = "https://github.com/gregmking/Refrain/blob/main/PRIVACY.md"
 
@@ -359,12 +360,16 @@ private fun LicenseText(license: License) {
 
 @Composable
 private fun lastSynced(at: Long): String {
-    val now = System.currentTimeMillis()
-    if (now - at < DateUtils.MINUTE_IN_MILLIS) return stringResource(R.string.last_synced_just_now)
-    val ago = DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS).toString()
-    // "Last synced 5 minutes ago": English writes the relative time in lower case mid-sentence.
-    val inSentence = if (LocalConfiguration.current.locales[0].language == "en") ago.replaceFirstChar(Char::lowercase) else ago
-    return stringResource(R.string.last_synced, inSentence)
+    val res = LocalResources.current
+    val ago = System.currentTimeMillis() - at
+    // Whole sentences per language, rather than the system's relative time spliced into one.
+    return when {
+        ago < DateUtils.MINUTE_IN_MILLIS -> res.getString(R.string.last_synced_just_now)
+        ago < DateUtils.HOUR_IN_MILLIS -> (ago / DateUtils.MINUTE_IN_MILLIS).toInt().let { res.getQuantityString(R.plurals.last_synced_minutes, it, it) }
+        ago < DateUtils.DAY_IN_MILLIS -> (ago / DateUtils.HOUR_IN_MILLIS).toInt().let { res.getQuantityString(R.plurals.last_synced_hours, it, it) }
+        ago < DateUtils.WEEK_IN_MILLIS -> (ago / DateUtils.DAY_IN_MILLIS).toInt().let { res.getQuantityString(R.plurals.last_synced_days, it, it) }
+        else -> res.getString(R.string.last_synced_on, DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(at)))
+    }
 }
 
 @Composable

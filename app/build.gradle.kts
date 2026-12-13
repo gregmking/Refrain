@@ -53,6 +53,9 @@ android {
             // ./gradlew installDebug -PfirstRunTest installs another separate copy, for testing
             // the first-run flow without resetting either.
             applicationIdSuffix = if (project.hasProperty("firstRunTest")) ".firstrun" else ".debug"
+            // English (XA) and Arabic (XB) in Developer options: accented, longer text and a
+            // mirrored layout, to catch clipped or hard-coded text before any translation exists.
+            isPseudoLocalesEnabled = true
         }
         release {
             signingConfig = signingConfigs.findByName("release")
@@ -65,6 +68,18 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    // Lists Refrain's languages for Android's per-app language setting (Settings › Apps ›
+    // Refrain › Language), from the values-xx folders. The default language is in
+    // res/resources.properties.
+    androidResources {
+        generateLocaleConfig = true
+    }
+
+    lint {
+        // A language ships only when it's complete: a missing or stray translation fails the build.
+        error += listOf("MissingTranslation", "ExtraTranslation")
     }
 
     buildFeatures {

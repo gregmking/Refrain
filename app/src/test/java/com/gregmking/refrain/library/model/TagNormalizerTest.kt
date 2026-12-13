@@ -81,4 +81,18 @@ class TagNormalizerTest {
         assertEquals(listOf("don", "t", "stop"), TagNormalizer.searchWords("Don't  stop!"))
         assertEquals(emptyList<String>(), TagNormalizer.searchWords("  -- "))
     }
+
+    /** Keys and ids mustn't depend on the phone's language: Turkish lowercases "I" to "ı". */
+    @Test
+    fun keys_ignoreThePhonesLanguage() {
+        val default = java.util.Locale.getDefault()
+        val english = Triple(TagNormalizer.sortKey("IRIS"), TagNormalizer.identity("IRIS"), TagNormalizer.searchKey("IRIS"))
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr"))
+            assertEquals(english, Triple(TagNormalizer.sortKey("IRIS"), TagNormalizer.identity("IRIS"), TagNormalizer.searchKey("IRIS")))
+            assertEquals("iris", TagNormalizer.searchKey("IRIS"))
+        } finally {
+            java.util.Locale.setDefault(default)
+        }
+    }
 }

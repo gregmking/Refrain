@@ -1,6 +1,8 @@
 package com.gregmking.refrain.navigation
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import com.gregmking.refrain.R
 import androidx.navigation3.runtime.NavKey
 import com.gregmking.refrain.core.ui.AppIcons
 import kotlinx.serialization.Serializable
@@ -27,12 +29,12 @@ sealed interface Route : NavKey
 /** The bottom-nav tabs, in order. Artists is where the app opens. */
 enum class Tab(
     val route: Route,
-    val label: String,
+    @StringRes val label: Int,
     @DrawableRes val icon: Int,
     @DrawableRes val selectedIcon: Int,
 ) {
-    Artists(ArtistsRoute, "Artists", AppIcons.Person, AppIcons.PersonFilled),
-    Albums(AlbumsRoute, "Albums", AppIcons.Album, AppIcons.AlbumFilled),
-    Songs(SongsRoute, "Songs", AppIcons.MusicNote, AppIcons.MusicNoteFilled),
-    Playlists(PlaylistsRoute, "Playlists", AppIcons.Queue, AppIcons.QueueFilled),
+    Artists(ArtistsRoute, R.string.artists, AppIcons.Person, AppIcons.PersonFilled),
+    Albums(AlbumsRoute, R.string.albums, AppIcons.Album, AppIcons.AlbumFilled),
+    Songs(SongsRoute, R.string.songs, AppIcons.MusicNote, AppIcons.MusicNoteFilled),
+    Playlists(PlaylistsRoute, R.string.playlists, AppIcons.Queue, AppIcons.QueueFilled),
 }

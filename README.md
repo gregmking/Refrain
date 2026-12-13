@@ -104,6 +104,14 @@ Release builds are optimized with R8 and signed with your own key. Android only 
 
 Updates install over the previous version and keep the library and settings. For each release, bump `versionName` in `app/build.gradle.kts`; the version code is derived from it.
 
+## Translations
+
+Refrain is in English for now. All of its text is in [`app/src/main/res/values/strings.xml`](app/src/main/res/values/strings.xml). Each string has a note for translators where the meaning isn't obvious, and an example for each placeholder. To translate it, copy that file to `values-xx/strings.xml` (`xx` is the language code, such as `de` or `pt-rBR`) and open a pull request. Leave song data such as titles and artist names alone, since it's the user's own.
+
+A language ships only when every string is translated and a fluent speaker has reviewed it. The build fails if a language is missing a string. Android lists Refrain's languages under *Settings › Apps › Refrain › Language*.
+
+To check a layout before any translation exists, use a debug build and switch the app to *English (XA)* (accented, longer text) or *Arabic (XB)* (right to left). You can do that in its Language setting, or with `adb shell cmd locale set-app-locales com.gregmking.refrain.debug --locales en-XA`.
+
 ## Project structure
 
 Refrain is written in Kotlin with Jetpack Compose, and plays audio with Media3 ExoPlayer. It also uses Room, DataStore, Hilt, Navigation 3 and Coil.

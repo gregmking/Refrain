@@ -94,9 +94,12 @@ object TagNormalizer {
     fun searchKey(text: String): String =
         Normalizer.normalize(text, Normalizer.Form.NFD).replace(combiningMarks, "").lowercase(java.util.Locale.ROOT)
 
-    /** A search query's words, each folded by [searchKey]: "Dark Sid" -> ["dark", "sid"]. */
+    /**
+     * A search query's words, each folded by [searchKey]: "Dark Sid" -> ["dark", "sid"]. Marks
+     * that remain (the vowel signs of Hindi, Tamil and other scripts) belong to their word.
+     */
     fun searchWords(query: String): List<String> =
-        searchKey(query).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+        searchKey(query).split(Regex("[^\\p{L}\\p{M}\\p{N}]+")).filter { it.isNotEmpty() }
 
     private val combiningMarks = Regex("\\p{Mn}+")
 

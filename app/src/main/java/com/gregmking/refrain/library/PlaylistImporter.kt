@@ -3,6 +3,7 @@ package com.gregmking.refrain.library
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.gregmking.refrain.R
 import com.gregmking.refrain.library.db.RefrainDatabase
 import com.gregmking.refrain.library.model.M3u
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -35,7 +36,7 @@ class PlaylistImporter @Inject constructor(
         val entries = M3u.entries(text)
         if (entries.isEmpty()) return@withContext null
         val ids = M3u.match(entries, db.songs().getAll()).filterNotNull()
-        val name = displayName(uri)?.substringBeforeLast('.')?.ifBlank { null } ?: "Imported playlist"
+        val name = displayName(uri)?.substringBeforeLast('.')?.ifBlank { null } ?: context.getString(R.string.imported_playlist)
         val id = if (ids.isEmpty()) null else userData.createPlaylist(name, ids)
         ImportResult(id, name, ids.size, entries.size)
     }

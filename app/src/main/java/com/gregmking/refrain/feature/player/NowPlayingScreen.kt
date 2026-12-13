@@ -56,6 +56,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -364,11 +366,16 @@ fun NowPlayingScreen(
             LikeButton(songId?.toLongOrNull(), tint = c.onSurfaceVariant)
         }
 
-        SeekSection(player, progress, metadata.durationMs, playing = !playPause.showPlay, onScrubbing, c.onSurfaceVariant)
+        // The timeline and the playback buttons stay left to right in every language: they follow
+        // the direction of playback, not of reading (Material's bidirectionality guidance).
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            SeekSection(player, progress, metadata.durationMs, playing = !playPause.showPlay, onScrubbing, c.onSurfaceVariant)
+        }
 
         // Shuffle and repeat flank the transport. On narrow screens (or with large display size)
         // the skip and play buttons narrow to fit; shuffle and repeat keep their touch size.
         BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 24.dp)) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         val fit = ((maxWidth - MODE_BUTTON * 2 - 16.dp) / TRANSPORT_WIDTH).coerceAtMost(1f)
         Row(
             Modifier.fillMaxWidth(),
@@ -436,7 +443,8 @@ fun NowPlayingScreen(
                 on = mode != Player.REPEAT_MODE_OFF, enabled = repeat.isEnabled,
             ) { haptics.toggle(mode == Player.REPEAT_MODE_OFF); repeat.onClick() }
         }
-        }
+                }
+}
 
         Row(
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 16.dp),

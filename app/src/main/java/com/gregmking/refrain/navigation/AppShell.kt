@@ -86,6 +86,7 @@ import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.motion.ThresholdLatch
 import com.gregmking.refrain.core.motion.rememberExitFadeNavEntryDecorator
 import com.gregmking.refrain.core.motion.rubberBand
+import com.gregmking.refrain.core.ui.FitText
 import com.gregmking.refrain.core.ui.LocalNowPlaying
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalAddToPlaylist
@@ -322,7 +323,7 @@ private fun LibraryShell() {
                     selected = selected,
                     onClick = { selectTab(tab) },
                     icon = { Icon(painterResource(if (selected) tab.selectedIcon else tab.icon), contentDescription = null) },
-                    label = { Text(tab.label) },
+                    label = { FitText(stringResource(tab.label)) },
                     modifier = Modifier.padding(vertical = 4.dp),
                 )
             }
@@ -355,7 +356,7 @@ private fun LibraryShell() {
                                     contentDescription = null,
                                 )
                             },
-                            label = { Text(tab.label) },
+                            label = { FitText(stringResource(tab.label)) },
                         )
                     }
                 }
