@@ -3,8 +3,10 @@ package com.gregmking.refrain.di
 import android.content.ContentResolver
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
 import com.gregmking.refrain.library.db.RefrainDatabase
@@ -43,5 +45,8 @@ object AppModule {
 
     @Provides @Singleton
     fun dataStore(@ApplicationContext context: Context): DataStore<Preferences> =
-        PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("settings") }
+        PreferenceDataStoreFactory.create(
+            // A damaged settings file starts over with the defaults instead of crashing every launch.
+            corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+        ) { context.preferencesDataStoreFile("settings") }
 }

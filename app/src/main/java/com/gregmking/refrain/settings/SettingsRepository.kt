@@ -8,22 +8,28 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.gregmking.refrain.core.design.ThemeMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * App settings. Every flow here emits only when its own value changes: the store's data changes
+ * whenever any setting is written (the playback position is saved every few seconds), and a
+ * repeat of an unchanged value would restart whatever collects it.
+ */
 @Singleton
 class SettingsRepository @Inject constructor(private val store: DataStore<Preferences>) {
 
     /** Epoch millis of the last completed scan, or null if never. */
-    val lastSyncedAt: Flow<Long?> = store.data.map { it[LAST_SYNCED] }
+    val lastSyncedAt: Flow<Long?> = store.data.map { it[LAST_SYNCED] }.distinctUntilChanged()
 
     suspend fun setLastSyncedAt(millis: Long) {
         store.edit { it[LAST_SYNCED] = millis }
     }
 
     /** Albums tab layout: grid of covers (default) or a compact list. */
-    val albumsAsGrid: Flow<Boolean> = store.data.map { it[ALBUMS_GRID] ?: true }
+    val albumsAsGrid: Flow<Boolean> = store.data.map { it[ALBUMS_GRID] ?: true }.distinctUntilChanged()
 
     suspend fun setAlbumsAsGrid(grid: Boolean) {
         store.edit { it[ALBUMS_GRID] = grid }
@@ -31,21 +37,28 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
 
     val themeMode: Flow<ThemeMode> = store.data.map { prefs ->
         prefs[THEME]?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: ThemeMode.System
-    }
+    }.distinctUntilChanged()
 
     suspend fun setThemeMode(mode: ThemeMode) {
         store.edit { it[THEME] = mode.name }
     }
 
     /** Volume normalization: every song played at a similar loudness. Off until turned on. */
-    val normalizeVolume: Flow<Boolean> = store.data.map { it[NORMALIZE] ?: false }
+    val normalizeVolume: Flow<Boolean> = store.data.map { it[NORMALIZE] ?: false }.distinctUntilChanged()
 
     suspend fun setNormalizeVolume(on: Boolean) {
         store.edit { it[NORMALIZE] = on }
     }
 
+    /** Lyrics lookups on LRCLIB. On by default; off keeps Refrain fully offline (embedded lyrics still show). */
+    val lyricsOnline: Flow<Boolean> = store.data.map { it[LYRICS_ONLINE] ?: true }.distinctUntilChanged()
+
+    suspend fun setLyricsOnline(on: Boolean) {
+        store.edit { it[LYRICS_ONLINE] = on }
+    }
+
     /** True once the first-run flow (welcome, folders, first scan) has finished. */
-    val onboarded: Flow<Boolean> = store.data.map { it[ONBOARDED] ?: false }
+    val onboarded: Flow<Boolean> = store.data.map { it[ONBOARDED] ?: false }.distinctUntilChanged()
 
     suspend fun setOnboarded() {
         store.edit { it[ONBOARDED] = true }
@@ -61,7 +74,7 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
             positionMs = prefs[LAST_POSITION] ?: 0,
             shuffle = prefs[LAST_SHUFFLE] ?: false,
         )
-    }
+    }.distinctUntilChanged()
 
     suspend fun setLastSession(session: LastSession) {
         store.edit {
@@ -79,6 +92,7 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
         val LAST_SYNCED = longPreferencesKey("last_synced_at")
         val ALBUMS_GRID = booleanPreferencesKey("albums_grid")
         val NORMALIZE = booleanPreferencesKey("normalize_volume")
+        val LYRICS_ONLINE = booleanPreferencesKey("lyrics_online")
         val LAST_KIND = stringPreferencesKey("last_context_kind")
         val LAST_CONTEXT_ID = longPreferencesKey("last_context_id")
         val LAST_SONG = longPreferencesKey("last_song")
