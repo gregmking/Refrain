@@ -275,6 +275,7 @@ fun NowPlayingScreen(
                     onSeek = { player.seekTo(it) },
                     onRetry = lyricsVm::retry,
                     modifier = Modifier.matchParentSize().padding(bottom = underText).graphicsLayer { alpha = lyricsShown },
+                    clearTop = BUTTONS_BOTTOM,
                 )
             }
             FilledIconToggleButton(
@@ -581,6 +582,8 @@ fun NowPlayingScreen(
 /** How strongly the page color covers the art while lyrics show, and how much the art blurs. */
 private const val LYRICS_SCRIM = 0.84f
 private val LYRICS_BLUR = 40.dp
+/** Where the buttons over the cover end (12 dp in, 48 dp tall): lyrics stay clear of them. */
+private val BUTTONS_BOTTOM = 60.dp
 
 /** A horizontal gradient through an edge's colors, each at the middle of its slice. */
 private fun edgeBrush(stops: List<Color>, startX: Float, endX: Float) = Brush.horizontalGradient(

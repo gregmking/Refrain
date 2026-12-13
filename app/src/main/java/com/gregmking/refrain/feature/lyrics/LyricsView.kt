@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gregmking.refrain.R
@@ -56,7 +57,8 @@ import com.gregmking.refrain.core.ui.AppIcons
 /**
  * Lyrics in the cover's place on Now Playing. Synced lyrics follow the song: the line being sung
  * is bright, the rest dimmed, and the list keeps it a third of the way down. Scrolling by hand
- * pauses that for a few seconds; tapping a line jumps the song there.
+ * pauses that for a few seconds; tapping a line jumps the song there. [clearTop] is how far down
+ * buttons sit over the view: no lyrics show under them, and the top fade starts below them.
  */
 @Composable
 fun LyricsView(
@@ -65,6 +67,7 @@ fun LyricsView(
     onSeek: (Long) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    clearTop: Dp = 0.dp,
 ) {
     when (state) {
         LyricsState.Loading -> Message(modifier, loading = true)
@@ -73,15 +76,21 @@ fun LyricsView(
         LyricsState.Offline -> Message(modifier, R.string.lyrics_offline, R.string.lyrics_offline_detail, onRetry)
         LyricsState.Failed -> Message(modifier, R.string.lyrics_failed, R.string.lyrics_failed_detail, onRetry)
         is LyricsState.Found -> when (val lyrics = state.lyrics) {
-            is Lyrics.Synced -> SyncedLyrics(lyrics.lines, positionMs, onSeek, modifier)
-            is Lyrics.Plain -> PlainLyrics(lyrics.lines, modifier)
+            is Lyrics.Synced -> SyncedLyrics(lyrics.lines, positionMs, onSeek, clearTop, modifier)
+            is Lyrics.Plain -> PlainLyrics(lyrics.lines, clearTop, modifier)
             Lyrics.Instrumental -> Message(modifier, R.string.lyrics_instrumental, R.string.lyrics_instrumental_detail)
         }
     }
 }
 
 @Composable
-private fun SyncedLyrics(lines: List<LyricLine>, positionMs: () -> Long, onSeek: (Long) -> Unit, modifier: Modifier) {
+private fun SyncedLyrics(
+    lines: List<LyricLine>,
+    positionMs: () -> Long,
+    onSeek: (Long) -> Unit,
+    clearTop: Dp,
+    modifier: Modifier,
+) {
     val list = rememberLazyListState()
     val haptics = rememberHaptics()
     val active by remember(lines) { derivedStateOf { Lrc.activeIndex(lines, positionMs() + LEAD_MS) } }
@@ -104,8 +113,12 @@ private fun SyncedLyrics(lines: List<LyricLine>, positionMs: () -> Long, onSeek:
     BoxWithConstraints(modifier) {
         LazyColumn(
             state = list,
-            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = maxHeight * 0.3f, bottom = maxHeight * 0.6f),
-            modifier = Modifier.fillMaxSize().fadingEdges(),
+            // The line being sung sits a third of the way down, or just below the fade under the
+            // buttons when they reach further.
+            contentPadding = PaddingValues(
+                start = 24.dp, end = 24.dp, top = maxOf(maxHeight * 0.3f, clearTop + maxHeight * FADE), bottom = maxHeight * 0.6f,
+            ),
+            modifier = Modifier.fillMaxSize().fadingEdges(clearTop),
         ) {
             itemsIndexed(lines) { i, line ->
                 val alpha by animateFloatAsState(
@@ -127,11 +140,11 @@ private fun SyncedLyrics(lines: List<LyricLine>, positionMs: () -> Long, onSeek:
 }
 
 @Composable
-private fun PlainLyrics(lines: List<String>, modifier: Modifier) {
+private fun PlainLyrics(lines: List<String>, clearTop: Dp, modifier: Modifier) {
     LazyColumn(
-        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 72.dp, bottom = 48.dp),
+        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = clearTop + 72.dp, bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = modifier.fillMaxSize().fadingEdges(),
+        modifier = modifier.fillMaxSize().fadingEdges(clearTop),
     ) {
         item {
             Text(
@@ -177,17 +190,25 @@ private fun Message(
     }
 }
 
-/** Lines fade out at the top and bottom of the area instead of being cut off. */
-private fun Modifier.fadingEdges() = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+/**
+ * Lines fade out at the top and bottom of the area instead of being cut off. Nothing shows in the
+ * top [clearTop], and the top fade starts below it.
+ */
+private fun Modifier.fadingEdges(clearTop: Dp) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
+        val clear = (clearTop.toPx() / size.height).coerceIn(0f, 1f - 2 * FADE)
         drawRect(
             Brush.verticalGradient(
-                0f to Color.Transparent, 0.14f to Color.Black, 0.86f to Color.Black, 1f to Color.Transparent,
+                0f to Color.Transparent, clear to Color.Transparent, clear + FADE to Color.Black,
+                1f - FADE to Color.Black, 1f to Color.Transparent,
             ),
             blendMode = BlendMode.DstIn,
         )
     }
+
+/** How much of the area's height each fading edge takes. */
+private const val FADE = 0.14f
 
 @Composable
 private fun lineStyle() = MaterialTheme.typography.headlineSmall.copy(
