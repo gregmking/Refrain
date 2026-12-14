@@ -1,6 +1,7 @@
 package com.gregmking.refrain.core.design
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
@@ -17,10 +18,15 @@ import com.gregmking.refrain.core.motion.Motion
 /**
  * Re-themes [content] from an album's seed color (Now Playing, album page, mini player).
  * [dark] overrides light/dark (Now Playing follows its cover). With no seed it uses the app's own scheme. Changes between albums
- * blend every color role with the effects spring, never a hard cut.
+ * blend every color role over [spec] (the effects spring unless given), never a hard cut.
  */
 @Composable
-fun AlbumTheme(seed: Int?, dark: Boolean? = null, content: @Composable () -> Unit) {
+fun AlbumTheme(
+    seed: Int?,
+    dark: Boolean? = null,
+    spec: FiniteAnimationSpec<Float> = Motion.color(),
+    content: @Composable () -> Unit,
+) {
     val base = MaterialTheme.colorScheme
     val useDark = dark ?: base.isDark
     val target = if (seed != null) remember(seed, useDark) { AlbumColors.scheme(seed, useDark) } else base
@@ -28,7 +34,7 @@ fun AlbumTheme(seed: Int?, dark: Boolean? = null, content: @Composable () -> Uni
     var settled by remember { mutableStateOf(false) }
     if (seed != null) SideEffect { settled = true }
     MaterialExpressiveTheme(
-        colorScheme = animateColorScheme(target, animate = settled),
+        colorScheme = animateColorScheme(target, animate = settled, spec),
         typography = MaterialTheme.typography,
         shapes = MaterialTheme.shapes,
         motionScheme = MaterialTheme.motionScheme,
@@ -41,8 +47,7 @@ fun AlbumTheme(seed: Int?, dark: Boolean? = null, content: @Composable () -> Uni
  * whole scheme, every role moving together, rather than one per color role.
  */
 @Composable
-private fun animateColorScheme(target: ColorScheme, animate: Boolean): ColorScheme {
-    val spec = Motion.color<Float>()
+private fun animateColorScheme(target: ColorScheme, animate: Boolean, spec: FiniteAnimationSpec<Float>): ColorScheme {
     var from by remember { mutableStateOf(target) }
     var to by remember { mutableStateOf(target) }
     val progress = remember { Animatable(1f) }

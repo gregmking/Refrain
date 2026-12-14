@@ -21,6 +21,12 @@ object Motion {
     /** Color and fade changes: album-color transitions, content fades. */
     @Composable fun <T> color(): FiniteAnimationSpec<T> = MaterialTheme.motionScheme.defaultEffectsSpec()
 
+    /**
+     * Now Playing moving to another album: cover, colors and light or dark together. Slower than
+     * [color], since the whole page can turn from light to dark and a quick blend reads as a flash.
+     */
+    @Composable fun <T> albumChange(): FiniteAnimationSpec<T> = MaterialTheme.motionScheme.slowEffectsSpec()
+
     /** Quick fades for small elements. */
     @Composable fun <T> fade(): FiniteAnimationSpec<T> = MaterialTheme.motionScheme.fastEffectsSpec()
 }

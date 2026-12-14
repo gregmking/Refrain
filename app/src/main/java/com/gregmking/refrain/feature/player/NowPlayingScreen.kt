@@ -9,6 +9,7 @@ import androidx.annotation.OptIn
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -50,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -77,12 +79,15 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -98,6 +103,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.state.rememberCurrentMediaItemState
@@ -108,12 +114,10 @@ import androidx.media3.ui.compose.state.ProgressStateWithTickInterval
 import androidx.media3.ui.compose.state.rememberProgressStateWithTickInterval
 import androidx.media3.ui.compose.state.rememberRepeatButtonState
 import androidx.media3.ui.compose.state.rememberShuffleButtonState
-import coil3.compose.AsyncImage
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.design.AlbumTheme
 import com.gregmking.refrain.core.design.ArtEdges
 import com.gregmking.refrain.core.design.isDark
-import com.gregmking.refrain.core.design.rememberArtEdges
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.ui.AppIcons
@@ -126,7 +130,6 @@ import com.gregmking.refrain.feature.lyrics.LyricsViewModel
 import com.gregmking.refrain.navigation.WIDE_WINDOW
 import com.gregmking.refrain.playback.PlayContext
 import com.gregmking.refrain.playback.PlaybackExtras
-import java.io.File
 import kotlin.math.roundToInt
 
 /**
@@ -163,18 +166,39 @@ fun NowPlayingScreen(
     val progress = rememberProgressStateWithTickInterval(player, tickIntervalMs = 100)
     val haptics = rememberHaptics()
     val artFile = metadata.artFile
-    val edges by rememberArtEdges(artFile)
+    // The cover and everything taken from it (edges, seed, light or dark) as one loaded look: the
+    // page keeps the previous one until the new one is ready, then crossfades the cover while the
+    // colors blend over the same spec, so a change of album is one movement rather than several.
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    val artSize = with(density) { minOf(configuration.screenWidthDp, configuration.screenHeightDp).dp.roundToPx() }.coerceAtLeast(1)
+    val look by rememberArtLook(artFile, metadata.albumId, artSize)
+    val albumSpec = Motion.albumChange<Float>()
+    val fade = rememberArtFade(look, albumSpec)
+    val songId = item.mediaItem?.mediaId
+    // The songs either side of this one, loaded ahead so skipping to them swaps in at once.
+    val context = LocalContext.current
+    LaunchedEffect(songId, artSize) {
+        for (index in listOf(player.nextMediaItemIndex, player.previousMediaItemIndex)) {
+            if (index == C.INDEX_UNSET) continue
+            player.getMediaItemAt(index).mediaMetadata.artFile?.let { ArtLooks.prefetch(context, it, artSize) }
+        }
+    }
+    val edges = look?.edges
     val appDark = MaterialTheme.colorScheme.isDark
     // Covers with no usable seed (grey, black, white) still get a light or dark neutral scheme.
-    val seed = metadata.albumId?.let(seeds::get) ?: edges?.bottom?.average?.toArgb()
+    val seed = look?.albumId?.let(seeds::get) ?: edges?.bottom?.average?.toArgb()
     val pageDark = edges?.darkPage ?: appDark
+    // The system bar icons can only switch, not blend: they follow whichever cover shows more,
+    // so they flip halfway through a change rather than at its start.
+    val barEdges by remember { derivedStateOf { fade.dominant?.edges } }
+    val barsDark = barEdges?.darkPage ?: appDark
     // The status bar sits on the cover's top-edge colors: dark icons over a light top.
     // Lyrics: looked up only while the lyrics view is open, so nothing about what's playing
     // leaves the phone unless the user asks to see them.
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     val lyricsVm: LyricsViewModel = hiltViewModel()
     val lyrics by lyricsVm.state.collectAsStateWithLifecycle()
-    val songId = item.mediaItem?.mediaId
     LaunchedEffect(showLyrics, songId, metadata.title, metadata.artist) {
         val title = metadata.title?.toString()
         val artist = metadata.artist?.toString()
@@ -200,28 +224,30 @@ fun NowPlayingScreen(
     // With lyrics showing, the whole page sits under the page-colored scrim, so the status bar
     // icons follow the page.
     val lightTop = if (showLyrics) !pageDark else edges?.top?.light ?: !pageDark
+    val barsLightTop = if (showLyrics) !barsDark else barEdges?.top?.light ?: !barsDark
 
     // While the sheet covers the screen the status bar icons follow the cover's top edge and the
     // navigation bar's the page. Otherwise (and once the sheet is gone) they follow the app again.
     val view = LocalView.current
-    DisposableEffect(view, coversSystemBars, lightTop, pageDark, appDark) {
+    DisposableEffect(view, coversSystemBars, barsLightTop, barsDark, appDark) {
         val controller = (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view) }
         fun appBars() = controller?.run { isAppearanceLightStatusBars = !appDark; isAppearanceLightNavigationBars = !appDark }
-        if (coversSystemBars) controller?.run { isAppearanceLightStatusBars = lightTop; isAppearanceLightNavigationBars = !pageDark }
+        if (coversSystemBars) controller?.run { isAppearanceLightStatusBars = barsLightTop; isAppearanceLightNavigationBars = !barsDark }
         else appBars()
         onDispose { appBars() }
     }
 
-    AlbumTheme(seed, dark = if (edges != null) pageDark else null) {
+    AlbumTheme(seed, dark = if (edges != null) pageDark else null, spec = albumSpec) {
     val c = MaterialTheme.colorScheme
     if (showQueue) QueueSheet(player, onDismiss = { showQueue = false })
     // The cover's edges, left to right; animated with the scheme when the album changes.
-    @Composable fun animated(color: Color?) = animateColorAsState(color ?: c.surface, Motion.color(), label = "edge").value
+    val colorSpec = Motion.albumChange<Color>()
+    @Composable fun animated(color: Color?) = animateColorAsState(color ?: c.surface, colorSpec, label = "edge").value
     val bottomStops = List(ArtEdges.STOPS) { animated(edges?.bottom?.stops?.getOrNull(it)) }
     val topStops = List(ArtEdges.STOPS) { animated(edges?.top?.stops?.getOrNull(it)) }
     val bottomAverage = animated(edges?.bottom?.average)
     // Protection for the status bar icons: a veil that lifts a light top or dims a dark one.
-    val veil by animateColorAsState(if (lightTop) Color.White else Color.Black, Motion.color(), label = "veil")
+    val veil by animateColorAsState(if (lightTop) Color.White else Color.Black, colorSpec, label = "veil")
     // The cover's bounds and the page's origin, both in root coordinates: the cover can reach
     // past its own slot (see below), so its parent's bounds don't tell where it is.
     // The cover's bounds in the page's own coordinates. Measured locally rather than through
@@ -250,16 +276,20 @@ fun NowPlayingScreen(
     // under the text below it, which the lyrics keep clear of.
     val artPane: @Composable (side: Dp, shape: Shape, blend: Boolean, underText: Dp, boxModifier: Modifier) -> Unit = { side, shape, blend, underText, boxModifier ->
         Box(boxModifier.size(side).clip(shape)) {
-            CoverArt(
-                artFile,
-                shape,
-                side,
-                if (lyricsShown > 0.01f) Modifier.blur(LYRICS_BLUR * lyricsShown) else Modifier,
-                backdrop = Color.Transparent,
-            )
-            // The cover's own edges soften into the blurred reflections above and below it (see
-            // CoverReflection): only its last strips, so the rest of the cover is untouched.
-            if (blend && artFile != null) SoftEdges(artFile)
+            val lyricsBlur = if (lyricsShown > 0.01f) Modifier.blur(LYRICS_BLUR * lyricsShown) else Modifier
+            fade.Layers { shown, alpha ->
+                Box(Modifier.matchParentSize().graphicsLayer { this.alpha = alpha() }) {
+                    val image = shown.image
+                    if (image != null) {
+                        Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().then(lyricsBlur))
+                    } else if (shown.file == null) {
+                        CoverArt(null, shape, side, lyricsBlur)
+                    }
+                    // The cover's own edges soften into the blurred reflections above and below it (see
+                    // CoverReflection): only its last strips, so the rest of the cover is untouched.
+                    if (blend && image != null) SoftEdges(image)
+                }
+            }
             if (blend) Spacer(
                 Modifier.matchParentSize().drawBehind {
                     val t = ART_BLEND_TOP.toPx()
@@ -507,13 +537,18 @@ fun NowPlayingScreen(
             },
         )
         // Over them: the cover itself, mirrored out from its edges and blurred more the further it goes.
-        if (artFile != null && !art.isEmpty) {
+        if (!art.isEmpty) {
             // Each band runs a little under the cover, which is drawn over it, so no sliver of the
             // layer beneath shows where the cover's edge falls between pixels (as it does while
             // predictive back scales the page).
             val tuck = with(LocalDensity.current) { BAND_TUCK.toPx() }
-            if (art.top > 0f) CoverReflection(artFile, art.width, above = true, Rect(art.left, 0f, art.right, art.top + tuck))
-            CoverReflection(artFile, art.width, above = false, Rect(art.left, art.bottom - tuck, art.right, belowEnd))
+            fade.Layers { shown, alpha ->
+                val image = shown.image
+                if (image != null) {
+                    if (art.top > 0f) CoverReflection(image, art.width, above = true, Rect(art.left, 0f, art.right, art.top + tuck), alpha)
+                    CoverReflection(image, art.width, above = false, Rect(art.left, art.bottom - tuck, art.right, belowEnd), alpha)
+                }
+            }
         }
         // On top: the status bar veil, the fade into the page under the text, and the lyrics scrim.
         Spacer(
@@ -706,13 +741,14 @@ private val REFLECTION_STEPS = listOf(
  * a seam, and the blur grows with distance from the cover so detail dissolves into color.
  */
 @Composable
-private fun CoverReflection(file: File, side: Float, above: Boolean, band: Rect) {
+private fun CoverReflection(image: ImageBitmap, side: Float, above: Boolean, band: Rect, alpha: () -> Float) {
     val density = LocalDensity.current
     val sidePx = side.roundToInt()
     Box(
         Modifier
             .offset { IntOffset(band.left.roundToInt(), band.top.roundToInt()) }
             .size(with(density) { band.width.toDp() }, with(density) { band.height.toDp() })
+            .graphicsLayer { this.alpha = alpha() }
             .clipToBounds(),
     ) {
         for (step in REFLECTION_STEPS) {
@@ -732,8 +768,8 @@ private fun CoverReflection(file: File, side: Float, above: Boolean, band: Rect)
                         }
                     },
             ) {
-                AsyncImage(
-                    model = file,
+                Image(
+                    image,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -759,7 +795,7 @@ private fun CoverReflection(file: File, side: Float, above: Boolean, band: Rect)
  * in toward each edge, so the sharp cover runs into the blurred reflection without a step.
  */
 @Composable
-private fun SoftEdges(file: File) {
+private fun SoftEdges(image: ImageBitmap) {
     Box(
         Modifier
             .fillMaxSize()
@@ -778,8 +814,8 @@ private fun SoftEdges(file: File) {
                 )
             },
     ) {
-        AsyncImage(
-            model = file,
+        Image(
+            image,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().graphicsLayer {
