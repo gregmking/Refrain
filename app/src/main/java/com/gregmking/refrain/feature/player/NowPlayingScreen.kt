@@ -5,6 +5,7 @@ package com.gregmking.refrain.feature.player
 import android.app.Activity
 import android.content.ContentUris
 import android.provider.MediaStore
+import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -185,6 +186,8 @@ fun NowPlayingScreen(
     // Lyrics: looked up only while the lyrics view is open, so nothing about what's playing
     // leaves the phone unless the user asks to see them.
     var showLyrics by rememberSaveable { mutableStateOf(false) }
+    // Back leaves the lyrics for the cover first, rather than closing Now Playing.
+    BackHandler(enabled = showLyrics) { showLyrics = false }
     val lyricsVm: LyricsViewModel = hiltViewModel()
     val lyrics by lyricsVm.state.collectAsStateWithLifecycle()
     LaunchedEffect(showLyrics, songId, metadata.title, metadata.artist) {

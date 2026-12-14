@@ -34,9 +34,13 @@ object Sorting {
 
     fun songs(list: List<SongEntity>, sort: SongSort): List<SongEntity> = when (sort) {
         SongSort.Title -> list.sortedBy { it.sortTitle }
+        // Each artist's songs as their albums play them, not by title.
         SongSort.Artist -> {
-            val key = list.associate { it.id to TagNormalizer.sortKey(it.artist) }
-            list.sortedWith(compareBy<SongEntity>({ key[it.id] }, { it.sortTitle }))
+            val artist = list.associate { it.id to TagNormalizer.sortKey(it.artist) }
+            val album = list.associate { it.id to TagNormalizer.sortKey(it.album) }
+            list.sortedWith(
+                compareBy<SongEntity>({ artist[it.id] }, { album[it.id] }, { it.albumId }, { it.discNo ?: 1 }, { it.trackNo ?: Int.MAX_VALUE }, { it.sortTitle }),
+            )
         }
         SongSort.Album -> {
             val key = list.associate { it.id to TagNormalizer.sortKey(it.album) }

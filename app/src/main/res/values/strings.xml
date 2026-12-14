@@ -66,7 +66,7 @@
     <!-- Search -->
     <string name="clear">Clear</string>
     <!-- The search text is shown inside the quotation marks; use your language's quotation marks. -->
-    <string name="search_no_results">No songs, albums or artists match “<xliff:g id="query" example="lanternlight">%1$s</xliff:g>”.</string>
+    <string name="search_no_results">Nothing in your library matches “<xliff:g id="query" example="lanternlight">%1$s</xliff:g>”.</string>
 
     <!-- Player -->
     <string name="lyrics">Lyrics</string>
@@ -119,6 +119,8 @@
     <string name="add_to_playlist">Add to playlist</string>
     <string name="remove_from_playlist">Remove from playlist</string>
     <string name="added_to_playlist">Added to <xliff:g id="playlist" example="Road trip">%1$s</xliff:g></string>
+    <string name="removed_from_playlist">Removed from playlist</string>
+    <string name="undo">Undo</string>
     <string name="already_in_playlist">Already in <xliff:g id="playlist" example="Road trip">%1$s</xliff:g></string>
     <plurals name="playlist_count">
         <item quantity="one"><xliff:g id="count" example="4">%1$s</xliff:g> playlist</item>

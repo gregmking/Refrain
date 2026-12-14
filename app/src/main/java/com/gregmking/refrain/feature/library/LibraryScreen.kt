@@ -125,7 +125,6 @@ fun LibraryScaffold(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(title, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
-                            if (subtitleActions == null) countText()
                         }
                         Button(
                             onClick = { haptics.press(); onShuffle() },
@@ -138,14 +137,14 @@ fun LibraryScaffold(
                             Text(stringResource(R.string.shuffle))
                         }
                     }
-                    if (subtitleActions != null) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 40.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.weight(1f)) { countText() }
-                            if (empty == false) subtitleActions()
-                        }
+                    // The count always gets its own row, actions or not, so the title and Shuffle sit
+                    // in the same place on every tab.
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 40.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.weight(1f)) { countText() }
+                        if (empty == false) subtitleActions?.invoke()
                     }
                   }
                 }

@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,15 +56,18 @@ import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.CoverArt
 import com.gregmking.refrain.core.ui.LocalNowPlaying
 import com.gregmking.refrain.core.ui.MediaRow
+import com.gregmking.refrain.core.ui.count
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalMediaActions
 
-/** Search: field in a tonal bar, then Albums, Artists and Songs as you type. */
+/** Search: field in a tonal bar, then Albums, Artists, Genres, Playlists and Songs as you type. */
 @Composable
 fun SearchScreen(
     onBack: () -> Unit,
     onArtist: (Long) -> Unit,
     onAlbum: (Long) -> Unit,
+    onGenre: (Long) -> Unit,
+    onPlaylist: (Long) -> Unit,
     vm: SearchViewModel = hiltViewModel(),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -169,6 +173,30 @@ fun SearchScreen(
                     )
                 }
             }
+            if (ui.genres.isNotEmpty()) {
+                item(contentType = "title") { GroupTitle(stringResource(R.string.genres)) }
+                itemsIndexed(ui.genres, key = { _, g -> "genre-${g.id}" }) { i, g ->
+                    MediaRow(
+                        title = highlight(g.name, words, hit),
+                        subtitle = AnnotatedString(count(R.plurals.song_count, g.songCount)),
+                        index = i, count = ui.genres.size,
+                        onClick = { keyboard?.hide(); onGenre(g.id) },
+                        art = covers[g.coverAlbumId], artSize = 44.dp,
+                    )
+                }
+            }
+            if (ui.playlists.isNotEmpty()) {
+                item(contentType = "title") { GroupTitle(stringResource(R.string.playlists)) }
+                itemsIndexed(ui.playlists, key = { _, p -> "playlist-${p.playlist.id}" }) { i, p ->
+                    MediaRow(
+                        title = highlight(p.playlist.name, words, hit),
+                        subtitle = AnnotatedString(count(R.plurals.song_count, p.songCount)),
+                        index = i, count = ui.playlists.size,
+                        onClick = { keyboard?.hide(); onPlaylist(p.playlist.id) },
+                        art = p.firstAlbumId?.let { covers[it] }, artSize = 44.dp,
+                    )
+                }
+            }
             if (r.songs.isNotEmpty()) {
                 item(contentType = "title") { GroupTitle(stringResource(R.string.songs)) }
                 itemsIndexed(r.songs, key = { _, s -> "song-${s.id}" }) { i, s ->
@@ -193,7 +221,7 @@ fun SearchScreen(
                     )
                 }
             }
-            if (ui.query.isNotEmpty() && r.isEmpty) {
+            if (ui.query.isNotEmpty() && ui.isEmpty) {
                 item {
                     Text(
                         stringResource(R.string.search_no_results, ui.query),

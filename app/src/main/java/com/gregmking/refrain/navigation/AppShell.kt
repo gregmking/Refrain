@@ -42,8 +42,10 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -263,6 +265,8 @@ private fun LibraryShell(openNowPlaying: Int) {
     val playingNext = stringResource(R.string.playing_next)
     val addedToQueue = stringResource(R.string.added_to_queue)
     val songDeleted = stringResource(R.string.song_deleted)
+    val removedFromPlaylist = stringResource(R.string.removed_from_playlist)
+    val undo = stringResource(R.string.undo)
     val songTools: SongToolsViewModel = hiltViewModel()
     val context = LocalContext.current
     var songInfoId by remember { mutableStateOf<Long?>(null) }
@@ -292,7 +296,15 @@ private fun LibraryShell(openNowPlaying: Int) {
                 is ActionTarget.Artist -> Unit
             }
             MediaAction.AddToPlaylist -> addTarget = target
-            MediaAction.RemoveFromPlaylist -> (target as? ActionTarget.Song)?.playlist?.let(playlistsVm::remove)
+            MediaAction.RemoveFromPlaylist -> (target as? ActionTarget.Song)?.playlist?.let { slot ->
+                playlistsVm.remove(slot) { songId ->
+                    scope.launch {
+                        snackbars.currentSnackbarData?.dismiss()
+                        val result = snackbars.showSnackbar(removedFromPlaylist, actionLabel = undo, duration = SnackbarDuration.Short)
+                        if (result == SnackbarResult.ActionPerformed) playlistsVm.undoRemove(slot, songId)
+                    }
+                }
+            }
             MediaAction.SongInfo -> (target as? ActionTarget.Song)?.let { songInfoId = it.id }
             MediaAction.Share -> (target as? ActionTarget.Song)?.let { songTools.share(context, it.id) }
             MediaAction.Delete -> (target as? ActionTarget.Song)?.let { deleteSong(it.id) }
@@ -401,7 +413,15 @@ private fun LibraryShell(openNowPlaying: Int) {
                 entry<GenreRoute> { key -> GenreScreen(key.id, padding, onBack = ::pop) }
                 entry<FolderRoute> { key -> FolderScreen(key.path, padding, onBack = ::pop, onFolder = { push(FolderRoute(it)) }) }
                 entry<PlaylistRoute> { key -> PlaylistScreen(key.id, padding, onBack = ::pop) }
-                entry<SearchRoute> { SearchScreen(onBack = ::pop, onArtist = { push(ArtistRoute(it)) }, onAlbum = { push(AlbumRoute(it)) }) }
+                entry<SearchRoute> {
+                    SearchScreen(
+                        onBack = ::pop,
+                        onArtist = { push(ArtistRoute(it)) },
+                        onAlbum = { push(AlbumRoute(it)) },
+                        onGenre = { push(GenreRoute(it)) },
+                        onPlaylist = { push(PlaylistRoute(it)) },
+                    )
+                }
                 entry<SettingsRoute> { SettingsScreen(onBack = ::pop, onFolders = { push(FoldersRoute) }, onLicenses = { push(LicensesRoute) }) }
                 entry<LicensesRoute> { LicensesScreen(onBack = ::pop) }
                 entry<FoldersRoute> { FoldersScreen(onBack = ::pop) }
