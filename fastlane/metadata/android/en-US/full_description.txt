@@ -6,9 +6,10 @@ Features
 • Artists, albums and songs from the folders you choose, plus genres and folders
 • Search across your whole library
 • Playlists, liked songs, and Recently added and Recently played
-• Import playlists from .m3u files
+• Import playlists from .m3u files and export them as .m3u8
 • A queue you can reorder, with Play next and Add to queue
-• Synced lyrics, from the song file or looked up on LRCLIB
+• Synced lyrics, from the song file, local .lrc files or looked up on LRCLIB
+• Open with Refrain: play audio files directly from your Files app or downloads
 • Gapless playback, and optional crossfade
 • Optional volume normalization, using ReplayGain tags when your files have them
 • Sleep timer
