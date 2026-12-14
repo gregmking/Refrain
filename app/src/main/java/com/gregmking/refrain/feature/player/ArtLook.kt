@@ -55,17 +55,21 @@ object ArtLooks {
     fun cached(file: File?, albumId: Long?, sizePx: Int): ArtLook? {
         if (file == null) return ArtLook(null, albumId, sizePx, null, null)
         val loaded = cache.get(key(file, sizePx)) ?: return null
-        return ArtLook(file, albumId, sizePx, loaded.image, loaded.edges)
+        return ArtLook(file, albumId, sizePx, loaded.image, loaded.edges?.forAlbum(albumId))
     }
 
     suspend fun load(context: Context, file: File?, albumId: Long?, sizePx: Int): ArtLook {
         cached(file, albumId, sizePx)?.let { return it }
         checkNotNull(file)
         return coroutineScope {
-            val edges = async { ArtEdges.of(file) }
-            val image = async { decode(context, file, sizePx) }
-            ArtLook(file, albumId, sizePx, image.await(), edges.await())
-        }.also { look -> look.image?.let { cache.put(key(file, sizePx), Loaded(it, look.edges)) } }
+            val measuring = async { ArtEdges.of(file) }
+            val decoding = async { decode(context, file, sizePx) }
+            val image = decoding.await()
+            val edges = measuring.await()
+            image?.let { cache.put(key(file, sizePx), Loaded(it, edges)) }
+            // Cached as measured; shown in the album's style (see ArtStyle.forAlbum).
+            ArtLook(file, albumId, sizePx, image, edges?.forAlbum(albumId))
+        }
     }
 
     /**
