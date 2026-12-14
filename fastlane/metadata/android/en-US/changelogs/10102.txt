@@ -1,0 +1,1 @@
+Now Playing changes album in one smooth crossfade: the cover, its colors and light or dark move together instead of in several steps, and the next song's cover is ready before you skip. Genres and Folders open faster, with rows fading in and a loading indicator if a load takes longer.
