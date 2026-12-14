@@ -18,6 +18,23 @@ class M3uTest {
     )
 
     @Test
+    fun write_isReadBackAsTheSameSongs() {
+        val text = M3u.write(library)
+        assertEquals(
+            "#EXTM3U\n#EXTINF:0,01 - Intro.flac\n/storage/emulated/0/Music/Band/First/01 - Intro.flac\n",
+            text.lineSequence().take(3).joinToString("\n", postfix = "\n"),
+        )
+        assertEquals(listOf(1L, 2L, 3L), M3u.match(M3u.entries(text), library))
+    }
+
+    @Test
+    fun write_songOnAMemoryCard_usesItsMountPoint() {
+        val text = M3u.write(library.take(1)) { M3u.volumeRoot("content://media/1a2b-3c4d/audio/media/1") }
+        assertEquals("/storage/1A2B-3C4D/Music/Band/First/01 - Intro.flac", M3u.entries(text).single())
+        assertEquals(M3u.PRIMARY_ROOT, M3u.volumeRoot("content://media/external_primary/audio/media/1"))
+    }
+
+    @Test
     fun entries_skipCommentsAndBlankLines() {
         val text = "\uFEFF#EXTM3U\n#EXTINF:123,Band - Intro\nBand/First/01 - Intro.flac\n\n  \r\nOther.mp3\n"
         assertEquals(listOf("Band/First/01 - Intro.flac", "Other.mp3"), M3u.entries(text))

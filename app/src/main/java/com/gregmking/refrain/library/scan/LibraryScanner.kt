@@ -9,9 +9,11 @@ import com.gregmking.refrain.library.db.FolderEntity
 import com.gregmking.refrain.library.db.RefrainDatabase
 import com.gregmking.refrain.library.db.SearchEntry
 import com.gregmking.refrain.library.db.SongEntity
+import com.gregmking.refrain.library.db.SongKeyEntity
 import com.gregmking.refrain.library.model.AlbumGrouping
 import com.gregmking.refrain.library.model.FolderRules
 import com.gregmking.refrain.library.model.GroupingInput
+import com.gregmking.refrain.library.model.SongKeys
 import com.gregmking.refrain.library.model.SongResolver
 import com.gregmking.refrain.library.model.TagNormalizer
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +69,9 @@ class LibraryScanner @Inject constructor(
             val stored = db.songs().fingerprints().associateBy { it.id }
             val toRead = if (full) wanted else wanted.filter { row ->
                 val old = stored[row.id]
-                old == null || old.dateModified != row.dateModified || old.size != row.size
+                old == null || old.dateModified != row.dateModified || old.size != row.size ||
+                    // Moved or renamed: the id stays, but the path, folder and file-name title change.
+                    old.relativePath != row.relativePath || old.fileName != row.fileName
             }
             // Songs stored before dates added and genres were kept (or whose values changed) just get those.
             val readIds = toRead.mapTo(HashSet()) { it.id }
@@ -88,7 +92,11 @@ class LibraryScanner @Inject constructor(
                 removed.chunked(900).forEach { db.songs().deleteByIds(it) }
                 read.chunked(500).forEach { db.songs().upsertAll(it) }
                 newDates.forEach { db.songs().setDateAddedAndGenre(it.id, it.dateAdded, it.genre) }
-                if (read.isNotEmpty() || removed.isNotEmpty()) rebuildAggregates()
+                if (read.isNotEmpty() || removed.isNotEmpty()) {
+                    db.userData().upsertKeys(read.map(::keyOf))
+                    relinkSongs(db)
+                    rebuildAggregates()
+                }
             }
 
             val t2 = System.currentTimeMillis()
@@ -122,7 +130,11 @@ class LibraryScanner @Inject constructor(
         updateFolders(source.queryAll())
     }
 
-    private suspend fun updateFolders(rows: List<AudioRow>): Set<String> {
+    /**
+     * In one transaction, so a folder the user switches on or off while a scan runs keeps that
+     * choice: the switch lands either before this reads the folders or after it writes them.
+     */
+    private suspend fun updateFolders(rows: List<AudioRow>): Set<String> = db.withTransaction {
         val counts = rows.groupingBy { FolderRules.folderKey(it.relativePath) }.eachCount()
         val known = db.folders().getAll().associateBy { it.path }
         val folders = counts.map { (path, count) ->
@@ -130,7 +142,7 @@ class LibraryScanner @Inject constructor(
         }
         db.folders().upsertAll(folders)
         db.folders().deleteAllExcept(folders.map { it.path })
-        return folders.filter { it.enabled }.mapTo(HashSet()) { it.path }
+        folders.filter { it.enabled }.mapTo(HashSet()) { it.path }
     }
 
     private suspend fun readTags(rows: List<AudioRow>): List<SongEntity> = coroutineScope {
@@ -167,6 +179,12 @@ class LibraryScanner @Inject constructor(
             }
         }.awaitAll().flatten()
     }
+
+    private fun keyOf(s: SongEntity) = SongKeyEntity(
+        s.id,
+        SongKeys.path(s.relativePath, s.fileName),
+        SongKeys.tags(s.relativePath, s.title, s.artist, s.album, s.durationMs),
+    )
 
     private suspend fun rebuildAggregates() {
         val songs = db.songs().getAll()
@@ -280,4 +298,24 @@ class LibraryScanner @Inject constructor(
         const val TAG = "LibraryScanner"
         const val EMPTY_RECHECK_MS = 5_000L
     }
+}
+
+/**
+ * Songs that likes, plays or playlists still name but that are gone: if one came back under a
+ * new id (same file path, or same tags in the same folder), move what named it to the new id.
+ */
+internal suspend fun relinkSongs(db: RefrainDatabase) {
+    val user = db.userData()
+    for (old in user.orphanKeys()) {
+        val now = user.songsAtPath(old.pathKey).singleOrNull()
+            ?: user.songsWithTags(old.tagKey).singleOrNull()
+            ?: continue
+        user.moveLike(old.songId, now)
+        user.deleteLike(old.songId)
+        user.movePlays(old.songId, now)
+        user.movePlaylistPlaces(old.songId, now)
+        user.deleteKey(old.songId)
+        Log.i("LibraryScanner", "Relinked song ${old.songId} -> $now")
+    }
+    user.pruneKeys()
 }

@@ -230,16 +230,3 @@ class Crossfader(
         const val MIN_FADE_MS = 500L
     }
 }
-
-/** The queue's window indices in the order they play, shuffled or not. */
-internal fun Player.playOrder(): List<Int> {
-    val timeline = currentTimeline
-    val shuffle = shuffleModeEnabled
-    val order = ArrayList<Int>(timeline.windowCount)
-    var index = if (timeline.isEmpty) C.INDEX_UNSET else timeline.getFirstWindowIndex(shuffle)
-    while (index != C.INDEX_UNSET) {
-        order += index
-        index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, shuffle)
-    }
-    return order
-}

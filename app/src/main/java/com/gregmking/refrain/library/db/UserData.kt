@@ -16,7 +16,19 @@ import kotlinx.coroutines.flow.Flow
  * tables, these aren't a cache of the device's music and can't be rebuilt by a scan, so every
  * migration must keep them. They refer to songs by MediaStore id without a foreign key, so a
  * song that's gone for a while (an SD card out, a folder switched off) keeps its place.
+ *
+ * MediaStore ids aren't forever: a file copied back, or storage re-indexed, comes back with a new
+ * one. [SongKeyEntity] remembers how to recognise each song, and a scan moves the likes, plays
+ * and playlist places of a vanished id to the song that replaced it.
  */
+
+/** How to recognise a song again under a new id; see SongKeys. Kept while anything refers to it. */
+@Entity(tableName = "song_key", indices = [Index("pathKey"), Index("tagKey")])
+data class SongKeyEntity(
+    @PrimaryKey val songId: Long,
+    val pathKey: String,
+    val tagKey: String,
+)
 
 @Entity(tableName = "liked")
 data class LikedEntity(
@@ -129,4 +141,45 @@ interface UserDataDao {
 
     @Query("DELETE FROM playlist_song WHERE playlistId = :id")
     suspend fun clearPlaylist(id: Long)
+
+    // Following songs to new ids
+    @Upsert suspend fun upsertKeys(keys: List<SongKeyEntity>)
+
+    /** Keys of songs that are gone from the library but that likes, plays or a playlist still name. */
+    @Query(
+        """SELECT * FROM song_key WHERE songId NOT IN (SELECT id FROM song) AND (
+             songId IN (SELECT songId FROM liked) OR songId IN (SELECT songId FROM playlist_song)
+             OR songId IN (SELECT songId FROM play))""",
+    )
+    suspend fun orphanKeys(): List<SongKeyEntity>
+
+    @Query("SELECT k.songId FROM song_key k JOIN song s ON s.id = k.songId WHERE k.pathKey = :key LIMIT 2")
+    suspend fun songsAtPath(key: String): List<Long>
+
+    @Query("SELECT k.songId FROM song_key k JOIN song s ON s.id = k.songId WHERE k.tagKey = :key LIMIT 2")
+    suspend fun songsWithTags(key: String): List<Long>
+
+    // If the new id is already liked, the old like just goes.
+    @Query("UPDATE OR IGNORE liked SET songId = :to WHERE songId = :from")
+    suspend fun moveLike(from: Long, to: Long)
+
+    @Query("DELETE FROM liked WHERE songId = :songId")
+    suspend fun deleteLike(songId: Long)
+
+    @Query("UPDATE play SET songId = :to WHERE songId = :from")
+    suspend fun movePlays(from: Long, to: Long)
+
+    @Query("UPDATE playlist_song SET songId = :to WHERE songId = :from")
+    suspend fun movePlaylistPlaces(from: Long, to: Long)
+
+    @Query("DELETE FROM song_key WHERE songId = :songId")
+    suspend fun deleteKey(songId: Long)
+
+    /** Keys of songs that are gone and that nothing refers to any more. */
+    @Query(
+        """DELETE FROM song_key WHERE songId NOT IN (SELECT id FROM song)
+             AND songId NOT IN (SELECT songId FROM liked) AND songId NOT IN (SELECT songId FROM playlist_song)
+             AND songId NOT IN (SELECT songId FROM play)""",
+    )
+    suspend fun pruneKeys()
 }

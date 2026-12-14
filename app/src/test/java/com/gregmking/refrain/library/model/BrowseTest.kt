@@ -52,4 +52,10 @@ class BrowseTest {
         assertEquals("", Folders.pathOf(songs, Folders.id("")))
         assertEquals(null, Folders.pathOf(songs, Folders.id("Nope/")))
     }
+
+    @Test
+    fun songsUnder_keepsFoldersThatDifferOnlyInCase() {
+        val songs = listOf(song(1, "Music/live/", track = 1), song(2, "Music/Live/", track = 1))
+        assertEquals(listOf(2L, 1L), Folders.songsUnder(songs, "Music/").map { it.id })
+    }
 }

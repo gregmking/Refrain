@@ -65,7 +65,7 @@ object Folders {
     fun songsUnder(songs: List<SongEntity>, path: String): List<SongEntity> =
         songs.filter { it.relativePath.startsWith(path) }
             .groupBy { it.relativePath }
-            .toSortedMap(compareBy { it.lowercase() })
+            .toSortedMap(compareBy<String> { it.lowercase() }.thenBy { it })
             .values.flatMap(::sortedInFolder)
 
     /** The folder an [id] stands for, if any song is in it or below. */

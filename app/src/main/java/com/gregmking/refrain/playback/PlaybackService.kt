@@ -308,12 +308,9 @@ class PlaybackService : MediaLibraryService() {
             return
         }
         val before = player.playOrder()
-        val position = before.indexOf(player.currentMediaItemIndex)
         val start = player.mediaItemCount
         player.addMediaItems(items)
-        val added = (start until start + items.size).toList()
-        val order = if (next) before.take(position + 1) + added + before.drop(position + 1) else before + added
-        player.setShuffleOrder(DefaultShuffleOrder(order.toIntArray(), Random.nextLong()))
+        setOrder(QueueOrder.withAdded(before, player.currentMediaItemIndex, start, items.size, next))
     }
 
     /** A new shuffle order, or the saved one when a shuffled session is being restored. */
@@ -367,17 +364,13 @@ class PlaybackService : MediaLibraryService() {
         measureUpcoming()
     }
 
-    /**
-     * A shuffled order that starts at the current song, so nothing is skipped: ExoPlayer's
-     * default order is random throughout, and playback stops at its last entry.
-     */
+    /** A new shuffle that starts at the current song; see [QueueOrder.shuffledFrom]. */
     private fun reshuffle() {
-        val count = player.mediaItemCount
-        if (count == 0) return
-        val current = player.currentMediaItemIndex
-        val rest = (0 until count).filter { it != current }.shuffled()
-        player.setShuffleOrder(DefaultShuffleOrder(intArrayOf(current) + rest.toIntArray(), Random.nextLong()))
+        if (player.mediaItemCount == 0) return
+        setOrder(QueueOrder.shuffledFrom(player.currentMediaItemIndex, player.mediaItemCount))
     }
+
+    private fun setOrder(order: List<Int>) = player.setShuffleOrder(DefaultShuffleOrder(order.toIntArray(), Random.nextLong()))
 
     /**
      * Moves the song at play-order position [from] to [to]. Shuffled, the songs keep their places
@@ -386,11 +379,10 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun moveInQueue(from: Int, to: Int): Boolean {
         val order = player.playOrder()
-        if (from !in order.indices || to !in order.indices) return false
+        val reordered = QueueOrder.moved(order, from, to) ?: return false
         if (from == to) return true
         if (player.shuffleModeEnabled) {
-            val reordered = order.toMutableList().apply { add(to, removeAt(from)) }
-            player.setShuffleOrder(DefaultShuffleOrder(reordered.toIntArray(), Random.nextLong()))
+            setOrder(reordered)
         } else {
             player.moveMediaItem(from, to)
         }

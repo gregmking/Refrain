@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -94,14 +95,19 @@ class LibraryRepository @Inject constructor(
     /** Called from the first-run folder step: index the chosen folders. */
     fun finishFolderSetup() {
         _setupScanStarted.value = true
-        requests.trySend(false)
+        requests.trySend(Unit)
     }
 
     private val _hasPermission = MutableStateFlow(checkPermission())
     val hasPermission: StateFlow<Boolean> = _hasPermission.asStateFlow()
 
-    /** Scan requests; CONFLATED so a burst of file changes becomes one scan. */
-    private val requests = Channel<Boolean>(Channel.CONFLATED)
+    /**
+     * Scan requests; CONFLATED so a burst of file changes becomes one scan. Whether a manual
+     * full rescan is waiting is kept apart in [fullPending], so a quick check that arrives after
+     * it can't replace it.
+     */
+    private val requests = Channel<Unit>(Channel.CONFLATED)
+    private val fullPending = AtomicBoolean(false)
     private var started = false
 
     fun smallArt(artKey: String?): File? = artKey?.let(artwork::small)
@@ -115,8 +121,9 @@ class LibraryRepository @Inject constructor(
             // Process requests one at a time, so scans never overlap.
             // Installs from before onboarding existed have synced before: count them as set up.
             if (!settings.onboarded.first() && settings.lastSyncedAt.first() != null) settings.setOnboarded()
-            for (full in requests) {
+            for (request in requests) {
                 if (!checkPermission()) continue
+                val full = fullPending.getAndSet(false)
                 val ready = settings.onboarded.first() || _setupScanStarted.value
                 runCatching {
                     if (ready) {
@@ -134,9 +141,9 @@ class LibraryRepository @Inject constructor(
             // MediaStore can notify before a new file's row is visible to queries, so check once
             // more shortly after. An unchanged library costs a single query, so this is cheap.
             observerEvents.consumeAsFlow().debounce(2_000).collectLatest {
-                requests.trySend(false)
+                requests.trySend(Unit)
                 delay(6_000)
-                requests.trySend(false)
+                requests.trySend(Unit)
             }
         }
         context.contentResolver.registerContentObserver(source.collection, true, observer)
@@ -144,7 +151,7 @@ class LibraryRepository @Inject constructor(
         // (this also runs the first scan at launch).
         scope.launch(Dispatchers.Main) {
             ProcessLifecycleOwner.get().lifecycle.addObserver(
-                LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_START) requests.trySend(false) },
+                LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_START) requests.trySend(Unit) },
             )
         }
     }
@@ -154,19 +161,22 @@ class LibraryRepository @Inject constructor(
         val granted = checkPermission()
         val was = _hasPermission.value
         _hasPermission.value = granted
-        if (granted && !was) requests.trySend(false)
+        if (granted && !was) requests.trySend(Unit)
     }
 
     /** Check for changes now, as after deleting a file (a quick check, not a full re-read). */
-    fun refresh() { requests.trySend(false) }
+    fun refresh() { requests.trySend(Unit) }
 
     /** Manual Rescan in Settings: re-reads every file and cover. */
-    fun rescan() { requests.trySend(true) }
+    fun rescan() {
+        fullPending.set(true)
+        requests.trySend(Unit)
+    }
 
     fun setFolderEnabled(path: String, enabled: Boolean) {
         scope.launch {
             db.folders().setEnabled(path, enabled)
-            requests.trySend(false)
+            requests.trySend(Unit)
         }
     }
 

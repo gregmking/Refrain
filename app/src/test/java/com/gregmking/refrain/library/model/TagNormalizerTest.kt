@@ -60,6 +60,10 @@ class TagNormalizerTest {
         assertEquals(TagNormalizer.identity("The Ocean"), TagNormalizer.identity("ocean"))
         assertEquals(TagNormalizer.identity("Mestís"), TagNormalizer.identity("MESTIS"))
         assertNotEquals(TagNormalizer.identity("Tool"), TagNormalizer.identity("Toto"))
+        // Names that are only punctuation stay apart instead of all becoming "".
+        assertNotEquals(TagNormalizer.identity("!!!"), TagNormalizer.identity("???"))
+        assertEquals("!!!", TagNormalizer.identity("!!!"))
+        assertEquals(TagNormalizer.identity("AC/DC"), TagNormalizer.identity("ac dc"))
     }
 
     @Test fun `stable ids are deterministic and spread out`() {

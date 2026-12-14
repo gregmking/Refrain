@@ -88,4 +88,12 @@ data class SearchEntry(
 )
 
 /** Just enough of a song row to decide whether it changed. */
-data class SongFingerprint(val id: Long, val dateModified: Long, val size: Long, val dateAdded: Long, val genre: String?)
+data class SongFingerprint(
+    val id: Long,
+    val dateModified: Long,
+    val size: Long,
+    val dateAdded: Long,
+    val genre: String?,
+    val relativePath: String,
+    val fileName: String,
+)

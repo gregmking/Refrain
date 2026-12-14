@@ -1,0 +1,31 @@
+package com.gregmking.refrain.playback
+
+/**
+ * Play-order arithmetic for a shuffled queue, as plain lists of queue indices, so it can be
+ * tested without a player. PlaybackService applies the results as ExoPlayer shuffle orders.
+ */
+object QueueOrder {
+    /**
+     * [order] with songs just appended to the queue (indices [start] until [start] + [count])
+     * placed right after the current song ([next]) or at the end.
+     */
+    fun withAdded(order: List<Int>, current: Int, start: Int, count: Int, next: Boolean): List<Int> {
+        val added = (start until start + count).toList()
+        if (!next) return order + added
+        val position = order.indexOf(current)
+        return order.take(position + 1) + added + order.drop(position + 1)
+    }
+
+    /**
+     * A shuffled order that starts at the current song, so nothing is skipped: ExoPlayer's
+     * default order is random throughout, and playback stops at its last entry.
+     */
+    fun shuffledFrom(current: Int, count: Int, random: kotlin.random.Random = kotlin.random.Random): List<Int> =
+        if (count == 0) emptyList() else listOf(current) + (0 until count).filter { it != current }.shuffled(random)
+
+    /** [order] with the entry at position [from] moved to [to]; null if either is out of range. */
+    fun moved(order: List<Int>, from: Int, to: Int): List<Int>? {
+        if (from !in order.indices || to !in order.indices) return null
+        return order.toMutableList().apply { add(to, removeAt(from)) }
+    }
+}

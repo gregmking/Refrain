@@ -137,6 +137,11 @@
     <string name="import_failed">Couldn\'t read that playlist file</string>
     <!-- After importing a playlist file whose songs aren't in the library; %1$s is the file's name. -->
     <string name="import_nothing_matched">None of the songs in <xliff:g id="file" example="road-trip.m3u">%1$s</xliff:g> are in your library</string>
+    <!-- Menu item: saves the playlist as an .m3u8 file the user picks a place for. -->
+    <string name="export_playlist">Export to file</string>
+    <!-- Snackbar after exporting a playlist file. -->
+    <string name="exported_playlist">Saved <xliff:g id="playlist" example="Road trip">%1$s</xliff:g></string>
+    <string name="export_failed">Couldn\'t save the playlist file</string>
     <string name="song_info">Song info</string>
     <string name="share">Share</string>
     <string name="delete">Delete</string>

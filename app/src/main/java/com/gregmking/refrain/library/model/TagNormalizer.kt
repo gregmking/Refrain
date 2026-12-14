@@ -86,7 +86,6 @@ object TagNormalizer {
         return hash
     }
 
-    /** Case- and accent-insensitive identity used when grouping (not for display). */
     /**
      * Text as search compares it: lowercase, accents removed ("Ólafur" -> "olafur", "Ça" -> "ca").
      * The search index stores names this way and queries are folded the same.
@@ -103,5 +102,13 @@ object TagNormalizer {
 
     private val combiningMarks = Regex("\\p{Mn}+")
 
-    fun identity(name: String): String = sortKey(name).removePrefix(AFTER_LETTERS).replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+    /**
+     * Case- and accent-insensitive identity used when grouping (not for display). Punctuation is
+     * ignored, except in a name that's nothing but punctuation ("!!!", "???"): those stay as
+     * they are, rather than all becoming "" and merging into one.
+     */
+    fun identity(name: String): String {
+        val key = sortKey(name).removePrefix(AFTER_LETTERS)
+        return key.replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().ifEmpty { key.trim() }
+    }
 }

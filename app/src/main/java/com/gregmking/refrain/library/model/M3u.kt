@@ -31,6 +31,36 @@ object M3u {
         }
     }
 
+    /**
+     * An .m3u8 file of [songs], in order, that other players can read: each song's length,
+     * artist and title, then its full path on the phone. Paths are absolute because the file
+     * can be saved anywhere; [volumeRoot] turns a song's storage volume into the folder it's
+     * mounted at.
+     */
+    fun write(songs: List<SongEntity>, volumeRoot: (SongEntity) -> String = { PRIMARY_ROOT }): String = buildString {
+        append("#EXTM3U\n")
+        for (s in songs) {
+            val info = (if (s.artist.isBlank()) s.title else "${s.artist} - ${s.title}").replace('\n', ' ').replace('\r', ' ')
+            append("#EXTINF:").append((s.durationMs + 500) / 1000).append(',').append(info).append('\n')
+            append(volumeRoot(s).trimEnd('/')).append('/').append(s.relativePath.trim('/'))
+            if (s.relativePath.trim('/').isNotEmpty()) append('/')
+            append(s.fileName).append('\n')
+        }
+    }
+
+    /** Where the phone's own storage is mounted. */
+    const val PRIMARY_ROOT = "/storage/emulated/0"
+
+    /**
+     * The folder a song's volume is mounted at, from its content:// uri: the phone's own storage,
+     * or /storage/XXXX-XXXX for a memory card.
+     */
+    fun volumeRoot(uri: String): String {
+        val volume = uri.removePrefix("content://media/").substringBefore('/')
+        return if (volume.isEmpty() || volume == "external" || volume == "external_primary") PRIMARY_ROOT
+        else "/storage/" + volume.uppercase()
+    }
+
     /** Lower-cased path segments, with file: URLs decoded and either slash accepted. */
     private fun segments(path: String): List<String> {
         val plain = if (path.startsWith("file:", ignoreCase = true)) percentDecode(path.substring(5)) else path

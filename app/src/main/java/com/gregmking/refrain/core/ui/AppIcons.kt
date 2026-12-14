@@ -26,6 +26,7 @@ object AppIcons {
     @DrawableRes val Edit = R.drawable.ic_edit
     @DrawableRes val Add = R.drawable.ic_add
     @DrawableRes val FileOpen = R.drawable.ic_file_open
+    @DrawableRes val Download = R.drawable.ic_download
     @DrawableRes val Share = R.drawable.ic_share
     @DrawableRes val Delete = R.drawable.ic_delete
     @DrawableRes val Bedtime = R.drawable.ic_bedtime
@@ -42,7 +43,6 @@ object AppIcons {
     @DrawableRes val GridView = R.drawable.ic_grid_view
     @DrawableRes val ViewList = R.drawable.ic_view_list
     @DrawableRes val Folder = R.drawable.ic_folder
-    @DrawableRes val Refresh = R.drawable.ic_refresh
     @DrawableRes val ChevronRight = R.drawable.ic_chevron_right
     @DrawableRes val LibraryMusic = R.drawable.ic_library_music
     @DrawableRes val Feedback = R.drawable.ic_feedback
@@ -50,13 +50,11 @@ object AppIcons {
     @DrawableRes val PlayArrowFilled = R.drawable.ic_play_arrow_fill
     @DrawableRes val Close = R.drawable.ic_close
     @DrawableRes val Contrast = R.drawable.ic_contrast
-    @DrawableRes val Palette = R.drawable.ic_palette
     @DrawableRes val Info = R.drawable.ic_info
     @DrawableRes val Description = R.drawable.ic_description
     @DrawableRes val Sync = R.drawable.ic_sync
     @DrawableRes val FolderOpen = R.drawable.ic_folder_open
     @DrawableRes val Check = R.drawable.ic_check
-    @DrawableRes val GraphicEqFilled = R.drawable.ic_graphic_eq_fill
     @DrawableRes val PauseFilled = R.drawable.ic_pause_fill
     @DrawableRes val SkipPreviousFilled = R.drawable.ic_skip_previous_fill
     @DrawableRes val SkipNextFilled = R.drawable.ic_skip_next_fill

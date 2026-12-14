@@ -1,5 +1,11 @@
 package com.gregmking.refrain.feature.playlists
 
+import kotlinx.coroutines.launch
+import com.gregmking.refrain.feature.actions.LocalSnackbars
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -96,6 +102,20 @@ fun PlaylistScreen(
         if (a >= 0 && b >= 0) tracks = tracks.toMutableList().apply { add(b, removeAt(a)) }
     }
 
+    val snackbars = LocalSnackbars.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) { uri ->
+        if (uri != null) vm.export(uri) { ok ->
+            scope.launch {
+                snackbars.currentSnackbarData?.dismiss()
+                snackbars.showSnackbar(
+                    if (ok) resources.getString(R.string.exported_playlist, title) else resources.getString(R.string.export_failed),
+                )
+            }
+        }
+    }
+
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
 
@@ -103,17 +123,26 @@ fun PlaylistScreen(
         onBack,
         contentPadding,
         state = listState,
-        moreMenu = if (!editable || playlist == null) null else { close ->
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.rename)) },
-                leadingIcon = { Icon(painterResource(AppIcons.Edit), contentDescription = null) },
-                onClick = { close(); renaming = true },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.delete_playlist)) },
-                leadingIcon = { Icon(painterResource(AppIcons.Delete), contentDescription = null) },
-                onClick = { close(); deleting = true },
-            )
+        moreMenu = if (editable && playlist == null) null else { close ->
+            if (tracks.isNotEmpty()) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.export_playlist)) },
+                    leadingIcon = { Icon(painterResource(AppIcons.Download), contentDescription = null) },
+                    onClick = { close(); exportFile.launch(title.replace('/', '-') + ".m3u8") },
+                )
+            }
+            if (editable) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.rename)) },
+                    leadingIcon = { Icon(painterResource(AppIcons.Edit), contentDescription = null) },
+                    onClick = { close(); renaming = true },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.delete_playlist)) },
+                    leadingIcon = { Icon(painterResource(AppIcons.Delete), contentDescription = null) },
+                    onClick = { close(); deleting = true },
+                )
+            }
         },
     ) {
         item(contentType = "header") {

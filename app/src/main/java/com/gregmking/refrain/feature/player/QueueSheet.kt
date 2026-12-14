@@ -59,6 +59,7 @@ import com.gregmking.refrain.core.ui.SegmentGap
 import com.gregmking.refrain.core.ui.segmentShape
 import com.gregmking.refrain.playback.Commands
 import com.gregmking.refrain.playback.QueueArgs
+import com.gregmking.refrain.playback.playOrder
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -70,13 +71,7 @@ private class QueueSnapshot(val current: MediaItem?, val currentPosition: Int, v
     companion object {
         fun of(player: Player): QueueSnapshot {
             val timeline = player.currentTimeline
-            val shuffle = player.shuffleModeEnabled
-            val order = ArrayList<Int>(timeline.windowCount)
-            var index = if (timeline.isEmpty) C.INDEX_UNSET else timeline.getFirstWindowIndex(shuffle)
-            while (index != C.INDEX_UNSET) {
-                order += index
-                index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, shuffle)
-            }
+            val order = player.playOrder()
             val position = order.indexOf(player.currentMediaItemIndex)
             val window = Timeline.Window()
             val seen = HashMap<String, Int>()

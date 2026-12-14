@@ -4,6 +4,8 @@ import android.app.SearchManager
 import android.content.Intent
 import android.os.Bundle
 import android.provider.MediaStore
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
@@ -11,17 +13,21 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.gregmking.refrain.core.design.RefrainTheme
+import com.gregmking.refrain.core.design.ThemeMode
 import com.gregmking.refrain.navigation.AppShell
 import com.gregmking.refrain.playback.PlayerConnection
 import com.gregmking.refrain.settings.SettingsRepository
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -32,12 +38,25 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        // Read the theme once up front (a few ms) so the first frame is already in the right theme.
-        val initialTheme = runBlocking { settings.themeMode.first() }
+        // The first frame waits (behind the system splash screen) until the saved theme is read,
+        // a few milliseconds, so it's already in the right theme, without blocking the main thread.
+        var initialTheme by mutableStateOf<ThemeMode?>(null)
+        lifecycleScope.launch { initialTheme = settings.themeMode.first() }
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                val ready = initialTheme != null
+                if (ready) content.viewTreeObserver.removeOnPreDrawListener(this)
+                return ready
+            }
+        })
         setContent {
-            val theme by settings.themeMode.collectAsStateWithLifecycle(initialTheme)
-            RefrainTheme(theme) {
-                DebugDisplayOverride { AppShell() }
+            val first = initialTheme
+            if (first != null) {
+                val theme by settings.themeMode.collectAsStateWithLifecycle(first)
+                RefrainTheme(theme) {
+                    DebugDisplayOverride { AppShell() }
+                }
             }
         }
         if (savedInstanceState == null) handleVoiceRequest(intent)

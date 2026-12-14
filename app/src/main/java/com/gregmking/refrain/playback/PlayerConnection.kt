@@ -103,27 +103,23 @@ class PlayerConnection @Inject constructor(
     /** Minutes, [SleepArgs.END_OF_SONG] or [SleepArgs.OFF]. */
     fun setSleepTimer(minutes: Int) = send(SessionCommand(Commands.SET_SLEEP_TIMER, Bundle.EMPTY), SleepArgs.bundle(minutes))
 
-    private fun send(command: SessionCommand, args: Bundle) {
+    private fun send(command: SessionCommand, args: Bundle) = withController { it.sendCustomCommand(command, args) }
+
+    /** Runs [block] on the main thread once playback is connected, connecting first if need be. */
+    private fun withController(block: (MediaController) -> Unit) {
         connect()
-        scope.launch(Dispatchers.Main) {
-            val controller = _player.filterNotNull().first() as MediaController
-            controller.sendCustomCommand(command, args)
-        }
+        scope.launch(Dispatchers.Main) { block(_player.filterNotNull().first() as MediaController) }
     }
 
     /**
      * A voice request made on the phone ("play Cloudkicker on Refrain"): handed to the session as
      * a search, the same way Android Auto's arrive (PlaybackService.onSetMediaItems).
      */
-    fun playFromSearch(query: String, extras: Bundle) {
-        connect()
-        scope.launch(Dispatchers.Main) {
-            val controller = _player.filterNotNull().first() as MediaController
-            val request = MediaItem.RequestMetadata.Builder().setSearchQuery(query).setExtras(extras).build()
-            controller.setMediaItem(MediaItem.Builder().setRequestMetadata(request).build())
-            controller.prepare()
-            controller.play()
-        }
+    fun playFromSearch(query: String, extras: Bundle) = withController { controller ->
+        val request = MediaItem.RequestMetadata.Builder().setSearchQuery(query).setExtras(extras).build()
+        controller.setMediaItem(MediaItem.Builder().setRequestMetadata(request).build())
+        controller.prepare()
+        controller.play()
     }
 
     fun play(playContext: PlayContext, startSongId: Long? = null, shuffle: Boolean = false) =

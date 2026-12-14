@@ -27,7 +27,7 @@ interface FolderDao {
 
 @Dao
 interface SongDao {
-    @Query("SELECT id, dateModified, size, dateAdded, genre FROM song")
+    @Query("SELECT id, dateModified, size, dateAdded, genre, relativePath, fileName FROM song")
     suspend fun fingerprints(): List<SongFingerprint>
 
     @Query("SELECT * FROM song")
@@ -47,7 +47,7 @@ interface SongDao {
     @Query("SELECT * FROM song WHERE id IN (:ids)")
     suspend fun byIds(ids: List<Long>): List<SongEntity>
 
-    @Query("SELECT * FROM song WHERE albumId = :albumId ORDER BY discNo, trackNo, sortTitle")
+    @Query("SELECT * FROM song WHERE albumId = :albumId ORDER BY COALESCE(discNo, 1), trackNo IS NULL, trackNo, sortTitle")
     suspend fun forAlbum(albumId: Long): List<SongEntity>
 
     @Query("SELECT COUNT(*) FROM song")
@@ -56,14 +56,14 @@ interface SongDao {
     @Query("SELECT COUNT(*) FROM song")
     suspend fun count(): Int
 
-    @Query("SELECT * FROM song WHERE albumId = :albumId ORDER BY discNo, trackNo, sortTitle")
+    @Query("SELECT * FROM song WHERE albumId = :albumId ORDER BY COALESCE(discNo, 1), trackNo IS NULL, trackNo, sortTitle")
     fun observeForAlbum(albumId: Long): Flow<List<SongEntity>>
 
     /** An artist's songs in discography order: newest album first, then disc and track. */
     @Query(
         """SELECT song.* FROM song JOIN album ON album.id = song.albumId
            WHERE song.artistId = :artistId
-           ORDER BY album.year IS NULL, album.year DESC, album.sortTitle, song.discNo, song.trackNo""",
+           ORDER BY album.year IS NULL, album.year DESC, album.sortTitle, COALESCE(song.discNo, 1), song.trackNo IS NULL, song.trackNo""",
     )
     fun observeForArtist(artistId: Long): Flow<List<SongEntity>>
 

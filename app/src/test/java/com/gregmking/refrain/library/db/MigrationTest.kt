@@ -155,6 +155,37 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun from8_remembersEachSongsPathAndTags() {
+        createFromSchema(8) { db ->
+            db.execSQL(
+                "INSERT INTO song (id, uri, folderKey, relativePath, fileName, dateModified, dateAdded, size, title, sortTitle, " +
+                    "artist, album, durationMs, albumId, artistId) VALUES (7, 'content://media/external_primary/audio/media/7', " +
+                    "'Music', 'Music/Ólafur Arnalds/', 'Saman.flac', 0, 0, 0, 'Saman', 'saman', 'Ólafur Arnalds', 'Living Room Songs', " +
+                    "201400, 1, 2)",
+            )
+            db.execSQL("INSERT INTO liked (songId, likedAt) VALUES (7, 1)")
+        }
+
+        val room = Room.databaseBuilder(context, RefrainDatabase::class.java, name)
+            .addMigrations(*RefrainDatabase.MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val db = room.openHelper.writableDatabase // migrates and validates
+            db.query("SELECT songId, pathKey, tagKey FROM song_key").use { c ->
+                assertEquals(1, c.count)
+                c.moveToFirst()
+                assertEquals(7L, c.getLong(0))
+                assertEquals("music/ólafur arnalds/saman.flac", c.getString(1))
+                assertEquals(listOf("music/ólafur arnalds", "saman", "olafur arnalds", "living room songs", "201"), c.getString(2).split('\u001F'))
+            }
+            db.query("SELECT songId FROM liked").use { c -> c.moveToFirst(); assertEquals(7L, c.getLong(0)) }
+        } finally {
+            room.close()
+        }
+    }
+
     /** The database exactly as [version] created it, from its exported schema, then [fill]. */
     private fun createFromSchema(version: Int, fill: (SQLiteDatabase) -> Unit) {
         val schema = JSONObject(File("schemas/${RefrainDatabase::class.java.name}/$version.json").readText())

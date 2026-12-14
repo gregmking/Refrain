@@ -4,19 +4,20 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.gregmking.refrain.library.model.SongKeys
 import com.gregmking.refrain.library.model.TagNormalizer
 
 @Database(
     entities = [
         FolderEntity::class, SongEntity::class, AlbumEntity::class, ArtistEntity::class, SearchEntry::class,
-        LikedEntity::class, PlayEntity::class, PlaylistEntity::class, PlaylistSongEntity::class,
+        LikedEntity::class, PlayEntity::class, PlaylistEntity::class, PlaylistSongEntity::class, SongKeyEntity::class,
     ],
     // Version 4 is the first release. Each later version needs a Migration from the one before,
     // added in AppModule, and its exported schema committed under app/schemas. The songs, albums
     // and artists are a cache of the device's music, so a migration may just recreate those
     // tables and let the next scan refill them, but it must keep the folders table and the
     // tables in UserData.kt: those are the user's choices.
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 abstract class RefrainDatabase : RoomDatabase() {
@@ -70,7 +71,29 @@ abstract class RefrainDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+        /** 9: song_key, so likes and playlists can follow a song that comes back under a new id. */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `song_key` (`songId` INTEGER NOT NULL, `pathKey` TEXT NOT NULL, `tagKey` TEXT NOT NULL, PRIMARY KEY(`songId`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_song_key_pathKey` ON `song_key` (`pathKey`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_song_key_tagKey` ON `song_key` (`tagKey`)")
+                db.query("SELECT id, relativePath, fileName, title, artist, album, durationMs FROM song").use { c ->
+                    while (c.moveToNext()) {
+                        val path = c.getString(1)
+                        db.execSQL(
+                            "INSERT OR REPLACE INTO song_key (songId, pathKey, tagKey) VALUES (?, ?, ?)",
+                            arrayOf<Any>(
+                                c.getLong(0),
+                                SongKeys.path(path, c.getString(2)),
+                                SongKeys.tags(path, c.getString(3), c.getString(4), c.getString(5), c.getLong(6)),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+
+        val MIGRATIONS = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
     }
 
     abstract fun folders(): FolderDao

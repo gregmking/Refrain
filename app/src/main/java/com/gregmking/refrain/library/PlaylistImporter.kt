@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import com.gregmking.refrain.R
 import com.gregmking.refrain.library.db.RefrainDatabase
+import com.gregmking.refrain.library.db.SongEntity
 import com.gregmking.refrain.library.model.M3u
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +20,10 @@ import javax.inject.Singleton
  */
 data class ImportResult(val playlistId: Long?, val name: String, val matched: Int, val total: Int)
 
-/** Turns an .m3u / .m3u8 file the user picked into a playlist of the songs found in the library. */
+/**
+ * Turns an .m3u / .m3u8 file the user picked into a playlist of the songs found in the library,
+ * and saves a playlist as an .m3u8 file.
+ */
 @Singleton
 class PlaylistImporter @Inject constructor(
     @param:ApplicationContext private val context: Context,
@@ -39,6 +43,14 @@ class PlaylistImporter @Inject constructor(
         val name = displayName(uri)?.substringBeforeLast('.')?.ifBlank { null } ?: context.getString(R.string.imported_playlist)
         val id = if (ids.isEmpty()) null else userData.createPlaylist(name, ids)
         ImportResult(id, name, ids.size, entries.size)
+    }
+
+    /** Writes [songs] as an .m3u8 to the file the user created at [uri]; false if it couldn't. */
+    suspend fun export(uri: Uri, songs: List<SongEntity>): Boolean = withContext(Dispatchers.IO) {
+        val text = M3u.write(songs) { M3u.volumeRoot(it.uri) }
+        runCatching {
+            context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) } != null
+        }.getOrDefault(false)
     }
 
     private fun displayName(uri: Uri): String? = runCatching {

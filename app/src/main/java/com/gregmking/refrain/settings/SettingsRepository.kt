@@ -57,7 +57,6 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
         store.edit { it[NORMALIZE] = on }
     }
 
-    /** Lyrics lookups on LRCLIB. On by default; off keeps Refrain fully offline (embedded lyrics still show). */
     /** Seconds of overlap between songs; 0 is off. */
     val crossfadeSeconds: Flow<Int> = store.data.map { it[CROSSFADE] ?: 0 }.distinctUntilChanged()
 
@@ -65,6 +64,7 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
         store.edit { it[CROSSFADE] = seconds.coerceIn(0, MAX_CROSSFADE_SECONDS) }
     }
 
+    /** Lyrics lookups on LRCLIB. On by default; off keeps Refrain fully offline (embedded lyrics still show). */
     val lyricsOnline: Flow<Boolean> = store.data.map { it[LYRICS_ONLINE] ?: true }.distinctUntilChanged()
 
     suspend fun setLyricsOnline(on: Boolean) {

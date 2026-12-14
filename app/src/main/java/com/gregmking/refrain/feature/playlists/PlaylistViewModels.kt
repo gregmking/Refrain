@@ -80,6 +80,7 @@ class PlaylistViewModel @AssistedInject constructor(
     private val library: LibraryRepository,
     private val userData: UserDataRepository,
     private val playback: PlayerConnection,
+    private val files: PlaylistImporter,
 ) : ViewModel() {
     val smart: SmartList? = SmartList.of(id)
     private val context = PlayContext.Playlist(id)
@@ -97,6 +98,10 @@ class PlaylistViewModel @AssistedInject constructor(
 
     fun rename(name: String) = viewModelScope.launch { userData.renamePlaylist(id, name) }
     fun delete() = viewModelScope.launch { userData.deletePlaylist(id) }
+    /** Saves the songs shown, in their order, to the .m3u8 file the user created at [uri]. */
+    fun export(uri: Uri, then: (Boolean) -> Unit) = viewModelScope.launch {
+        then(files.export(uri, tracks.value.orEmpty().map { it.song }))
+    }
     /** Saves a drag: [positions] are the shown tracks' stored positions, in their new order. */
     fun setOrder(positions: List<Int>) = viewModelScope.launch { userData.reorderPlaylist(id, positions) }
 
