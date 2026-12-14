@@ -70,7 +70,7 @@ class CrossfaderTest {
 
     /** Through to the start of the fade: the next song loaded, then handed the queue. */
     private fun startFade(): ExoPlayer {
-        at(8_500)
+        at(8_100)
         crossfader.tick()
         assertEquals(Crossfader.State.Ready, crossfader.state)
         val incoming = made.last()
@@ -113,7 +113,9 @@ class CrossfaderTest {
     @Test
     fun fade_isEqualPower_andEndsAtFullVolume() {
         val incoming = startFade()
-        time += 700 // part way: the fade lasts as long as the old song had left
+        // Always mid-fade for any fadeLength in [MIN_FADE_MS (500), fadeMs (2000)], even if first
+        // advances on a busy runner while incoming prepares.
+        time += 250
         crossfader.tick()
         assertTrue(incoming.volume in 0.1f..0.99f)
         // Equal power: the two together stay as loud as one song.
@@ -148,8 +150,9 @@ class CrossfaderTest {
     @Test
     fun seekingDuringTheFade_stopsTheOldSong_newOneAtFullVolume() {
         val incoming = startFade()
-        time += 500
+        time += 250
         crossfader.tick()
+        assertEquals(Crossfader.State.Fading, crossfader.state)
         incoming.seekTo(5_000)
         assertEquals(Crossfader.State.Idle, crossfader.state)
         assertEquals(1f, incoming.volume)
