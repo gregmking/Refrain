@@ -4,6 +4,9 @@ import com.gregmking.refrain.library.db.SongEntity
 
 data class Genre(val id: Long, val name: String, val songs: List<SongEntity>)
 
+/** A genre as the genre list shows it: its size and the album whose cover stands for it. */
+data class GenreSummary(val id: Long, val name: String, val songCount: Int, val coverAlbumId: Long?)
+
 /**
  * Genres from the genre tag. A tag can hold several, separated by ";" (or the null and "|"
  * separators some taggers write); "/" isn't split on, since names like "Hip-Hop/Rap" use it.
@@ -30,6 +33,31 @@ object Genres {
             members.getOrPut(key) { ArrayList() } += s
         }
         return members.map { (key, list) -> Genre(id(key), names.getValue(key), Sorting.songs(list, SongSort.Album)) }
+            .sortedBy { TagNormalizer.sortKey(it.name) }
+    }
+
+    /**
+     * Every genre, by name, with how many songs it has and the album its first song (in [all]'s
+     * order) comes from: what the genre list needs, without sorting every genre's songs.
+     */
+    fun summaries(songs: List<SongEntity>): List<GenreSummary> {
+        val names = HashMap<String, String>()
+        val counts = HashMap<String, Int>()
+        val firsts = HashMap<String, SongEntity>()
+        // An album's sort key once per album, not once per song per genre.
+        val albumKeys = HashMap<Long, String>()
+        val order = compareBy<SongEntity>(
+            { albumKeys.getOrPut(it.albumId) { TagNormalizer.sortKey(it.album) } },
+            { it.albumId }, { it.discNo ?: 1 }, { it.trackNo ?: Int.MAX_VALUE }, { it.sortTitle },
+        )
+        for (s in songs) for (g in split(s.genre)) {
+            val key = g.lowercase()
+            names.putIfAbsent(key, g)
+            counts[key] = (counts[key] ?: 0) + 1
+            val first = firsts[key]
+            if (first == null || order.compare(s, first) < 0) firsts[key] = s
+        }
+        return counts.map { (key, n) -> GenreSummary(id(key), names.getValue(key), n, firsts[key]?.albumId) }
             .sortedBy { TagNormalizer.sortKey(it.name) }
     }
 

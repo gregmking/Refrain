@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gregmking.refrain.R
+import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.LocalNowPlaying
 import com.gregmking.refrain.core.ui.MediaRow
@@ -29,6 +31,7 @@ import com.gregmking.refrain.core.ui.runningTime
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalMediaActions
 import com.gregmking.refrain.feature.detail.DetailScaffold
+import com.gregmking.refrain.feature.detail.loadingItem
 import com.gregmking.refrain.feature.playlists.IconTile
 import com.gregmking.refrain.feature.playlists.PlaylistArt
 import com.gregmking.refrain.library.Covers
@@ -50,16 +53,17 @@ fun GenresScreen(contentPadding: PaddingValues, onBack: () -> Unit, onGenre: (Lo
                 empty = if (genres != null && list.isEmpty()) stringResource(R.string.no_genres) else null,
             )
         }
+        loadingItem(genres == null)
         itemsIndexed(list, key = { _, g -> g.id }) { i, g ->
             MediaRow(
                 title = g.name,
-                subtitle = count(R.plurals.song_count, g.songs.size),
+                subtitle = count(R.plurals.song_count, g.songCount),
                 index = i,
                 count = list.size,
                 onClick = { onGenre(g.id) },
                 showArt = false,
-                leading = { PlaylistArt(covers[g.songs.firstOrNull()?.albumId], 56.dp) },
-                modifier = Modifier.padding(horizontal = 12.dp),
+                leading = { PlaylistArt(covers[g.coverAlbumId], 56.dp) },
+                modifier = arriving().padding(horizontal = 12.dp),
             )
         }
     }
@@ -86,6 +90,7 @@ fun GenreScreen(
                 onShuffle = vm::shuffle,
             )
         }
+        loadingItem(genre == null)
         songRows(songs, covers, vm::playSong)
     }
 }
@@ -121,6 +126,7 @@ fun FolderScreen(
                 path = shown.trimEnd('/').takeIf { it.contains('/') },
             )
         }
+        loadingItem(page == null)
         itemsIndexed(folders, key = { _, f -> "folder-${f.path}" }) { i, f ->
             MediaRow(
                 title = f.name,
@@ -130,7 +136,7 @@ fun FolderScreen(
                 onClick = { onFolder(f.path) },
                 showArt = false,
                 leading = { IconTile(AppIcons.Folder, 56.dp) },
-                modifier = Modifier.padding(horizontal = 12.dp),
+                modifier = arriving().padding(horizontal = 12.dp),
             )
         }
         if (folders.isNotEmpty() && contents?.songs?.isNotEmpty() == true) {
@@ -198,7 +204,12 @@ private fun LazyListScope.songRows(songs: List<SongEntity>, covers: Covers, play
             art = cover,
             current = now.isCurrent(s.id),
             playing = now.playing,
-            modifier = Modifier.padding(horizontal = 12.dp),
+            modifier = arriving().padding(horizontal = 12.dp),
         )
     }
 }
+
+/** Rows fade in as they arrive, in place of the loading indicator, rather than popping in. */
+@Composable
+private fun LazyItemScope.arriving(): Modifier =
+    Modifier.animateItem(fadeInSpec = Motion.fade(), placementSpec = null, fadeOutSpec = null)

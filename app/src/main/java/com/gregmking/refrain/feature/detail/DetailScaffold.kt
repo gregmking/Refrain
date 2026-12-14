@@ -1,5 +1,6 @@
 package com.gregmking.refrain.feature.detail
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -17,20 +18,27 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.gregmking.refrain.R
+import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.motion.rememberResponsiveFling
 import com.gregmking.refrain.core.ui.AppIcons
+import kotlinx.coroutines.delay
 
 /**
  * Back button (and an optional ⋮ opposite) over a scrolling page; bottom padding clears the nav
@@ -79,3 +87,27 @@ fun DetailScaffold(
         )
     }
 }
+
+/**
+ * While a page's rows are still loading: an indicator under the header in their place. It shows
+ * only once the wait is long enough to notice, so a quick load never flashes it.
+ */
+fun LazyListScope.loadingItem(loading: Boolean) {
+    if (loading) item(key = "loading", contentType = "loading") { DelayedLoadingIndicator() }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DelayedLoadingIndicator() {
+    var waited by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(LOADING_SHOWS_AFTER_MS)
+        waited = true
+    }
+    val alpha by animateFloatAsState(if (waited) 1f else 0f, Motion.fade(), label = "loading")
+    Box(Modifier.fillMaxWidth().padding(top = 32.dp).graphicsLayer { this.alpha = alpha }, contentAlignment = Alignment.Center) {
+        LoadingIndicator()
+    }
+}
+
+private const val LOADING_SHOWS_AFTER_MS = 200L

@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -65,9 +66,13 @@ class LibraryRepository @Inject constructor(
 ) {
     val artists: Flow<List<ArtistEntity>> = db.artists().observeAll()
     val albums: Flow<List<AlbumEntity>> = db.albums().observeAll()
-    val songs: Flow<List<SongEntity>> = db.songs().observeAll()
+    /**
+     * Every song, read once and kept: the songs tab, genres and folders all start from it, so
+     * opening one of them filters a list already in memory instead of reading the table again.
+     */
+    val songs: Flow<List<SongEntity>> = db.songs().observeAll().shareIn(scope, SharingStarted.Eagerly, replay = 1)
     val rawGenres: Flow<List<String>> = db.songs().observeGenres()
-    val songsWithGenre: Flow<List<SongEntity>> = db.songs().observeWithGenre()
+    val songsWithGenre: Flow<List<SongEntity>> = songs.map { all -> all.filter { !it.genre.isNullOrEmpty() } }
     val stats: Flow<LibraryStats> = db.songs().observeLibraryStats()
     val albumDatesAdded: Flow<Map<Long, Long>> = db.songs().observeAlbumDatesAdded()
         .map { rows -> rows.associate { it.albumId to it.dateAdded } }
@@ -88,7 +93,7 @@ class LibraryRepository @Inject constructor(
         .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     fun songsUnderFolder(path: String): Flow<List<SongEntity>> =
-        if (path.isEmpty()) songs else db.songs().observeUnderFolder(path)
+        if (path.isEmpty()) songs else songs.map { all -> all.filter { it.relativePath.startsWith(path) } }
 
     fun artist(id: Long): Flow<ArtistEntity?> = db.artists().observe(id)
     fun album(id: Long): Flow<AlbumEntity?> = db.albums().observe(id)

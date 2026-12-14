@@ -7,6 +7,7 @@ import com.gregmking.refrain.library.LibraryRepository
 import com.gregmking.refrain.library.model.FolderListing
 import com.gregmking.refrain.library.model.Folders
 import com.gregmking.refrain.library.model.Genre
+import com.gregmking.refrain.library.model.GenreSummary
 import com.gregmking.refrain.library.model.Genres
 import com.gregmking.refrain.playback.PlayContext
 import com.gregmking.refrain.playback.PlayerConnection
@@ -33,7 +34,7 @@ abstract class ArtViewModel(library: LibraryRepository) : ViewModel() {
 @HiltViewModel
 class GenresViewModel @Inject constructor(library: LibraryRepository) : ArtViewModel(library) {
     // Only songs with a genre tag are loaded, and grouped off the main thread.
-    val genres: StateFlow<List<Genre>?> = library.songsWithGenre.map(Genres::all).flowOn(Dispatchers.Default).state(null)
+    val genres: StateFlow<List<GenreSummary>?> = library.songsWithGenre.map(Genres::summaries).flowOn(Dispatchers.Default).state(null)
 }
 
 @HiltViewModel(assistedFactory = GenreViewModel.Factory::class)

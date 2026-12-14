@@ -27,6 +27,19 @@ class BrowseTest {
     }
 
     @Test
+    fun summaries_matchAll_inNamesCountsAndCover() {
+        val songs = listOf(
+            song(1, "M/", "Metal; Djent").copy(album = "Zeta", albumId = 9), song(2, "M/", "metal").copy(album = "Alpha", albumId = 4),
+            song(3, "M/", null), song(4, "M/", "Djent").copy(album = "Alpha", albumId = 4, trackNo = 2),
+        )
+        val all = Genres.all(songs)
+        assertEquals(
+            all.map { GenreSummary(it.id, it.name, it.songs.size, it.songs.first().albumId) },
+            Genres.summaries(songs),
+        )
+    }
+
+    @Test
     fun count_ignoresNumbersBlanksAndDuplicatesAcrossTags() {
         assertEquals(3, Genres.count(listOf("Metal; Djent", "metal", "(17)Rock", "(12)", "  ")))
         assertEquals(0, Genres.count(emptyList()))
