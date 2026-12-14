@@ -216,15 +216,15 @@ data class ArtEdges(
         private const val TREND_LIMIT = 0.08f
 
         /**
-         * The page's surface and smallest text (onSurfaceVariant) in a dark and a light scheme, by
-         * Material's tones: neutral, so a cover's measures don't depend on the seed.
+         * The page's surface and lightest/darkest text tones (covering both onSurfaceVariant and
+         * primary, which sits at tone 40 in light schemes), neutral so measures don't depend on seed.
          */
         private val DARK_SURFACE = grey(6.0)
         private val LIGHT_SURFACE = grey(98.0)
         private val DARK_TEXT = grey(80.0)
-        private val LIGHT_TEXT = grey(30.0)
+        private val LIGHT_TEXT = grey(40.0)
         private const val TEXT_CONTRAST = 4.5f
-        private const val CARD_TONING = 0.3f
+        private const val CARD_TONING = 0.38f
         private const val DISSOLVE_TONING = 0.62f
         private const val MAX_TONING = 0.9f
     }

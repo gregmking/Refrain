@@ -601,11 +601,12 @@ fun NowPlayingScreen(
                         val fullPx = with(density) { full.toPx() }
                         val topPx = with(density) { top.toPx() }
                         artPane(
-                            side, RoundedCornerShape(CARD_CORNER * cardness), CARD_ELEVATION * cardness, true,
+                            side, RoundedCornerShape(CARD_CORNER * cardness), CARD_ELEVATION * cardness * (1f - lyricsShown), true,
                             Modifier
                                 .align(Alignment.TopCenter)
                                 .padding(top = top)
                                 .wrapContentHeight(Alignment.Top, unbounded = true)
+                                .graphicsLayer { alpha = 1f - lyricsShown * cardness }
                                 .onGloballyPositioned { coords.art = it; coords.fullSide = fullPx; coords.offset = topPx; updateArt() },
                         )
                     }
@@ -1078,10 +1079,13 @@ private fun CardPage(image: ImageBitmap, edges: ArtEdges, surface: () -> Color, 
             val s = surface()
             drawRect(s.copy(alpha = toning))
             val mid = size.height / 2
+            val rampEnd = mid + (size.height - mid) * 0.45f
             drawRect(
-                Brush.verticalGradient(0f to s.copy(alpha = 0f), 1f to s.copy(alpha = 0.45f), startY = mid, endY = size.height),
-                topLeft = Offset(0f, mid), size = Size(size.width, mid),
+                Brush.verticalGradient(0f to s.copy(alpha = 0f), 1f to s.copy(alpha = 0.38f), startY = mid, endY = rampEnd),
+                topLeft = Offset(0f, mid), size = Size(size.width, (rampEnd - mid).coerceAtLeast(0f)),
             )
+            val rest = (size.height - rampEnd).coerceAtLeast(0f)
+            if (rest > 0f) drawRect(s.copy(alpha = 0.38f), topLeft = Offset(0f, rampEnd), size = Size(size.width, rest))
         },
     )
 }
