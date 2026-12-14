@@ -56,6 +56,36 @@ interface SongDao {
     @Query("SELECT COUNT(*) FROM song")
     fun observeCount(): Flow<Int>
 
+    @Query("SELECT DISTINCT genre FROM song WHERE genre IS NOT NULL AND genre != ''")
+    fun observeGenres(): Flow<List<String>>
+
+    @Query("SELECT * FROM song WHERE genre IS NOT NULL AND genre != '' ORDER BY sortTitle")
+    fun observeWithGenre(): Flow<List<SongEntity>>
+
+    @Query("SELECT * FROM song WHERE SUBSTR(relativePath, 1, LENGTH(:prefix)) = :prefix")
+    fun observeUnderFolder(prefix: String): Flow<List<SongEntity>>
+
+    @Query(
+        """SELECT
+             (SELECT COUNT(*) FROM song) AS songs,
+             (SELECT COUNT(*) FROM album) AS albums,
+             (SELECT COUNT(*) FROM artist) AS artists,
+             (SELECT COALESCE(SUM(durationMs), 0) FROM song) AS durationMs""",
+    )
+    fun observeLibraryStats(): Flow<LibraryStats>
+
+    @Query("SELECT albumId, MAX(dateAdded) AS dateAdded FROM song GROUP BY albumId")
+    fun observeAlbumDatesAdded(): Flow<List<AlbumDateAdded>>
+
+    /** Newest albums first, keeping each album's songs together in track order (matches Sorting.songs DateAdded). */
+    @Query(
+        """SELECT song.* FROM song
+           JOIN (SELECT albumId, MAX(dateAdded) AS added FROM song GROUP BY albumId) a ON a.albumId = song.albumId
+           ORDER BY a.added DESC, song.albumId, COALESCE(song.discNo, 1), song.trackNo IS NULL, song.trackNo, song.sortTitle
+           LIMIT :limit""",
+    )
+    fun observeRecentlyAdded(limit: Int): Flow<List<SongEntity>>
+
     @Query("SELECT COUNT(*) FROM song")
     suspend fun count(): Int
 
@@ -79,6 +109,12 @@ interface SongDao {
 interface AlbumDao {
     @Query("SELECT * FROM album ORDER BY sortTitle")
     fun observeAll(): Flow<List<AlbumEntity>>
+
+    @Query("SELECT id, artKey FROM album")
+    fun observeArtKeys(): Flow<List<AlbumArtKey>>
+
+    @Query("SELECT id, seedColor FROM album WHERE seedColor IS NOT NULL")
+    fun observeSeedColors(): Flow<List<AlbumSeedColor>>
 
     @Query("SELECT * FROM album")
     suspend fun getAll(): List<AlbumEntity>

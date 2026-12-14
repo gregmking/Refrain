@@ -14,6 +14,7 @@ import com.gregmking.refrain.di.ApplicationScope
 import com.gregmking.refrain.library.db.AlbumEntity
 import com.gregmking.refrain.library.db.ArtistEntity
 import com.gregmking.refrain.library.db.FolderEntity
+import com.gregmking.refrain.library.db.LibraryStats
 import com.gregmking.refrain.library.db.RefrainDatabase
 import com.gregmking.refrain.library.db.SearchQuery
 import com.gregmking.refrain.library.db.SongEntity
@@ -31,12 +32,16 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -61,9 +66,29 @@ class LibraryRepository @Inject constructor(
     val artists: Flow<List<ArtistEntity>> = db.artists().observeAll()
     val albums: Flow<List<AlbumEntity>> = db.albums().observeAll()
     val songs: Flow<List<SongEntity>> = db.songs().observeAll()
+    val rawGenres: Flow<List<String>> = db.songs().observeGenres()
+    val songsWithGenre: Flow<List<SongEntity>> = db.songs().observeWithGenre()
+    val stats: Flow<LibraryStats> = db.songs().observeLibraryStats()
+    val albumDatesAdded: Flow<Map<Long, Long>> = db.songs().observeAlbumDatesAdded()
+        .map { rows -> rows.associate { it.albumId to it.dateAdded } }
     val folders: Flow<List<FolderEntity>> = db.folders().observeAll()
     val scanState: StateFlow<ScanState> = scanner.state
     val lastSyncedAt: Flow<Long?> = settings.lastSyncedAt
+
+    /** Shared cover-art lookup map, built off the main thread so every screen has covers on frame 1. */
+    val covers: StateFlow<Covers> = db.albums().observeArtKeys()
+        .map { rows -> Covers(rows.associate { it.id to it.artKey }, ::smallArt) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(scope, SharingStarted.Eagerly, Covers())
+
+    /** Shared album color seed map, live, built off the main thread. */
+    val seeds: StateFlow<Map<Long, Int>> = db.albums().observeSeedColors()
+        .map { rows -> rows.associate { it.id to it.seedColor } }
+        .flowOn(Dispatchers.Default)
+        .stateIn(scope, SharingStarted.Eagerly, emptyMap())
+
+    fun songsUnderFolder(path: String): Flow<List<SongEntity>> =
+        if (path.isEmpty()) songs else db.songs().observeUnderFolder(path)
 
     fun artist(id: Long): Flow<ArtistEntity?> = db.artists().observe(id)
     fun album(id: Long): Flow<AlbumEntity?> = db.albums().observe(id)

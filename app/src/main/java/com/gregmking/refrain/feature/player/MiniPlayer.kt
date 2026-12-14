@@ -92,7 +92,6 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
     // Measures the cover's edges ahead of time, so Now Playing opens already in its colors.
     rememberArtEdges(metadata.artFile)
     val playPause = rememberPlayPauseButtonState(player)
-    val progress = rememberProgressStateWithTickCount(player, totalTickCount = 300)
     val haptics = rememberHaptics()
     val swipe = rememberSkipSwipe(player, item.mediaItem?.mediaId)
     // Swipe up opens Now Playing: the card lifts a little with resistance and ticks at the point
@@ -134,6 +133,8 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
             .graphicsLayer { translationY = lift.value },
     ) {
     AnimatedVisibility(visible = !expanded, enter = fadeIn(), exit = fadeOut()) {
+    // Only tick progress while the mini player is visible; Now Playing has its own seek bar.
+    val progress = rememberProgressStateWithTickCount(player, totalTickCount = 300)
     AlbumTheme(metadata.albumId?.let(seeds::get)) {
     val c = MaterialTheme.colorScheme
     // Album containers can be mid-tones, where the scheme's on-color reads weakly: keep its tint
@@ -142,6 +143,7 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
     val previousSong = stringResource(R.string.previous_song)
     val titleColor = remember(c) { readableOn(c.primaryContainer, c.onPrimaryContainer, TEXT_RATIO) }
     val artistColor = remember(c) { readableOn(c.primaryContainer, c.onPrimaryContainer, SECONDARY_TEXT_RATIO) }
+    val progressColor = remember(c) { readableOn(c.primaryContainer, c.primary, SECONDARY_TEXT_RATIO) }
 
     Surface(
         onClick = onOpen,
@@ -195,13 +197,12 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
             }
             // Thin progress line along the bottom edge. The position is read while drawing, so
             // each tick redraws the line alone rather than recomposing the whole card.
-            val filled = c.primary
             Box(
                 Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp).fillMaxWidth().height(3.dp)
-                    .clip(RoundedCornerShape(2.dp)).background(c.primary.copy(alpha = 0.22f))
+                    .clip(RoundedCornerShape(2.dp)).background(progressColor.copy(alpha = 0.26f))
                     .drawBehind {
                         val fraction = progress.currentPositionProgress.coerceIn(0f, 1f)
-                        drawRoundRect(filled, size = size.copy(width = size.width * fraction), cornerRadius = CornerRadius(2.dp.toPx()))
+                        drawRoundRect(progressColor, size = size.copy(width = size.width * fraction), cornerRadius = CornerRadius(2.dp.toPx()))
                     },
             )
         }

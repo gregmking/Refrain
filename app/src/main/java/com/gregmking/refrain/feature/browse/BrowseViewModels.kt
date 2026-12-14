@@ -2,8 +2,7 @@ package com.gregmking.refrain.feature.browse
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.gregmking.refrain.feature.playlists.Covers
-import com.gregmking.refrain.feature.playlists.covers
+import com.gregmking.refrain.library.Covers
 import com.gregmking.refrain.library.LibraryRepository
 import com.gregmking.refrain.library.model.FolderListing
 import com.gregmking.refrain.library.model.Folders
@@ -26,15 +25,15 @@ import javax.inject.Inject
 
 /** Album covers by album id, for rows that show a song's or a genre's art. */
 abstract class ArtViewModel(library: LibraryRepository) : ViewModel() {
-    val covers: StateFlow<Covers> by lazy { library.covers().state(Covers()) }
+    val covers: StateFlow<Covers> = library.covers
 
     protected fun <T> Flow<T>.state(initial: T) = stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
 }
 
 @HiltViewModel
 class GenresViewModel @Inject constructor(library: LibraryRepository) : ArtViewModel(library) {
-    // Worked out from the songs each time they change: a few thousand rows, off the main thread.
-    val genres: StateFlow<List<Genre>?> = library.songs.map(Genres::all).flowOn(Dispatchers.Default).state(null)
+    // Only songs with a genre tag are loaded, and grouped off the main thread.
+    val genres: StateFlow<List<Genre>?> = library.songsWithGenre.map(Genres::all).flowOn(Dispatchers.Default).state(null)
 }
 
 @HiltViewModel(assistedFactory = GenreViewModel.Factory::class)
@@ -43,7 +42,7 @@ class GenreViewModel @AssistedInject constructor(
     library: LibraryRepository,
     private val playback: PlayerConnection,
 ) : ArtViewModel(library) {
-    val genre: StateFlow<Genre?> = library.songs.map { songs -> Genres.all(songs).firstOrNull { it.id == id } }
+    val genre: StateFlow<Genre?> = library.songsWithGenre.map { songs -> Genres.one(songs, id) }
         .flowOn(Dispatchers.Default).state(null)
 
     private val context = PlayContext.Genre(id)
@@ -63,7 +62,7 @@ class FolderViewModel @AssistedInject constructor(
     private val playback: PlayerConnection,
 ) : ArtViewModel(library) {
     /** The folder shown (the top skips past a lone folder), its contents, and how many songs are in it and below. */
-    val page: StateFlow<FolderPage?> = library.songs
+    val page: StateFlow<FolderPage?> = library.songsUnderFolder(path)
         .map { songs ->
             val shown = if (path.isEmpty()) Folders.top(songs) else path
             FolderPage(shown, Folders.list(songs, shown), songs.count { it.relativePath.startsWith(shown) })

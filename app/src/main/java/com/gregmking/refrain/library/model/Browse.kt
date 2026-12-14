@@ -32,6 +32,31 @@ object Genres {
         return members.map { (key, list) -> Genre(id(key), names.getValue(key), Sorting.songs(list, SongSort.Album)) }
             .sortedBy { TagNormalizer.sortKey(it.name) }
     }
+
+    /** One genre and its songs, without grouping or sorting any other genre. */
+    fun one(songs: List<SongEntity>, id: Long): Genre? {
+        var name: String? = null
+        val members = ArrayList<SongEntity>()
+        for (s in songs) {
+            var matched = false
+            for (g in split(s.genre)) {
+                if (id(g.lowercase()) == id) {
+                    if (name == null) name = g
+                    matched = true
+                }
+            }
+            if (matched) members += s
+        }
+        val found = name ?: return null
+        return Genre(id, found, Sorting.songs(members, SongSort.Album))
+    }
+
+    /** Number of distinct genres across raw genre tags, without building or sorting song lists. */
+    fun count(rawGenres: Collection<String>): Int {
+        val seen = HashSet<String>()
+        for (raw in rawGenres) for (g in split(raw)) seen += g.lowercase()
+        return seen.size
+    }
 }
 
 data class FolderEntry(val path: String, val name: String, val songCount: Int)

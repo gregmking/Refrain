@@ -34,7 +34,7 @@ android {
     }
 
     // Release signing. The key and its passwords live outside the repo: keystore.properties
-    // (git-ignored) in the project root names them. See README › Release signing.
+    // (git-ignored) in the project root names them. See CONTRIBUTING.md › Release builds.
     val signingProps = rootProject.file("keystore.properties").takeIf { it.exists() }?.let { file ->
         Properties().apply { file.inputStream().use(::load) }
     }

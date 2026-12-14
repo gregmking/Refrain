@@ -97,3 +97,15 @@ data class SongFingerprint(
     val relativePath: String,
     val fileName: String,
 )
+
+/** Songs, albums, artists and total length of the library, computed directly in SQLite. */
+data class LibraryStats(val songs: Int, val albums: Int, val artists: Int, val durationMs: Long)
+
+/** Slim album projection for the shared cover-art lookup map. */
+data class AlbumArtKey(val id: Long, val artKey: String?)
+
+/** Slim album projection for the shared album-color seed map. */
+data class AlbumSeedColor(val id: Long, val seedColor: Int)
+
+/** Each album's newest song's date added, for sorting albums by Date added. */
+data class AlbumDateAdded(val albumId: Long, val dateAdded: Long)

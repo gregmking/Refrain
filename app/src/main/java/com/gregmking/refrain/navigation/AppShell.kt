@@ -392,7 +392,7 @@ private fun LibraryShell(openNowPlaying: Int) {
                 entry<SongsRoute> { SongsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }) }
                 entry<PlaylistsRoute> {
                     PlaylistsTab(
-                        library, padding, { push(SearchRoute) }, { push(SettingsRoute) }, { push(PlaylistRoute(it)) },
+                        library, playlistsVm, padding, { push(SearchRoute) }, { push(SettingsRoute) }, { push(PlaylistRoute(it)) },
                         onGenres = { push(GenresRoute) },
                         onFolders = { push(FolderRoute("")) },
                     )

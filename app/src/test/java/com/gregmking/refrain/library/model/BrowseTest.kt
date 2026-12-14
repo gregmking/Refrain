@@ -23,6 +23,22 @@ class BrowseTest {
         val genres = Genres.all(songs)
         assertEquals(listOf("Djent", "Metal"), genres.map { it.name })
         assertEquals(listOf(1L, 2L), genres[1].songs.map { it.id }.sorted())
+        assertEquals(genres.size, Genres.count(songs.mapNotNull { it.genre }))
+    }
+
+    @Test
+    fun count_ignoresNumbersBlanksAndDuplicatesAcrossTags() {
+        assertEquals(3, Genres.count(listOf("Metal; Djent", "metal", "(17)Rock", "(12)", "  ")))
+        assertEquals(0, Genres.count(emptyList()))
+    }
+
+    @Test
+    fun one_matchesAllForEveryGenreAndReturnsNullWhenMissing() {
+        val songs = listOf(song(1, "M/", "Metal; Djent"), song(2, "M/", "metal"), song(3, "M/", null))
+        for (g in Genres.all(songs)) {
+            assertEquals(g, Genres.one(songs, g.id))
+        }
+        assertEquals(null, Genres.one(songs, Genres.id("Jazz")))
     }
 
     @Test

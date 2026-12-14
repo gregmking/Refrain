@@ -13,7 +13,6 @@ import com.gregmking.refrain.playback.SleepTimer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -30,9 +29,7 @@ class PlayerViewModel @Inject constructor(
     val player: StateFlow<Player?> = connection.player
 
     /** Album seed colors by album id, live, so colors computed after a song was queued still apply. */
-    val seeds: StateFlow<Map<Long, Int>> = library.albums
-        .map { albums -> albums.mapNotNull { a -> a.seedColor?.let { a.id to it } }.toMap() }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+    val seeds: StateFlow<Map<Long, Int>> = library.seeds
 
     fun connect() = connection.connect()
 

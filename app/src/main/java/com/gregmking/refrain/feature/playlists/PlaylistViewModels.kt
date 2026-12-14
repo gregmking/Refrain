@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.PlaylistSlot
+import com.gregmking.refrain.library.Covers
 import com.gregmking.refrain.library.ImportResult
 import com.gregmking.refrain.library.LibraryRepository
 import com.gregmking.refrain.library.PlaylistImporter
@@ -25,28 +26,33 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.io.File
 import javax.inject.Inject
 
-/** The Playlists tab, and adding to playlists from anywhere. */
+/**
+ * The Playlists tab, and adding to playlists from anywhere. Lives for the shell so counts and
+ * playlists are already loaded when the user switches to the tab, with nothing popping in late.
+ */
 @HiltViewModel
 class PlaylistsViewModel @Inject constructor(
     private val library: LibraryRepository,
     private val userData: UserDataRepository,
     private val importer: PlaylistImporter,
 ) : ViewModel() {
-    val playlists: StateFlow<List<PlaylistSummary>?> = userData.playlists.state(null)
-    /** Song counts for the smart lists, by list. */
-    val smartCounts: StateFlow<Map<SmartList, Int>> = combine(SmartList.entries.map { list -> userData.songs(list).map { list to it.size } }) { it.toMap() }
-        .flowOn(Dispatchers.Default).state(emptyMap())
-    val genreCount: StateFlow<Int?> = library.songs.map { Genres.all(it).size }.flowOn(Dispatchers.Default).state(null)
-    val covers: StateFlow<Covers> = library.covers().state(Covers())
+    val playlists: StateFlow<List<PlaylistSummary>?> = userData.playlists.eagerState(null)
+    /** Song counts for the smart lists, by list; null until loaded. */
+    val smartCounts: StateFlow<Map<SmartList, Int>?> = combine(
+        SmartList.entries.map { list -> userData.songCount(list).distinctUntilChanged().map { list to it } },
+    ) { it.toMap() }.eagerState(null)
+    val genreCount: StateFlow<Int?> = library.rawGenres.map(Genres::count).distinctUntilChanged()
+        .flowOn(Dispatchers.Default).eagerState(null)
+    val covers: StateFlow<Covers> = library.covers
 
     fun create(name: String, then: (Long) -> Unit = {}) = viewModelScope.launch { then(userData.createPlaylist(name)) }
 
@@ -70,7 +76,7 @@ class PlaylistsViewModel @Inject constructor(
         is ActionTarget.Artist -> library.songsBy(target.id).first().map { it.id }
     }
 
-    private fun <T> Flow<T>.state(initial: T) = stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
+    private fun <T> Flow<T>.eagerState(initial: T) = stateIn(viewModelScope, SharingStarted.Eagerly, initial)
 }
 
 /** A playlist's page; negative ids are the smart lists, which can't be edited. */
@@ -90,7 +96,7 @@ class PlaylistViewModel @AssistedInject constructor(
         smart?.let { list -> userData.songs(list).map { songs -> songs.mapIndexed { i, s -> PlaylistTrack(s, i) } } }
             ?: userData.tracks(id)
         ).state(null)
-    val covers: StateFlow<Covers> = library.covers().state(Covers())
+    val covers: StateFlow<Covers> = library.covers
 
     fun play() = playback.play(context)
     fun shuffle() = playback.play(context, shuffle = true)

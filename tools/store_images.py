@@ -22,13 +22,13 @@ CAPTION = "0xE9E4FF"
 
 # (raw file, caption, output name)
 SHOTS = [
-    ("now_playing.png", "Made for your music", "1.png"),
-    ("albums.png", "Your whole library", "2.png"),
+    ("now_playing.png", "Pure, focused playback", "1.png"),
+    ("albums.png", "Browse your way", "2.png"),
     ("lyrics.png", "Synced lyrics", "3.png"),
-    ("artist.png", "Every artist, every album", "4.png"),
+    ("artist.png", "Dive into any artist", "4.png"),
     ("album.png", "Albums in their own colors", "5.png"),
     ("search.png", "Find anything fast", "6.png"),
-    ("settings.png", "Crossfade and more", "7.png"),
+    ("settings.png", "Fine-tune your sound", "7.png"),
 ]
 
 PHONE_W, PHONE_TOP, RADIUS = 860, 404, 72

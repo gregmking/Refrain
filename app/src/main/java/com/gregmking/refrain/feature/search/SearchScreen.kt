@@ -67,7 +67,7 @@ fun SearchScreen(
     vm: SearchViewModel = hiltViewModel(),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
-    val albumArt by vm.albumArt.collectAsStateWithLifecycle()
+    val covers by vm.covers.collectAsStateWithLifecycle()
     val actions = LocalMediaActions.current
     val now = LocalNowPlaying.current
     val focus = remember { FocusRequester() }
@@ -173,9 +173,10 @@ fun SearchScreen(
                 item(contentType = "title") { GroupTitle(stringResource(R.string.songs)) }
                 itemsIndexed(r.songs, key = { _, s -> "song-${s.id}" }) { i, s ->
                     val plainSubtitle = stringResource(R.string.two_parts, s.artist, s.album)
+                    val art = covers[s.albumId]
                     MediaRow(
                         title = highlight(s.title, words, hit),
-                        subtitle = highlight(stringResource(R.string.two_parts, s.artist, s.album), words, hit),
+                        subtitle = highlight(plainSubtitle, words, hit),
                         index = i, count = r.songs.size,
                         onClick = { keyboard?.hide(); vm.playSong(s) },
                         onLongClick = {
@@ -183,11 +184,11 @@ fun SearchScreen(
                             actions(
                                 ActionTarget.Song(
                                     s.id, s.albumId, s.artistId, s.title,
-                                    plainSubtitle, vm.smallArt(albumArt[s.albumId]),
+                                    plainSubtitle, art,
                                 ),
                             )
                         },
-                        art = vm.smallArt(albumArt[s.albumId]), artSize = 44.dp,
+                        art = art, artSize = 44.dp,
                         current = now.isCurrent(s.id), playing = now.playing,
                     )
                 }

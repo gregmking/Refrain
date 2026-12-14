@@ -29,9 +29,9 @@ import com.gregmking.refrain.core.ui.runningTime
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalMediaActions
 import com.gregmking.refrain.feature.detail.DetailScaffold
-import com.gregmking.refrain.feature.playlists.Covers
 import com.gregmking.refrain.feature.playlists.IconTile
 import com.gregmking.refrain.feature.playlists.PlaylistArt
+import com.gregmking.refrain.library.Covers
 import com.gregmking.refrain.library.db.SongEntity
 import com.gregmking.refrain.library.model.Folders
 

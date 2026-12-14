@@ -91,6 +91,9 @@ interface UserDataDao {
     @Query("SELECT song.* FROM song JOIN liked ON liked.songId = song.id ORDER BY liked.likedAt DESC")
     fun observeLikedSongs(): Flow<List<SongEntity>>
 
+    @Query("SELECT COUNT(*) FROM song JOIN liked ON liked.songId = song.id")
+    fun observeLikedCount(): Flow<Int>
+
     // Play history
     @Insert suspend fun insertPlay(play: PlayEntity)
 
@@ -100,6 +103,9 @@ interface UserDataDao {
            ORDER BY p.lastPlayed DESC LIMIT :limit""",
     )
     fun observeRecentlyPlayed(limit: Int): Flow<List<SongEntity>>
+
+    @Query("SELECT COUNT(DISTINCT play.songId) FROM play JOIN song ON song.id = play.songId")
+    fun observeRecentlyPlayedCount(): Flow<Int>
 
     // Playlists
     @Query(

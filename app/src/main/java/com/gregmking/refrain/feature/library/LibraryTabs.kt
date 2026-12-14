@@ -21,7 +21,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -38,7 +37,6 @@ import com.gregmking.refrain.core.ui.count
 import com.gregmking.refrain.core.ui.sectionLetter
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalMediaActions
-import com.gregmking.refrain.library.db.SongEntity
 import com.gregmking.refrain.library.model.AlbumSort
 import com.gregmking.refrain.library.model.ArtistSort
 import com.gregmking.refrain.library.model.SongSort
@@ -181,45 +179,19 @@ fun AlbumsTab(
     }
 }
 
-/** Songs list items: letter headers between alphabetical groups. */
-private sealed interface SongItem {
-    data class Header(val letter: String) : SongItem
-    data class Row(val song: SongEntity, val index: Int, val count: Int, val letter: String?) : SongItem
-}
-
 @Composable
 fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSearch: () -> Unit, onSettings: () -> Unit) {
-    val songs by vm.songs.collectAsStateWithLifecycle()
-    val albums by vm.albums.collectAsStateWithLifecycle()
+    val page by vm.songsPage.collectAsStateWithLifecycle()
+    val covers by vm.covers.collectAsStateWithLifecycle()
     val actions = LocalMediaActions.current
     val now = LocalNowPlaying.current
     val scan by vm.scan.collectAsStateWithLifecycle()
     val sort by vm.songSort.collectAsStateWithLifecycle()
-    val artByAlbum = remember(albums) { albums.orEmpty().associate { it.id to it.artKey } }
-    // Letter headers follow the order: by title, artist or album. Newest first has none.
-    val items = remember(songs, sort) {
-        val list = songs.orEmpty()
-        buildList {
-            if (sort == SongSort.DateAdded) {
-                list.forEachIndexed { i, s -> add(SongItem.Row(s, i, list.size, null)) }
-            } else {
-                list.groupBy { s ->
-                    when (sort) {
-                        SongSort.Artist -> sectionLetter(TagNormalizer.sortKey(s.artist))
-                        SongSort.Album -> sectionLetter(TagNormalizer.sortKey(s.album))
-                        else -> sectionLetter(s.sortTitle)
-                    }
-                }.forEach { (letter, group) ->
-                    add(SongItem.Header(letter))
-                    group.forEachIndexed { i, s -> add(SongItem.Row(s, i, group.size, letter)) }
-                }
-            }
-        }
-    }
+    val items = page?.items.orEmpty()
     LibraryScaffold(
         title = stringResource(R.string.songs),
-        subtitle = songs?.let { count(R.plurals.song_count, it.size) },
-        isEmpty = songs?.isEmpty(),
+        subtitle = page?.let { count(R.plurals.song_count, it.songCount) },
+        isEmpty = page?.let { it.songCount == 0 },
         scan = scan,
         emptyMessage = stringResource(R.string.library_empty),
         contentPadding = padding,
@@ -262,7 +234,7 @@ fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSearch: () -> Unit,
                 is SongItem.Row -> {
                     val s = item.song
                     val subtitle = stringResource(R.string.two_parts, s.artist, s.album)
-                    val art = vm.smallArt(artByAlbum[s.albumId])
+                    val art = covers[s.albumId]
                     MediaRow(
                         title = s.title,
                         subtitle = subtitle,

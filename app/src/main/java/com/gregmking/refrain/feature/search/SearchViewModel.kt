@@ -4,6 +4,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gregmking.refrain.library.Covers
 import com.gregmking.refrain.library.LibraryRepository
 import com.gregmking.refrain.library.SearchResults
 import com.gregmking.refrain.library.db.SongEntity
@@ -15,7 +16,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import java.io.File
@@ -40,10 +40,8 @@ class SearchViewModel @Inject constructor(
         .mapLatest { q -> SearchUi(q, library.search(q)) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUi("", SearchResults.Empty))
 
-    /** Album id -> cover key, for song results. */
-    val albumArt: StateFlow<Map<Long, String?>> = library.albums
-        .map { list -> list.associate { it.id to it.artKey } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    /** Shared album covers by album id, ready on the first frame. */
+    val covers: StateFlow<Covers> = library.covers
 
     fun smallArt(key: String?): File? = library.smallArt(key)
 }

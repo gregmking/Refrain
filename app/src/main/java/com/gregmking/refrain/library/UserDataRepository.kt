@@ -9,8 +9,6 @@ import com.gregmking.refrain.library.db.PlaylistSummary
 import com.gregmking.refrain.library.db.PlaylistTrack
 import com.gregmking.refrain.library.db.RefrainDatabase
 import com.gregmking.refrain.library.db.SongEntity
-import com.gregmking.refrain.library.model.SongSort
-import com.gregmking.refrain.library.model.Sorting
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -44,7 +42,14 @@ class UserDataRepository @Inject constructor(private val db: RefrainDatabase) {
     fun songs(list: SmartList): Flow<List<SongEntity>> = when (list) {
         SmartList.Liked -> dao.observeLikedSongs()
         SmartList.RecentlyPlayed -> dao.observeRecentlyPlayed(RECENT_LIMIT)
-        SmartList.RecentlyAdded -> db.songs().observeAll().map { Sorting.songs(it, SongSort.DateAdded).take(RECENT_LIMIT) }
+        SmartList.RecentlyAdded -> db.songs().observeRecentlyAdded(RECENT_LIMIT)
+    }
+
+    /** A smart list's song count, without loading or sorting the songs. */
+    fun songCount(list: SmartList): Flow<Int> = when (list) {
+        SmartList.Liked -> dao.observeLikedCount()
+        SmartList.RecentlyPlayed -> dao.observeRecentlyPlayedCount().map { it.coerceAtMost(RECENT_LIMIT) }
+        SmartList.RecentlyAdded -> db.songs().observeCount().map { it.coerceAtMost(RECENT_LIMIT) }
     }
 
     fun playlist(id: Long): Flow<PlaylistEntity?> = dao.observePlaylist(id)

@@ -39,7 +39,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.ui.AppIcons
@@ -60,13 +59,13 @@ import java.io.File
 @Composable
 fun PlaylistsTab(
     library: LibraryViewModel,
+    vm: PlaylistsViewModel,
     padding: PaddingValues,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
     onPlaylist: (Long) -> Unit,
     onGenres: () -> Unit,
     onFolders: () -> Unit,
-    vm: PlaylistsViewModel = hiltViewModel(),
 ) {
     val genres by vm.genreCount.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
@@ -97,10 +96,11 @@ fun PlaylistsTab(
     }
 
     val list = playlists.orEmpty()
+    val ready = playlists != null && counts != null && genres != null
     LibraryScaffold(
         title = stringResource(R.string.playlists),
         subtitle = playlists?.let { count(R.plurals.playlist_count, it.size) },
-        isEmpty = if (playlists == null) null else false,
+        isEmpty = if (ready) false else null,
         scan = scan,
         emptyMessage = "",
         contentPadding = padding,
@@ -116,7 +116,7 @@ fun PlaylistsTab(
         itemsIndexed(smart, key = { _, s -> "smart-${s.first}" }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { i, (list, icon, label) ->
             MediaRow(
                 title = stringResource(label),
-                subtitle = counts[list]?.let { count(R.plurals.song_count, it) },
+                subtitle = counts?.get(list)?.let { count(R.plurals.song_count, it) },
                 index = i,
                 count = smart.size,
                 onClick = { onPlaylist(list.id) },
