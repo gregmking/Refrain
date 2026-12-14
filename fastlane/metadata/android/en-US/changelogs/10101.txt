@@ -1,0 +1,1 @@
+Instant stats on the Playlists tab with no late pop-in, a higher-contrast album-tinted progress bar on the mini player, and faster, lighter loading across library tabs, Settings, Search, Genres and Folders.
