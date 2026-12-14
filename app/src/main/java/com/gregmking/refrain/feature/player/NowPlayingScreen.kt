@@ -7,7 +7,13 @@ import android.content.ContentUris
 import android.provider.MediaStore
 import androidx.annotation.OptIn
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -16,6 +22,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -26,7 +33,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -64,9 +70,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -74,16 +80,21 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
@@ -93,11 +104,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -114,6 +127,7 @@ import androidx.media3.ui.compose.state.rememberShuffleButtonState
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.design.AlbumTheme
 import com.gregmking.refrain.core.design.ArtEdges
+import com.gregmking.refrain.core.design.ArtStyle
 import com.gregmking.refrain.core.design.isDark
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.motion.Motion
@@ -130,11 +144,12 @@ import com.gregmking.refrain.playback.PlaybackExtras
 import kotlin.math.roundToInt
 
 /**
- * Now Playing, edge to edge: the cover runs the full width from the top of the screen, never
- * cropped, and the page below starts at the cover's bottom-edge color and fades into the album
- * scheme, light or dark to match that edge (the rest of the app keeps the phone's setting).
- * Below: source label, title and artist, wavy seek bar, shuffle / previous / play-pause /
- * next / repeat, and the volume slider with the audio output chip.
+ * Now Playing: the cover, never cropped, on a page made from it in one of three styles chosen by
+ * what lies along its bottom edge (see [ArtStyle]): full width with its edge colors carried on
+ * below, full width dissolving into a blur of itself, or a card over a drifting blur. The page is
+ * light or dark to match (the rest of the app keeps the phone's setting). Below: source label,
+ * title and artist, wavy seek bar, shuffle / previous / play-pause / next / repeat, and the volume
+ * slider with the audio output chip.
  */
 @Composable
 fun NowPlayingScreen(
@@ -211,8 +226,8 @@ fun NowPlayingScreen(
 
     // With lyrics showing, the whole page sits under the page-colored scrim, so the status bar
     // icons follow the page.
-    val lightTop = if (showLyrics) !pageDark else edges?.top?.light ?: !pageDark
-    val barsLightTop = if (showLyrics) !barsDark else barEdges?.top?.light ?: !barsDark
+    val lightTop = if (showLyrics) !pageDark else edges?.lightTop ?: !pageDark
+    val barsLightTop = if (showLyrics) !barsDark else barEdges?.lightTop ?: !barsDark
 
     // While the sheet covers the screen the status bar icons follow the cover's top edge and the
     // navigation bar's the page. Otherwise (and once the sheet is gone) they follow the app again.
@@ -228,14 +243,11 @@ fun NowPlayingScreen(
     AlbumTheme(seed, dark = if (edges != null) pageDark else null, spec = albumSpec) {
     val c = MaterialTheme.colorScheme
     if (showQueue) QueueSheet(player, onDismiss = { showQueue = false })
-    // The cover's edges, left to right; animated with the scheme when the album changes.
-    val colorSpec = Motion.albumChange<Color>()
-    @Composable fun animated(color: Color?) = animateColorAsState(color ?: c.surface, colorSpec, label = "edge").value
-    val bottomStops = List(ArtEdges.STOPS) { animated(edges?.bottom?.stops?.getOrNull(it)) }
-    val topStops = List(ArtEdges.STOPS) { animated(edges?.top?.stops?.getOrNull(it)) }
-    val bottomAverage = animated(edges?.bottom?.average)
     // Protection for the status bar icons: a veil that lifts a light top or dims a dark one.
-    val veil by animateColorAsState(if (lightTop) Color.White else Color.Black, colorSpec, label = "veil")
+    val veil by animateColorAsState(if (lightTop) Color.White else Color.Black, Motion.albumChange(), label = "veil")
+    // How far the page has gone from a full-width cover to a card (see ArtStyle), in step with the
+    // crossfade, so the cover reshapes as one album gives way to the next.
+    val cardness by remember { derivedStateOf { fade.cardness() } }
     // The cover's bounds and the page's origin, both in root coordinates: the cover can reach
     // past its own slot (see below), so its parent's bounds don't tell where it is.
     // The cover's bounds in the page's own coordinates. Measured locally rather than through
@@ -262,27 +274,79 @@ fun NowPlayingScreen(
     val wide = maxWidth > maxHeight && maxWidth >= WIDE_WINDOW
     // The cover with its buttons, and lyrics over it. [underText] is how far the cover reaches
     // under the text below it, which the lyrics keep clear of.
-    val artPane: @Composable (side: Dp, shape: Shape, blend: Boolean, underText: Dp, boxModifier: Modifier) -> Unit = { side, shape, blend, underText, boxModifier ->
-        Box(boxModifier.size(side).clip(shape)) {
+    // The collapse, queue, lyrics and menu buttons: on dark pills over the cover ([pill] 1), or
+    // plain on the page above a card ([pill] 0).
+    val topButtons: @Composable BoxScope.(pill: Float) -> Unit = { pill ->
+        val container = Color.Black.copy(alpha = 0.32f * pill)
+        val content = lerp(c.onSurface, Color.White, pill)
+        FilledIconToggleButton(
+            checked = showLyrics,
+            onCheckedChange = { haptics.toggle(it); showLyrics = it },
+            enabled = songId?.toLongOrNull() != null, // no lyrics lookup for a file from another app
+            colors = IconButtonDefaults.filledIconToggleButtonColors(
+                containerColor = container,
+                contentColor = content,
+                checkedContainerColor = c.primary,
+                checkedContentColor = c.onPrimary,
+            ),
+            modifier = Modifier.align(Alignment.TopEnd).padding(end = 68.dp, top = 12.dp),
+        ) {
+            Icon(painterResource(AppIcons.Lyrics), contentDescription = stringResource(R.string.lyrics))
+        }
+        FilledIconButton(
+            onClick = { showQueue = true },
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = container, contentColor = content),
+            modifier = Modifier.align(Alignment.TopEnd).padding(end = 124.dp, top = 12.dp),
+        ) {
+            Icon(painterResource(AppIcons.Queue), contentDescription = stringResource(R.string.queue))
+        }
+        NowPlayingMenu(
+            song = remember(songId, metadata) {
+                songId?.toLongOrNull()?.let { id ->
+                    ActionTarget.Song(
+                        id, metadata.albumId ?: 0, metadata.artistId ?: 0,
+                        metadata.title?.toString().orEmpty(), metadata.artist?.toString(), metadata.artFile,
+                    )
+                }
+            },
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = container, contentColor = content),
+            modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 12.dp),
+        )
+        FilledIconButton(
+            onClick = onCollapse,
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = container, contentColor = content),
+            modifier = Modifier.padding(start = 12.dp, top = 12.dp),
+        ) {
+            Icon(painterResource(AppIcons.KeyboardArrowDown), contentDescription = stringResource(R.string.collapse), modifier = Modifier.size(28.dp))
+        }
+    }
+    // The cover, with lyrics over it. [blend]: the full-page layout, where the cover eases into
+    // the page its style makes (see Backdrop) and the buttons sit over the page rather than in
+    // here. [underText] is how far the cover reaches under the text below it, which the lyrics
+    // keep clear of.
+    val artPane: @Composable (side: Dp, shape: Shape, elevation: Dp, blend: Boolean, underText: Dp, boxModifier: Modifier) -> Unit = { side, shape, elevation, blend, underText, boxModifier ->
+        Box(boxModifier.size(side).shadow(elevation, shape, clip = false).clip(shape)) {
             val lyricsBlur = if (lyricsShown > 0.01f) Modifier.blur(LYRICS_BLUR * lyricsShown) else Modifier
             fade.Layers { shown, alpha ->
                 Box(Modifier.matchParentSize().graphicsLayer { this.alpha = alpha() }) {
                     val image = shown.image
                     if (image != null) {
-                        Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().then(lyricsBlur))
+                        val style = if (blend) shown.edges?.style ?: ArtStyle.Matched else ArtStyle.Card
+                        Image(
+                            image, contentDescription = null, contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().coverFade(style).then(lyricsBlur),
+                        )
                     } else if (shown.file == null) {
                         CoverArt(null, shape, side, lyricsBlur)
                     }
-                    // The cover's own edges soften into the blurred reflections above and below it (see
-                    // CoverReflection): only its last strips, so the rest of the cover is untouched.
-                    if (blend && image != null) SoftEdges(image)
                 }
             }
-            if (blend) Spacer(
+            if (blend && cardness < 1f) Spacer(
                 Modifier.matchParentSize().drawBehind {
                     val t = ART_BLEND_TOP.toPx()
+                    val full = 1f - cardness
                     drawRect(
-                        Brush.verticalGradient(0f to veil.copy(alpha = VEIL_EDGE), 1f to veil.copy(alpha = 0f), endY = t),
+                        Brush.verticalGradient(0f to veil.copy(alpha = VEIL_EDGE * full), 1f to veil.copy(alpha = 0f), endY = t),
                         size = Size(size.width, t),
                     )
                 },
@@ -295,58 +359,10 @@ fun NowPlayingScreen(
                     onSeek = { player.seekTo(it) },
                     onRetry = lyricsVm::retry,
                     modifier = Modifier.matchParentSize().padding(bottom = underText).graphicsLayer { alpha = lyricsShown },
-                    clearTop = BUTTONS_BOTTOM,
+                    clearTop = if (blend) lerp(BUTTONS_BOTTOM, CARD_LYRICS_TOP, cardness) else BUTTONS_BOTTOM,
                 )
             }
-            FilledIconToggleButton(
-                checked = showLyrics,
-                onCheckedChange = { haptics.toggle(it); showLyrics = it },
-                enabled = songId?.toLongOrNull() != null, // no lyrics lookup for a file from another app
-                colors = IconButtonDefaults.filledIconToggleButtonColors(
-                    containerColor = Color.Black.copy(alpha = 0.32f),
-                    contentColor = Color.White,
-                    checkedContainerColor = c.primary,
-                    checkedContentColor = c.onPrimary,
-                ),
-                modifier = Modifier.align(Alignment.TopEnd).padding(end = 68.dp, top = 12.dp),
-            ) {
-                Icon(painterResource(AppIcons.Lyrics), contentDescription = stringResource(R.string.lyrics))
-            }
-            FilledIconButton(
-                onClick = { showQueue = true },
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = Color.Black.copy(alpha = 0.32f),
-                    contentColor = Color.White,
-                ),
-                modifier = Modifier.align(Alignment.TopEnd).padding(end = 124.dp, top = 12.dp),
-            ) {
-                Icon(painterResource(AppIcons.Queue), contentDescription = stringResource(R.string.queue))
-            }
-            NowPlayingMenu(
-                song = remember(songId, metadata) {
-                    songId?.toLongOrNull()?.let { id ->
-                        ActionTarget.Song(
-                            id, metadata.albumId ?: 0, metadata.artistId ?: 0,
-                            metadata.title?.toString().orEmpty(), metadata.artist?.toString(), metadata.artFile,
-                        )
-                    }
-                },
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = Color.Black.copy(alpha = 0.32f),
-                    contentColor = Color.White,
-                ),
-                modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 12.dp),
-            )
-            FilledIconButton(
-                onClick = onCollapse,
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = Color.Black.copy(alpha = 0.32f),
-                    contentColor = Color.White,
-                ),
-                modifier = Modifier.padding(start = 12.dp, top = 12.dp),
-            ) {
-                Icon(painterResource(AppIcons.KeyboardArrowDown), contentDescription = stringResource(R.string.collapse), modifier = Modifier.size(28.dp))
-            }
+            if (!blend) topButtons(1f)
         }
     }
     val controls: @Composable ColumnScope.() -> Unit = {
@@ -489,7 +505,7 @@ fun NowPlayingScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().padding(24.dp), contentAlignment = Alignment.Center) {
-                artPane(minOf(maxWidth, maxHeight), RoundedCornerShape(28.dp), false, 0.dp, Modifier)
+                artPane(minOf(maxWidth, maxHeight), RoundedCornerShape(28.dp), 0.dp, false, 0.dp, Modifier)
             }
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
                 Column(Modifier.verticalScroll(rememberScrollState())) { controls() }
@@ -498,79 +514,22 @@ fun NowPlayingScreen(
     } else {
         Box(Modifier.fillMaxSize().onGloballyPositioned { coords.page = it; updateArt() }) {
         val art = artInPage
-        // Where the band below the cover ends: faded into the page a little into the text.
+        // Where the page has settled into its own color below the cover: a little into the text.
         val belowEnd = with(LocalDensity.current) {
             maxOf(belowTop + EDGE_INTO_TEXT.toPx(), art.bottom + MIN_EDGE_FADE.toPx())
         }
-        // Underneath: the cover's sampled edge colors carried up and down, which is all that shows
-        // until the cover itself has loaded.
+        // Underneath: the page each cover makes in its style (see Backdrop), crossfaded with the
+        // cover itself, so a change of album changes both in one movement.
+        Spacer(Modifier.matchParentSize().drawBehind { drawRect(c.surface) })
+        if (!art.isEmpty) fade.Layers { shown, alpha -> Backdrop(shown, art, belowEnd, c.surface, alpha) }
+        // Over it: the status bar veil (not needed over a card's page), and the lyrics scrim.
         Spacer(
             Modifier.matchParentSize().drawBehind {
-                drawRect(c.surface)
-                if (art.isEmpty) return@drawBehind
-                val tuck = BAND_TUCK.toPx()
-                if (art.top > 0f) drawRect(edgeBrush(topStops, art.left, art.right), size = Size(size.width, art.top + tuck))
-                val area = Size(size.width, belowEnd - art.bottom + tuck)
-                val at = Offset(0f, art.bottom - tuck)
-                drawRect(edgeBrush(bottomStops, art.left, art.right), topLeft = at, size = area)
-                drawRect(
-                    Brush.verticalGradient(
-                        0f to bottomAverage.copy(alpha = 0f),
-                        0.45f to bottomAverage.copy(alpha = 0.85f),
-                        0.7f to bottomAverage,
-                        startY = art.bottom, endY = belowEnd,
-                    ),
-                    topLeft = at, size = area,
+                val full = 1f - cardness
+                if (!art.isEmpty && art.top > 0f && full > 0f) drawRect(
+                    Brush.verticalGradient(0f to veil.copy(alpha = VEIL_TOP * full), 1f to veil.copy(alpha = VEIL_EDGE * full), endY = art.top),
+                    size = Size(size.width, art.top),
                 )
-            },
-        )
-        // Over them: the cover itself, mirrored out from its edges and blurred more the further it goes.
-        if (!art.isEmpty) {
-            // Each band runs a little under the cover, which is drawn over it, so no sliver of the
-            // layer beneath shows where the cover's edge falls between pixels (as it does while
-            // predictive back scales the page).
-            val tuck = with(LocalDensity.current) { BAND_TUCK.toPx() }
-            fade.Layers { shown, alpha ->
-                val image = shown.image
-                if (image != null) {
-                    if (art.top > 0f) CoverReflection(image, art.width, above = true, Rect(art.left, 0f, art.right, art.top + tuck), alpha)
-                    CoverReflection(image, art.width, above = false, Rect(art.left, art.bottom - tuck, art.right, belowEnd), alpha)
-                }
-            }
-        }
-        // On top: the status bar veil, the fade into the page under the text, and the lyrics scrim.
-        Spacer(
-            Modifier.matchParentSize().drawBehind {
-                if (!art.isEmpty) {
-                    if (art.top > 0f) drawRect(
-                        Brush.verticalGradient(0f to veil.copy(alpha = VEIL_TOP), 1f to veil.copy(alpha = VEIL_EDGE), endY = art.top),
-                        size = Size(size.width, art.top + BAND_TUCK.toPx()),
-                    )
-                    // The reflection settles into the cover's overall bottom color before the text,
-                    // so the title reads on an even tone whatever detail the cover has there.
-                    drawRect(
-                        Brush.verticalGradient(
-                            0f to bottomAverage.copy(alpha = 0f),
-                            0.15f to bottomAverage.copy(alpha = 0.35f),
-                            0.4f to bottomAverage.copy(alpha = 0.85f),
-                            0.6f to bottomAverage,
-                            startY = art.bottom, endY = belowEnd,
-                        ),
-                        topLeft = Offset(0f, art.bottom), size = Size(size.width, belowEnd - art.bottom),
-                    )
-                    drawRect(
-                        Brush.verticalGradient(
-                            0f to c.surface.copy(alpha = 0f),
-                            0.25f to c.surface.copy(alpha = 0.08f),
-                            0.55f to c.surface.copy(alpha = 0.45f),
-                            0.8f to c.surface.copy(alpha = 0.85f),
-                            1f to c.surface,
-                            startY = art.bottom, endY = belowEnd,
-                        ),
-                        topLeft = Offset(0f, art.bottom), size = Size(size.width, belowEnd - art.bottom),
-                    )
-                    drawRect(c.surface, topLeft = Offset(0f, belowEnd), size = Size(size.width, size.height - belowEnd))
-                }
                 if (lyricsShown > 0f) drawRect(c.surface.copy(alpha = LYRICS_SCRIM * lyricsShown))
             },
         )
@@ -578,22 +537,27 @@ fun NowPlayingScreen(
             Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // The cover starts below the status bar, full width and square, never cropped or altered.
-            // When the controls need more room (a title on two lines), the cover keeps its size and
-            // reaches up to ART_OVERLAP under the text, into its own faded bottom edge, rather than
-            // shrinking and leaving bars at its sides. Only on a screen too short even for that does
-            // it shrink to fit.
+            // Full width, the cover starts below the status bar, square and never cropped. When the
+            // controls need more room (a title on two lines), it keeps its size and reaches up to
+            // ART_OVERLAP under the text, into its own faded bottom edge, rather than shrinking and
+            // leaving bars at its sides; only on a screen too short even for that does it shrink.
+            // As a card it sits inset below the buttons, as large as fits above the text.
             Column(Modifier.weight(1f, fill = false).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
                 BoxWithConstraints(Modifier.weight(1f, fill = false).fillMaxWidth()) {
-                val side = minOf(maxWidth, maxHeight + ART_OVERLAP)
-                val underText = (side - maxHeight).coerceAtLeast(0.dp)
-                artPane(
-                side, RectangleShape, true, underText,
-                Modifier
-                    .wrapContentHeight(Alignment.Top, unbounded = true)
-                    .onGloballyPositioned { coords.art = it; updateArt() },
-            )
+                    val full = minOf(maxWidth, maxHeight + ART_OVERLAP)
+                    val card = minOf(maxWidth - CARD_INSET * 2, maxHeight - CARD_TOP - CARD_GAP).coerceAtLeast(0.dp)
+                    val side = lerp(full, card, cardness)
+                    val top = CARD_TOP * cardness
+                    artPane(
+                        side, RoundedCornerShape(CARD_CORNER * cardness), CARD_ELEVATION * cardness, true,
+                        (top + side - maxHeight).coerceAtLeast(0.dp),
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = top)
+                            .wrapContentHeight(Alignment.Top, unbounded = true)
+                            .onGloballyPositioned { coords.art = it; updateArt() },
+                    )
                 }
             }
 
@@ -605,6 +569,8 @@ fun NowPlayingScreen(
             controls()
             }
         }
+        // On top of everything: the buttons, over the cover or above the card.
+        Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) { topButtons(1f - cardness) }
         }
     }
     }
@@ -624,18 +590,15 @@ private fun edgeBrush(stops: List<Color>, startX: Float, endX: Float) = Brush.ho
     startX = startX, endX = endX,
 )
 
-/** How much of the cover's bottom softens into the reflection below it. */
-private val ART_BLEND_BOTTOM = 40.dp
-
 /** How far the cover may reach under the title before it shrinks instead: more than one extra title line. */
 private val ART_OVERLAP = 48.dp
-/** How much of the cover's top softens into the reflection above it. */
+/** How far the status bar veil reaches down into the cover. */
 private val ART_BLEND_TOP = 24.dp
 /** The status bar veil's strength at the screen's top edge and where it meets the cover. */
 private const val VEIL_TOP = 0.5f
 private const val VEIL_EDGE = 0.28f
 
-/** The cover's edge colors reach the page color this far into the text below. */
+/** Matched: the cover's edge colors reach the page color this far into the text below. */
 private val EDGE_INTO_TEXT = 72.dp
 /** The shortest fade from the cover's edge colors into the page. */
 private val MIN_EDGE_FADE = 200.dp
@@ -706,113 +669,222 @@ private class PageCoords {
     }
 }
 
-/** How far the bands above and below the cover run underneath it. */
-private val BAND_TUCK = 2.dp
+/** How much of the cover's top eases into the band of top-edge colors above it. */
+private val TOP_FADE = 10.dp
+/** Matched: how much of the cover's bottom eases into the bottom-edge colors below it. */
+private val MATCHED_FADE = 40.dp
+/** Dissolve: where down the cover it starts to fade into its blurred field, and how heavy that blur is. */
+private const val DISSOLVE_FROM = 0.74f
+private val DISSOLVE_BLUR = 110.dp
+/** Dissolve: how far above the cover's bottom the page starts settling toward its own color. */
+private val DISSOLVE_SETTLE = 30.dp
+/** Card: its inset from the sides, its top below the buttons, the room it leaves above the text, its corners and shadow. */
+private val CARD_INSET = 24.dp
+private val CARD_TOP = 68.dp
+private val CARD_GAP = 12.dp
+private val CARD_CORNER = 22.dp
+private val CARD_ELEVATION = 20.dp
+/** Card: where lyrics start, with no buttons over the cover to keep clear of. */
+private val CARD_LYRICS_TOP = 16.dp
+/** Card: the blur of the page behind it, and one sweep of its slow drift. */
+private val CARD_BLUR = 90.dp
+private const val DRIFT_MS = 22_000
+/** Steps in an eased fade's gradient: enough that no band shows. */
+private const val EASE_STEPS = 8
 
-/** The blur at the cover's own edge, where its soft strip meets the reflection. */
-private val EDGE_BLUR = 4.dp
+private val DISSOLVE_SATURATION = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.25f) })
+private val CARD_SATURATION = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.45f) })
 
-/** One step of a reflection's blur: its radius, and where across the band it fades in (0 is the cover's edge). */
-private class BlurStep(val radius: Dp, val from: Float, val to: Float)
+/** 1 for a look shown as a card, else 0. */
+private fun ArtLook?.cardness() = if (this?.image != null && edges?.style == ArtStyle.Card) 1f else 0f
 
-/** Lightly blurred at the cover's edge, heavily by the far end: each step fades in over the one before. */
-private val REFLECTION_STEPS = listOf(
-    BlurStep(EDGE_BLUR, 0f, 0f),
-    BlurStep(12.dp, 0f, 0.1f),
-    BlurStep(32.dp, 0.06f, 0.25f),
-    BlurStep(64.dp, 0.2f, 0.45f),
-)
+/** How far the page is from full width to a card, moved in step with the crossfade between looks. */
+private fun ArtFade.cardness(): Float {
+    val to = to.cardness()
+    val from = from ?: return to
+    return lerp(from.cardness(), to, progress.value)
+}
+
+private fun GraphicsLayerScope.blurBy(radius: Dp) {
+    val r = radius.toPx()
+    renderEffect = BlurEffect(r, r, TileMode.Clamp)
+}
 
 /**
- * The cover mirrored out from its top edge ([above]) or bottom edge into [band], in the page's
- * pixels: the band's row next to the cover is the cover's own edge row, so the two meet without
- * a seam, and the blur grows with distance from the cover so detail dissolves into color.
+ * The cover eased into the page around it: its top into the band of top-edge colors, its bottom
+ * over [MATCHED_FADE] into the edge colors (Matched) or over its last quarter into its blurred
+ * field (Dissolve). A card is shown whole.
+ */
+private fun Modifier.coverFade(style: ArtStyle): Modifier = if (style == ArtStyle.Card) this else this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val h = size.height
+        val from = if (style == ArtStyle.Dissolve) DISSOLVE_FROM else 1f - MATCHED_FADE.toPx() / h
+        val stops = buildList {
+            add(0f to Color.Transparent)
+            add(TOP_FADE.toPx() / h to Color.Black)
+            for (i in 0..EASE_STEPS) {
+                val t = i.toFloat() / EASE_STEPS
+                add(from + (1f - from) * t to Color.Black.copy(alpha = 1f - t * t * (3 - 2 * t)))
+            }
+        }
+        drawRect(Brush.verticalGradient(*stops.toTypedArray()), blendMode = BlendMode.DstIn)
+    }
+
+/**
+ * The page behind the cover, made from [look] in its [ArtStyle]: the cover's edge colors carried on
+ * (Matched), a heavy blur of the cover with its edge rows stretched out to the page's ends
+ * (Dissolve), or a slowly drifting blur of the whole cover (Card). [art] is the cover's bounds in
+ * the page; [belowEnd] where the page has settled into [surface].
  */
 @Composable
-private fun CoverReflection(image: ImageBitmap, side: Float, above: Boolean, band: Rect, alpha: () -> Float) {
-    val density = LocalDensity.current
-    val sidePx = side.roundToInt()
-    Box(
-        Modifier
-            .offset { IntOffset(band.left.roundToInt(), band.top.roundToInt()) }
-            .size(with(density) { band.width.toDp() }, with(density) { band.height.toDp() })
-            .graphicsLayer { this.alpha = alpha() }
-            .clipToBounds(),
-    ) {
-        for (step in REFLECTION_STEPS) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                    .drawWithContent {
-                        drawContent()
-                        if (step.to > 0f) {
-                            val mask = if (above) {
-                                Brush.verticalGradient(0f to Color.Black, 1f - step.to to Color.Black, 1f - step.from to Color.Transparent, 1f to Color.Transparent)
-                            } else {
-                                Brush.verticalGradient(0f to Color.Transparent, step.from to Color.Transparent, step.to to Color.Black, 1f to Color.Black)
-                            }
-                            drawRect(mask, blendMode = BlendMode.DstIn)
-                        }
+private fun Backdrop(look: ArtLook, art: Rect, belowEnd: Float, surface: Color, alpha: () -> Float) {
+    val image = look.image
+    val edges = look.edges
+    Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha() }) {
+        when {
+            image == null || edges == null || edges.style == ArtStyle.Matched ->
+                Spacer(Modifier.fillMaxSize().drawBehind { matchedPage(edges, art, belowEnd, surface) })
+            edges.style == ArtStyle.Dissolve -> {
+                Spacer(Modifier.fillMaxSize().graphicsLayer { blurBy(DISSOLVE_BLUR) }.drawBehind { drawClamped(image, art) })
+                Spacer(
+                    Modifier.fillMaxSize().drawBehind {
+                        topBand(edges, art)
+                        val from = art.bottom - DISSOLVE_SETTLE.toPx()
+                        drawRect(
+                            Brush.verticalGradient(
+                                0f to surface.copy(alpha = 0f),
+                                0.3f to surface.copy(alpha = 0.35f),
+                                0.6f to surface.copy(alpha = 0.62f),
+                                1f to surface.copy(alpha = 0.75f),
+                                startY = from, endY = size.height,
+                            ),
+                            topLeft = Offset(0f, from), size = Size(size.width, size.height - from),
+                        )
                     },
-            ) {
-                Image(
-                    image,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .layout { measurable, constraints ->
-                            val placeable = measurable.measure(Constraints.fixed(sidePx, sidePx))
-                            layout(constraints.maxWidth, constraints.maxHeight) {
-                                placeable.place(0, if (above) constraints.maxHeight - sidePx else 0)
-                            }
-                        }
-                        .graphicsLayer {
-                            scaleY = -1f
-                            val r = step.radius.toPx()
-                            renderEffect = BlurEffect(r, r, TileMode.Clamp)
-                        },
                 )
             }
+            else -> CardPage(image, surface)
         }
     }
 }
 
+/** The band above the cover: its top edge's colors, never a copy of the cover itself. */
+private fun DrawScope.topBand(edges: ArtEdges, art: Rect) =
+    drawRect(edgeBrush(edges.top.stops, art.left, art.right), size = Size(size.width, art.top + TOP_FADE.toPx()))
+
+/** Matched: the edge colors carried on above and below the cover, settling into [surface]. */
+private fun DrawScope.matchedPage(edges: ArtEdges?, art: Rect, belowEnd: Float, surface: Color) {
+    drawRect(surface)
+    if (edges == null) return
+    topBand(edges, art)
+    // From under the cover's fade, so the page never shows through it.
+    val from = art.bottom - MATCHED_FADE.toPx()
+    drawRect(edgeBrush(edges.bottom.stops, art.left, art.right), topLeft = Offset(0f, from), size = Size(size.width, belowEnd - from))
+    val average = edges.bottom.average
+    val below = Size(size.width, belowEnd - art.bottom)
+    val at = Offset(0f, art.bottom)
+    drawRect(
+        Brush.verticalGradient(0f to average.copy(alpha = 0f), 0.45f to average.copy(alpha = 0.85f), 0.7f to average, startY = art.bottom, endY = belowEnd),
+        topLeft = at, size = below,
+    )
+    // It settles into the edge's overall color before the text, so the title reads on an even
+    // tone, then into the page.
+    drawRect(
+        Brush.verticalGradient(
+            0f to average.copy(alpha = 0f),
+            0.15f to average.copy(alpha = 0.35f),
+            0.4f to average.copy(alpha = 0.85f),
+            0.6f to average,
+            startY = art.bottom, endY = belowEnd,
+        ),
+        topLeft = at, size = below,
+    )
+    drawRect(
+        Brush.verticalGradient(
+            0f to surface.copy(alpha = 0f),
+            0.25f to surface.copy(alpha = 0.08f),
+            0.55f to surface.copy(alpha = 0.45f),
+            0.8f to surface.copy(alpha = 0.85f),
+            1f to surface,
+            startY = art.bottom, endY = belowEnd,
+        ),
+        topLeft = at, size = below,
+    )
+    drawRect(surface, topLeft = Offset(0f, belowEnd), size = Size(size.width, size.height - belowEnd))
+}
+
 /**
- * The cover's top and bottom strips, softened by a lightly blurred copy of the cover that fades
- * in toward each edge, so the sharp cover runs into the blurred reflection without a step.
+ * Dissolve's field before its blur: the cover in [art] (center square, as it's shown), its top and
+ * bottom rows stretched to the page's ends and its side columns to the page's sides, so the blur
+ * carries only the cover's own edge colors outward, never its shapes.
+ */
+private fun DrawScope.drawClamped(image: ImageBitmap, art: Rect) {
+    val s = minOf(image.width, image.height)
+    val sx = (image.width - s) / 2
+    val sy = (image.height - s) / 2
+    val left = art.left.roundToInt()
+    val right = art.right.roundToInt()
+    val top = art.top.roundToInt()
+    val bottom = art.bottom.roundToInt()
+    val width = size.width.roundToInt()
+    val height = size.height.roundToInt()
+    val f = DISSOLVE_SATURATION
+    if (top > 0) drawImage(image, IntOffset(sx, sy), IntSize(s, 1), IntOffset(left, 0), IntSize(right - left, top), colorFilter = f)
+    drawImage(image, IntOffset(sx, sy), IntSize(s, s), IntOffset(left, top), IntSize(right - left, bottom - top), colorFilter = f)
+    if (height > bottom) drawImage(image, IntOffset(sx, sy + s - 1), IntSize(s, 1), IntOffset(left, bottom), IntSize(right - left, height - bottom), colorFilter = f)
+    if (left > 0) drawImage(image, IntOffset(sx, sy), IntSize(1, s), IntOffset(0, top), IntSize(left, bottom - top), colorFilter = f)
+    if (width > right) drawImage(image, IntOffset(sx + s - 1, sy), IntSize(1, s), IntOffset(right, top), IntSize(width - right, bottom - top), colorFilter = f)
+}
+
+/**
+ * Card: the whole cover, as tall as the page and blurred into a field of its colors, drifting
+ * slowly, toned toward [surface] so the controls read on it.
  */
 @Composable
-private fun SoftEdges(image: ImageBitmap) {
+private fun CardPage(image: ImageBitmap, surface: Color) {
+    val drift = rememberInfiniteTransition(label = "drift")
+    val t = drift.animateFloat(
+        0f, 1f, infiniteRepeatable(tween(DRIFT_MS, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "drift",
+    )
+    // The blur sits in its own layer under the moving one, so it's drawn once, not every frame.
     Box(
-        Modifier
-            .fillMaxSize()
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
-                val h = size.height
-                drawRect(
-                    Brush.verticalGradient(
-                        0f to Color.Black,
-                        ART_BLEND_TOP.toPx() / h to Color.Transparent,
-                        1f - ART_BLEND_BOTTOM.toPx() / h to Color.Transparent,
-                        1f to Color.Black,
-                    ),
-                    blendMode = BlendMode.DstIn,
-                )
-            },
+        Modifier.fillMaxSize().graphicsLayer {
+            val k = t.value
+            val scale = 1.08f + 0.14f * k
+            scaleX = scale
+            scaleY = scale
+            rotationZ = 3f * k
+            translationX = -10.dp.toPx() * k
+            translationY = 14.dp.toPx() * k
+            transformOrigin = TransformOrigin(0.5f, 0.4f)
+        },
     ) {
-        Image(
-            image,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().graphicsLayer {
-                val r = EDGE_BLUR.toPx()
-                renderEffect = BlurEffect(r, r, TileMode.Clamp)
+        Spacer(
+            Modifier.fillMaxSize().graphicsLayer { blurBy(CARD_BLUR) }.drawBehind {
+                val s = minOf(image.width, image.height)
+                val side = size.height.roundToInt()
+                drawImage(
+                    image, IntOffset((image.width - s) / 2, (image.height - s) / 2), IntSize(s, s),
+                    IntOffset(((size.width - side) / 2).roundToInt(), 0), IntSize(side, side),
+                    colorFilter = CARD_SATURATION,
+                )
             },
         )
     }
+    Spacer(
+        Modifier.fillMaxSize().drawBehind {
+            drawRect(surface.copy(alpha = if (surface.luminance() < 0.5f) 0.42f else 0.3f))
+            val mid = size.height / 2
+            drawRect(
+                Brush.verticalGradient(0f to surface.copy(alpha = 0f), 1f to surface.copy(alpha = 0.45f), startY = mid, endY = size.height),
+                topLeft = Offset(0f, mid), size = Size(size.width, mid),
+            )
+        },
+    )
 }
+
 
 /**
  * The seek bar and its times. Its own composable, so the position, which changes ten times a

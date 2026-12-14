@@ -1,29 +1,42 @@
 package com.gregmking.refrain.core.design
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
 import android.graphics.Rect
+import android.util.Log
 import android.util.LruCache
 import androidx.compose.ui.graphics.Color
+import com.gregmking.refrain.BuildConfig
 import com.materialkolor.hct.Hct
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
- * A cover's top and bottom edges, for Now Playing. Each [Edge] is sampled left to right into
- * [STOPS] colors, smoothed so one bright detail can't paint a stripe, plus its overall average.
- * The page carries those colors up into the status bar and down into the controls; the page's
- * light or dark follows the bottom edge, the status bar icons the top edge.
+ * What Now Playing takes from a cover besides the picture. Each [Edge] is sampled left to right
+ * into [STOPS] colors, smoothed so one bright detail can't paint a stripe, plus its overall
+ * average; the page carries those colors up into the status bar and down into the controls.
+ * [bottomDetail] measures what lies along the bottom edge, which picks the [style]; [average] is
+ * the whole cover's color, which a [ArtStyle.Card]'s page is made from.
  */
-data class ArtEdges(val top: Edge, val bottom: Edge) {
+data class ArtEdges(val top: Edge, val bottom: Edge, val average: Color, val bottomDetail: EdgeDetail) {
     data class Edge(val average: Color, val stops: List<Color>) {
         val light: Boolean get() = tone(average) >= LIGHT_FROM
     }
 
-    /** A dark bottom edge fades into a dark page; a light one into a light page. */
-    val darkPage: Boolean get() = tone(bottom.average) < DARK_BELOW
+    val style: ArtStyle = ArtStyle.of(bottomDetail)
+
+    /**
+     * The page is light or dark to match what it continues: the bottom edge, which fades into it,
+     * or for a card the whole cover, which its page is a blur of.
+     */
+    val darkPage: Boolean get() = tone(if (style == ArtStyle.Card) average else bottom.average) < DARK_BELOW
+
+    /** Dark status bar icons over a light top: the cover's top edge, or for a card the page. */
+    val lightTop: Boolean get() = if (style == ArtStyle.Card) !darkPage else top.light
 
     companion object {
         const val STOPS = 16
@@ -40,10 +53,15 @@ data class ArtEdges(val top: Edge, val bottom: Edge) {
                     val w = decoder.width
                     val h = decoder.height
                     val strip = (h * STRIP).toInt().coerceAtLeast(1)
+                    val detailStrip = (h * DETAIL_STRIP).toInt().coerceAtLeast(2)
                     ArtEdges(
                         top = decoder.edge(Rect(0, 0, w, strip)),
                         bottom = decoder.edge(Rect(0, h - strip, w, h)),
-                    )
+                        average = decoder.average(Rect(0, 0, w, h)),
+                        bottomDetail = decoder.detail(Rect(0, h - detailStrip, w, h)),
+                    ).also {
+                        if (BuildConfig.DEBUG) Log.d(TAG, "${file.parentFile?.name}/${file.name}: ${it.bottomDetail} -> ${it.style}")
+                    }
                 } finally {
                     decoder.recycle()
                 }
@@ -90,12 +108,54 @@ data class ArtEdges(val top: Edge, val bottom: Edge) {
             }
         }
 
+        /** The strip measured at [EdgeDetail.WIDTH] pixels across, whatever the cover's size. */
+        private fun BitmapRegionDecoder.detail(rect: Rect): EdgeDetail {
+            val options = BitmapFactory.Options().apply { inSampleSize = sampleFor(rect.width(), EdgeDetail.WIDTH * 2) }
+            val strip = decodeRegion(rect, options)
+            val rows = (EdgeDetail.WIDTH * rect.height().toFloat() / rect.width()).roundToInt().coerceAtLeast(2)
+            val scaled = Bitmap.createScaledBitmap(strip, EdgeDetail.WIDTH, rows, true)
+            try {
+                val pixels = IntArray(EdgeDetail.WIDTH * rows)
+                scaled.getPixels(pixels, 0, EdgeDetail.WIDTH, 0, 0, EdgeDetail.WIDTH, rows)
+                return EdgeDetail.of(pixels, EdgeDetail.WIDTH, rows)
+            } finally {
+                if (scaled !== strip) scaled.recycle()
+                strip.recycle()
+            }
+        }
+
+        /** The whole cover's average color, from a copy a few dozen pixels across. */
+        private fun BitmapRegionDecoder.average(rect: Rect): Color {
+            val options = BitmapFactory.Options().apply { inSampleSize = sampleFor(maxOf(rect.width(), rect.height()), 32) }
+            val bitmap = decodeRegion(rect, options)
+            try {
+                val pixels = IntArray(bitmap.width * bitmap.height)
+                bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                var r = 0L; var g = 0L; var b = 0L
+                for (p in pixels) { r += (p shr 16) and 0xff; g += (p shr 8) and 0xff; b += p and 0xff }
+                val n = pixels.size.coerceAtLeast(1) * 255f
+                return Color(r / n, g / n, b / n)
+            } finally {
+                bitmap.recycle()
+            }
+        }
+
+        /** The largest power of two that still leaves [size] at least [target] pixels. */
+        private fun sampleFor(size: Int, target: Int): Int {
+            var sample = 1
+            while (size / (sample * 2) >= target) sample *= 2
+            return sample
+        }
+
         private fun tone(color: Color): Double {
             val argb = (0xff shl 24) or ((color.red * 255).toInt() shl 16) or ((color.green * 255).toInt() shl 8) or (color.blue * 255).toInt()
             return Hct.fromInt(argb).tone
         }
 
         private const val STRIP = 0.03f
+        /** How much of the bottom [ArtStyle] judges: about the depth the page's fade covers. */
+        private const val DETAIL_STRIP = 0.08f
+        private const val TAG = "ArtEdges"
         private const val DARK_BELOW = 50.0
         private const val LIGHT_FROM = 60.0
     }
