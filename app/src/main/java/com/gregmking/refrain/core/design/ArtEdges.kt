@@ -16,34 +16,36 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * What Now Playing takes from a cover besides the picture, all from the square that's shown (the
- * center of a cover that isn't square). Each [Edge] is sampled left to right into [STOPS] colors,
+ * What Now Playing takes from a cover besides the picture, all from a single downscaled decode of
+ * the center square that's shown. Each [Edge] is sampled left to right into [STOPS] colors,
  * smoothed so one bright detail can't paint a stripe, plus its overall average; the page carries
- * those colors up into the status bar and down into the controls. [bottomDetail] measures what lies
- * along the bottom edge, which picks the [style]; [average] is the whole cover's color, which a
- * [ArtStyle.Card]'s page is made from, and [cardTop] the color of its top, which that page's top
- * is a blur of. [above] is a strip just above [bottom], which tells where the bottom's colors are
- * heading (see [trend]).
+ * those colors up into the status bar and down into the controls. [bottomDetail], [topDetail], and
+ * [bordered] pick the [style]; [average] and [bottomHalf] measure the cover's body for [ArtStyle.Card]
+ * and contrast toning; [cardTop] measures the center top behind a card's status bar; [above] is the
+ * strip just above [bottom], telling where the bottom's colors are heading (see [trend]).
  */
 data class ArtEdges(
     val top: Edge,
     val bottom: Edge,
     val above: Edge,
     val average: Color,
+    val bottomHalf: Color,
     val cardTop: Color,
     val bottomDetail: EdgeDetail,
+    val topDetail: EdgeDetail = EdgeDetail(0f, 0f),
+    val bordered: Boolean = false,
     /** How the page shows the cover: [measured], or the album's (see [forAlbum]). */
-    val style: ArtStyle = ArtStyle.of(bottomDetail),
+    val style: ArtStyle = ArtStyle.of(bottomDetail, topDetail, bordered),
 ) {
     data class Edge(val average: Color, val stops: List<Color>) {
-        val light: Boolean get() = tone(average) >= LIGHT_FROM
+        val light: Boolean = tone(average) >= LIGHT_FROM
 
         /** The stops drawn toward their average, for a busy edge: a band of its colors, not of its shapes. */
         fun calmed(): Edge = copy(stops = stops.map { ArtColor.mix(it, average, CALM_BUSY_EDGE) })
     }
 
-    /** The style this cover's own bottom edge asks for. */
-    val measured: ArtStyle get() = ArtStyle.of(bottomDetail)
+    /** The style this cover's own edges ask for. */
+    val measured: ArtStyle = ArtStyle.of(bottomDetail, topDetail, bordered)
 
     /** This cover shown in its album's style (see [ArtStyle.forAlbum]). */
     fun forAlbum(albumId: Long?): ArtEdges = ArtStyle.forAlbum(albumId, measured).let { if (it == style) this else copy(style = it) }
@@ -52,30 +54,37 @@ data class ArtEdges(
      * The page is light or dark to match what it continues: the bottom edge, which fades into it,
      * or for a card the whole cover, which its page is a blur of.
      */
-    val darkPage: Boolean get() = tone(if (style == ArtStyle.Card) average else bottom.average) < DARK_BELOW
+    val darkPage: Boolean = tone(if (style == ArtStyle.Card) average else bottom.average) < DARK_BELOW
+
+    /**
+     * Card: how much of the page's own color covers the blurred cover, at least, so the page's
+     * smallest text reads on it (WCAG AA) — evaluated on the saturated blur of both the whole cover
+     * and its lower half (where the controls actually sit).
+     */
+    val cardToning: Float = maxOf(
+        toning(ArtColor.saturate(average, CARD_SATURATION_FACTOR), CARD_TONING),
+        toning(ArtColor.saturate(bottomHalf, CARD_SATURATION_FACTOR), CARD_TONING),
+    )
+
+    /** Dissolve: how far the page settles into its own color under the controls, for the same reason. */
+    val dissolveToning: Float = maxOf(
+        toning(ArtColor.saturate(bottom.average, DISSOLVE_SATURATION_FACTOR), DISSOLVE_TONING),
+        toning(ArtColor.saturate(bottomHalf, DISSOLVE_SATURATION_FACTOR), DISSOLVE_TONING),
+    )
 
     /**
      * Dark status bar icons over a light top: the cover's top edge, or for a card the top of its
-     * page, a blur of the cover's top toned toward the page.
+     * page, a saturated blur of the cover's top toned toward the page.
      */
-    val lightTop: Boolean get() = when (style) {
-        ArtStyle.Card -> tone(ArtColor.mix(cardTop, pageSurface(), cardToning)) >= LIGHT_FROM
+    val lightTop: Boolean = when (style) {
+        ArtStyle.Card -> tone(ArtColor.mix(ArtColor.saturate(cardTop, CARD_SATURATION_FACTOR), pageSurface(), cardToning)) >= LIGHT_FROM
         else -> top.light
     }
 
     /** The colors the bottom edge is heading toward, a little past the cover (see [ArtColor.trend]). */
-    val trend: List<Color> get() = bottom.stops.zip(above.stops) { edge, up ->
+    val trend: List<Color> = bottom.stops.zip(above.stops) { edge, up ->
         ArtColor.trend(edge, up, TREND, TREND_LIMIT)
     }
-
-    /**
-     * Card: how much of the page's own color covers the blurred cover, at least, so the page's
-     * smallest text reads on it (WCAG AA): no more, so the cover's colors show as much as they can.
-     */
-    val cardToning: Float get() = toning(average, CARD_TONING)
-
-    /** Dissolve: how far the page settles into its own color under the controls, for the same reason. */
-    val dissolveToning: Float get() = toning(bottom.average, DISSOLVE_TONING)
 
     private fun pageSurface() = if (darkPage) DARK_SURFACE else LIGHT_SURFACE
 
@@ -86,39 +95,44 @@ data class ArtEdges(
 
     companion object {
         const val STOPS = 16
+        const val DISSOLVE_SATURATION_FACTOR = 1.25f
+        const val CARD_SATURATION_FACTOR = 1.45f
         private val cache = LruCache<String, ArtEdges>(64)
 
         /** Already measured: no wait, so a cover seen before never opens on the wrong colors. */
         fun cached(file: File): ArtEdges? = cache.get(file.path)
 
-        /** Decodes only a strip along each edge, at reduced resolution. */
+        /** Clears cached edge measurements (e.g. after a library rescan prunes art). */
+        internal fun clearCache() = cache.evictAll()
+
+        /**
+         * Decodes the center square once at [EdgeDetail.WIDTH]×[EdgeDetail.WIDTH] and measures
+         * every edge, detail score, border check, and color average from that single sample.
+         */
         suspend fun of(file: File): ArtEdges? = cached(file) ?: withContext(Dispatchers.IO) {
             runCatching {
-                val decoder = BitmapRegionDecoder.newInstance(file.path) ?: return@runCatching null
+                val decoder = BitmapRegionDecoder.newInstance(file.path)
                 try {
-                    // The square Now Playing shows: the center of a cover that isn't square.
                     val s = minOf(decoder.width, decoder.height)
+                    if (s < 2) return@runCatching null
                     val x0 = (decoder.width - s) / 2
                     val y0 = (decoder.height - s) / 2
-                    fun rows(from: Int, until: Int) = Rect(x0, y0 + from, x0 + s, y0 + until)
-                    val strip = (s * STRIP).toInt().coerceAtLeast(1)
-                    val detailStrip = (s * DETAIL_STRIP).toInt().coerceAtLeast(2)
-                    // A busy top edge (lettering, a skyline) gives the band above the cover its
-                    // colors only, smoothed, never a row of blotches where its shapes were.
-                    val top = decoder.edge(rows(0, strip))
-                    val topBusy = ArtStyle.of(decoder.detail(rows(0, detailStrip))) != ArtStyle.Matched
-                    // A card's page is the cover drawn page-tall: its top shows the middle of
-                    // the cover's top, across about half the cover's width.
-                    val cardTopRect = Rect(x0 + s / 4, y0, x0 + s - s / 4, y0 + (s * CARD_TOP).toInt().coerceAtLeast(1))
-                    ArtEdges(
-                        top = if (topBusy) top.calmed() else top,
-                        bottom = decoder.edge(rows(s - strip, s)),
-                        above = decoder.edge(rows((s - 2 * strip).coerceAtLeast(0), s - strip)),
-                        average = decoder.average(rows(0, s)),
-                        cardTop = decoder.average(cardTopRect),
-                        bottomDetail = decoder.detail(rows(s - detailStrip, s)),
-                    ).also {
-                        if (BuildConfig.DEBUG) Log.d(TAG, "${file.parentFile?.name}/${file.name}: ${it.bottomDetail} top busy $topBusy -> ${it.style}")
+                    val options = BitmapFactory.Options().apply { inSampleSize = sampleFor(s, EdgeDetail.WIDTH * 2) }
+                    val region = decoder.decodeRegion(Rect(x0, y0, x0 + s, y0 + s), options) ?: return@runCatching null
+                    val sample = EdgeDetail.WIDTH
+                    val scaled = if (region.width == sample && region.height == sample) region
+                    else Bitmap.createScaledBitmap(region, sample, sample, true)
+                    try {
+                        val pixels = IntArray(sample * sample)
+                        scaled.getPixels(pixels, 0, sample, 0, 0, sample, sample)
+                        fromPixels(pixels, sample).also {
+                            if (BuildConfig.DEBUG) {
+                                Log.d(TAG, "${file.parentFile?.name}/${file.name}: bottom=${it.bottomDetail} top=${it.topDetail} bordered=${it.bordered} -> ${it.style}")
+                            }
+                        }
+                    } finally {
+                        if (scaled !== region) scaled.recycle()
+                        region.recycle()
                     }
                 } finally {
                     decoder.recycle()
@@ -126,67 +140,51 @@ data class ArtEdges(
             }.getOrNull()?.also { cache.put(file.path, it) }
         }
 
-        private fun BitmapRegionDecoder.edge(rect: Rect): Edge {
-            val bitmap = decodeRegion(rect, BitmapFactory.Options().apply { inSampleSize = 2 })
-            try {
-                val bw = bitmap.width
-                val bh = bitmap.height
-                val pixels = IntArray(bw * bh)
-                bitmap.getPixels(pixels, 0, bw, 0, 0, bw, bh)
-                // Weighted by alpha: a transparent background counts for nothing, not as black.
-                fun average(from: Int, until: Int): FloatArray =
-                    ArtColor.average(pixels, bw, from, until).let { floatArrayOf(it.red, it.green, it.blue) }
-                val raw = List(STOPS) { i ->
-                    val from = i * bw / STOPS
-                    average(from, ((i + 1) * bw / STOPS).coerceIn(from + 1, bw))
-                }
-                // A soft blur across the slices: neighbours count, so the colors flow sideways
-                // the way the cover does instead of switching every slice.
-                val stops = List(STOPS) { i ->
-                    val sum = FloatArray(3)
-                    var weights = 0f
-                    for (k in -2..2) {
-                        val weight = (3 - abs(k)).toFloat()
-                        val c = raw[(i + k).coerceIn(0, STOPS - 1)]
-                        for (ch in 0..2) sum[ch] += c[ch] * weight
-                        weights += weight
-                    }
-                    Color(sum[0] / weights, sum[1] / weights, sum[2] / weights)
-                }
-                val all = average(0, bw)
-                return Edge(Color(all[0], all[1], all[2]), stops)
-            } finally {
-                bitmap.recycle()
-            }
+        /** Pure-pixel measurement on a square [size]×[size] ARGB buffer, so it is unit-testable. */
+        internal fun fromPixels(pixels: IntArray, size: Int): ArtEdges {
+            val strip = (size * STRIP).roundToInt().coerceAtLeast(1)
+            val detailStrip = (size * DETAIL_STRIP).roundToInt().coerceAtLeast(2)
+            val cardTopRows = (size * CARD_TOP).roundToInt().coerceAtLeast(1)
+            val rawTop = edge(pixels, size, 0, strip)
+            val topDetail = EdgeDetail.of(pixels, size, size, 0, detailStrip)
+            val bottomDetail = EdgeDetail.of(pixels, size, size, size - detailStrip, size)
+            val bordered = ArtStyle.hasBorder(pixels, size, size)
+            val topBusy = ArtStyle.of(topDetail) != ArtStyle.Matched
+            return ArtEdges(
+                top = if (topBusy) rawTop.calmed() else rawTop,
+                bottom = edge(pixels, size, size - strip, size),
+                above = edge(pixels, size, (size - 2 * strip).coerceAtLeast(0), size - strip),
+                average = ArtColor.average(pixels, size, 0, size, 0, size),
+                bottomHalf = ArtColor.average(pixels, size, 0, size, size / 2, size),
+                cardTop = ArtColor.average(pixels, size, size / 4, size - size / 4, 0, cardTopRows),
+                bottomDetail = bottomDetail,
+                topDetail = topDetail,
+                bordered = bordered,
+            )
         }
 
-        /** The strip measured at [EdgeDetail.WIDTH] pixels across, whatever the cover's size. */
-        private fun BitmapRegionDecoder.detail(rect: Rect): EdgeDetail {
-            val options = BitmapFactory.Options().apply { inSampleSize = sampleFor(rect.width(), EdgeDetail.WIDTH * 2) }
-            val strip = decodeRegion(rect, options)
-            val rows = (EdgeDetail.WIDTH * rect.height().toFloat() / rect.width()).roundToInt().coerceAtLeast(2)
-            val scaled = Bitmap.createScaledBitmap(strip, EdgeDetail.WIDTH, rows, true)
-            try {
-                val pixels = IntArray(EdgeDetail.WIDTH * rows)
-                scaled.getPixels(pixels, 0, EdgeDetail.WIDTH, 0, 0, EdgeDetail.WIDTH, rows)
-                return EdgeDetail.of(pixels, EdgeDetail.WIDTH, rows)
-            } finally {
-                if (scaled !== strip) scaled.recycle()
-                strip.recycle()
+        private fun edge(pixels: IntArray, width: Int, fromY: Int, untilY: Int): Edge {
+            fun sliceAverage(fromX: Int, untilX: Int): FloatArray =
+                ArtColor.average(pixels, width, fromX, untilX, fromY, untilY).let { floatArrayOf(it.red, it.green, it.blue) }
+            val raw = List(STOPS) { i ->
+                val from = i * width / STOPS
+                sliceAverage(from, ((i + 1) * width / STOPS).coerceIn(from + 1, width))
             }
-        }
-
-        /** [rect]'s average color, weighted by alpha, from a copy a few dozen pixels across. */
-        private fun BitmapRegionDecoder.average(rect: Rect): Color {
-            val options = BitmapFactory.Options().apply { inSampleSize = sampleFor(maxOf(rect.width(), rect.height()), 32) }
-            val bitmap = decodeRegion(rect, options)
-            try {
-                val pixels = IntArray(bitmap.width * bitmap.height)
-                bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-                return ArtColor.average(pixels, bitmap.width)
-            } finally {
-                bitmap.recycle()
+            // A soft blur across the slices: neighbours count, so the colors flow sideways
+            // the way the cover does instead of switching every slice.
+            val stops = List(STOPS) { i ->
+                val sum = FloatArray(3)
+                var weights = 0f
+                for (k in -2..2) {
+                    val weight = (3 - abs(k)).toFloat()
+                    val c = raw[(i + k).coerceIn(0, STOPS - 1)]
+                    for (ch in 0..2) sum[ch] += c[ch] * weight
+                    weights += weight
+                }
+                Color(sum[0] / weights, sum[1] / weights, sum[2] / weights)
             }
+            val all = sliceAverage(0, width)
+            return Edge(Color(all[0], all[1], all[2]), stops)
         }
 
         /** The largest power of two that still leaves [size] at least [target] pixels. */
@@ -204,7 +202,7 @@ data class ArtEdges(
         private fun grey(tone: Double) = Color(Hct.from(0.0, 0.0, tone).toInt())
 
         private const val STRIP = 0.03f
-        /** How much of the bottom [ArtStyle] judges: about the depth the page's fade covers. */
+        /** How much of an edge [ArtStyle] judges: about the depth the page's fade covers. */
         private const val DETAIL_STRIP = 0.08f
         /** Card: how far down the cover its page's top reaches before the status bar's veil ends. */
         private const val CARD_TOP = 0.15f

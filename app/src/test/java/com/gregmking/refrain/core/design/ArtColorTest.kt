@@ -45,6 +45,22 @@ class ArtColorTest {
     }
 
     @Test
+    fun saturate_leavesGreyUnchanged_andBoostsColor() {
+        val grey = Color(0.5f, 0.5f, 0.5f)
+        assertEquals(grey.red, ArtColor.saturate(grey, 1.45f).red, 0.005f)
+        val warm = Color(0.7f, 0.4f, 0.3f)
+        val boosted = ArtColor.saturate(warm, 1.45f)
+        assertTrue(boosted.red > warm.red)
+        assertTrue(boosted.blue < warm.blue)
+    }
+
+    @Test
+    fun distance_isZeroForSame_andOneForExtremes() {
+        assertEquals(0f, ArtColor.distance(Color.Red, Color.Red), 0.001f)
+        assertEquals(1f, ArtColor.distance(Color.Black, Color.White), 0.001f)
+    }
+
+    @Test
     fun toning_isTheLeastThatMakesTextReadable() {
         val surface = Color(0xFF111111)
         val text = Color(0xFFCCCCCC)

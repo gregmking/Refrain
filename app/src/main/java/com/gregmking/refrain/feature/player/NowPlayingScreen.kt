@@ -5,7 +5,6 @@ package com.gregmking.refrain.feature.player
 import android.app.Activity
 import android.content.ContentUris
 import android.provider.MediaStore
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.animateColorAsState
@@ -68,8 +67,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
@@ -97,7 +98,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -253,8 +253,14 @@ fun NowPlayingScreen(
     AlbumTheme(seed, dark = if (edges != null) pageDark else null, spec = albumSpec) {
     val c = MaterialTheme.colorScheme
     if (showQueue) QueueSheet(player, onDismiss = { showQueue = false })
-    // Protection for the status bar icons: a veil that lifts a light top or dims a dark one.
-    val veil by animateColorAsState(if (lightTop) Color.White else Color.Black, Motion.albumChange(), label = "veil")
+    // Protection for the status bar icons: a veil tinted toward the cover's top color so mid-tones
+    // stay clean while lifting a light top or dimming a dark one.
+    val veilTarget = run {
+        val base = if (lightTop) Color.White else Color.Black
+        val topColor = edges?.let { if (it.style == ArtStyle.Card) it.cardTop else it.top.average }
+        if (topColor != null) ArtColor.mix(base, topColor, VEIL_TINT) else base
+    }
+    val veil by animateColorAsState(veilTarget, Motion.albumChange(), label = "veil")
     // A card's shadow in its own darkened color: grey looks dirty on a colored page.
     val shadowTint by animateColorAsState(
         edges?.let { ArtColor.mix(it.average, Color.Black, SHADOW_DARKEN) } ?: Color.Black, Motion.albumChange(), label = "shadow",
@@ -289,16 +295,15 @@ fun NowPlayingScreen(
     CompositionLocalProvider(LocalContentColor provides c.onSurface) {
     BoxWithConstraints(modifier.fillMaxSize()) {
     val wide = maxWidth > maxHeight && maxWidth >= WIDE_WINDOW
-    // The cover with its buttons, and lyrics over it. [underText] is how far the cover reaches
-    // under the text below it, which the lyrics keep clear of.
     // The collapse, queue, lyrics and menu buttons: on dark pills over the cover ([pill] 1), or
     // plain on the page above a card ([pill] 0), dark or light as what's under them is, like the
     // status bar icons: a card's page can be lighter or darker at its top than overall.
-    val plainButtons = when {
+    val plainButtonsTarget = when {
         lightTop == !pageDark -> c.onSurface
         lightTop -> Color.Black.copy(alpha = 0.87f)
         else -> Color.White
     }
+    val plainButtons by animateColorAsState(plainButtonsTarget, Motion.albumChange(), label = "plain-buttons")
     val topButtons: @Composable BoxScope.(pill: Float) -> Unit = { pill ->
         val container = Color.Black.copy(alpha = 0.32f * pill)
         val content = lerp(plainButtons, Color.White, pill)
@@ -343,30 +348,29 @@ fun NowPlayingScreen(
             Icon(painterResource(AppIcons.KeyboardArrowDown), contentDescription = stringResource(R.string.collapse), modifier = Modifier.size(28.dp))
         }
     }
-    // The cover, with lyrics over it. [blend]: the full-page layout, where the cover eases into
-    // the page its style makes (see Backdrop) and the buttons sit over the page rather than in
-    // here. [underText] is how far the cover reaches under the text below it, which the lyrics
-    // keep clear of.
-    val artPane: @Composable (side: Dp, shape: Shape, elevation: Dp, blend: Boolean, underText: Dp, boxModifier: Modifier) -> Unit = { side, shape, elevation, blend, underText, boxModifier ->
+    // The cover, and in wide mode its buttons and lyrics. [blend]: the portrait layout, where the
+    // cover eases into the page its style makes (see Backdrop) while buttons and full-width lyrics
+    // sit over the page rather than clipped inside the cover.
+    val artPane: @Composable (side: Dp, shape: Shape, elevation: Dp, blend: Boolean, boxModifier: Modifier) -> Unit = { side, shape, elevation, blend, boxModifier ->
         Box(boxModifier.size(side).shadow(elevation, shape, clip = false, ambientColor = shadowTint, spotColor = shadowTint).clip(shape)) {
             val lyricsBlur = if (lyricsShown > 0.01f) Modifier.blur(LYRICS_BLUR * lyricsShown) else Modifier
             fade.Layers { shown, alpha ->
-                Box(Modifier.matchParentSize().graphicsLayer { this.alpha = alpha() }) {
+                Box(Modifier.matchParentSize().graphicsLayer { this.alpha = alpha() }.then(lyricsBlur)) {
                     val image = shown.image
                     if (image != null) {
                         val style = if (blend) shown.edges?.style ?: ArtStyle.Matched else ArtStyle.Card
                         // Dissolve: a softened copy under the cover, so its last stretch melts
                         // into the field rather than only turning transparent.
-                        if (style == ArtStyle.Dissolve) Image(
+                        if (style == ArtStyle.Dissolve && lyricsShown < 0.99f) Image(
                             image, contentDescription = null, contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize().softBand().graphicsLayer { blurBy(DISSOLVE_SOFT_BLUR) }.then(lyricsBlur),
+                            modifier = Modifier.fillMaxSize().softBand().graphicsLayer { blurBy(DISSOLVE_SOFT_BLUR) },
                         )
                         Image(
                             image, contentDescription = null, contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize().coverFade(style).then(lyricsBlur),
+                            modifier = Modifier.fillMaxSize().coverFade(style),
                         )
                     } else if (shown.file == null) {
-                        CoverArt(null, shape, side, lyricsBlur)
+                        CoverArt(null, shape, side)
                     }
                 }
             }
@@ -380,32 +384,32 @@ fun NowPlayingScreen(
                     )
                 },
             )
-            if (lyricsShown > 0f) {
+            if (!blend && lyricsShown > 0f) {
                 Box(Modifier.matchParentSize().graphicsLayer { alpha = lyricsShown }.background(c.surface.copy(alpha = LYRICS_SCRIM)))
                 LyricsView(
                     state = lyrics,
                     positionMs = { progress.currentPositionMs },
                     onSeek = { player.seekTo(it) },
                     onRetry = lyricsVm::retry,
-                    modifier = Modifier.matchParentSize().padding(bottom = underText).graphicsLayer { alpha = lyricsShown },
-                    clearTop = if (blend) lerp(BUTTONS_BOTTOM, CARD_LYRICS_TOP, cardness) else BUTTONS_BOTTOM,
+                    modifier = Modifier.matchParentSize().graphicsLayer { alpha = lyricsShown },
+                    clearTop = BUTTONS_BOTTOM,
                 )
             }
             // A card's outline: a white-bordered cover on a light page still has an edge.
-            if (blend && cardness > 0f) Spacer(
-                Modifier.matchParentSize().border(Dp.Hairline, c.onSurface.copy(alpha = CARD_OUTLINE * cardness), shape),
+            if (blend && cardness > 0f && lyricsShown < 1f) Spacer(
+                Modifier.matchParentSize().border(Dp.Hairline, c.onSurface.copy(alpha = CARD_OUTLINE * cardness * (1f - lyricsShown)), shape),
             )
             if (!blend) topButtons(1f)
         }
     }
+    val sourceLabel = listOfNotNull(
+        source.subtitle?.toString()?.takeIf { it.isNotBlank() },
+        source.title?.toString()?.takeIf { it.isNotBlank() },
+    ).joinToString(" · ")
     val controls: @Composable ColumnScope.() -> Unit = {
-        val label = listOfNotNull(
-            source.subtitle?.toString()?.takeIf { it.isNotBlank() },
-            source.title?.toString()?.takeIf { it.isNotBlank() },
-        ).joinToString(" · ")
-        if (label.isNotEmpty()) {
+        if (sourceLabel.isNotEmpty()) {
             Text(
-                label,
+                sourceLabel,
                 style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.sp),
                 color = c.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -538,7 +542,7 @@ fun NowPlayingScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().padding(24.dp), contentAlignment = Alignment.Center) {
-                artPane(minOf(maxWidth, maxHeight), RoundedCornerShape(28.dp), 0.dp, false, 0.dp, Modifier)
+                artPane(minOf(maxWidth, maxHeight), RoundedCornerShape(28.dp), 0.dp, false, Modifier)
             }
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
                 Column(Modifier.verticalScroll(rememberScrollState())) { controls() }
@@ -552,25 +556,23 @@ fun NowPlayingScreen(
         val belowEnd = with(LocalDensity.current) {
             maxOf(belowTop + EDGE_INTO_TEXT.toPx(), fullArt.bottom + MIN_EDGE_FADE.toPx())
         }
-        val playing = !playPause.showPlay
+        val drift = !playPause.showPlay && !showLyrics && !showQueue && coversSystemBars
         // Underneath: the page each cover makes in its style (see Backdrop), crossfaded with the
         // cover itself, so a change of album changes both in one movement.
         Spacer(Modifier.matchParentSize().drawBehind { drawRect(c.surface) })
-        if (!art.isEmpty) fade.Layers { shown, alpha -> Backdrop(shown, fullArt, belowEnd, c.surface, { cardness }, playing, alpha) }
-        // Over it: the status bar veil, which over a card fades out by the card's top, and the
-        // lyrics scrim.
+        if (!art.isEmpty) fade.Layers { shown, alpha -> Backdrop(shown, fullArt, belowEnd, { c.surface }, { cardness }, drift, alpha) }
+        // Over it: the status bar veil, which over a card fades out by the card's top.
         Spacer(
             Modifier.matchParentSize().drawBehind {
                 val full = 1f - cardness
-                if (!art.isEmpty && art.top > 0f) drawRect(
+                if (!art.isEmpty && art.top > 0f && lyricsShown < 1f) drawRect(
                     Brush.verticalGradient(
-                        0f to veil.copy(alpha = lerp(VEIL_TOP, CARD_VEIL_TOP, cardness)),
-                        1f to veil.copy(alpha = VEIL_EDGE * full),
+                        0f to veil.copy(alpha = lerp(VEIL_TOP, CARD_VEIL_TOP, cardness) * (1f - lyricsShown)),
+                        1f to veil.copy(alpha = VEIL_EDGE * full * (1f - lyricsShown)),
                         endY = art.top,
                     ),
                     size = Size(size.width, art.top),
                 )
-                if (lyricsShown > 0f) drawRect(c.surface.copy(alpha = LYRICS_SCRIM * lyricsShown))
             },
         )
         Column(
@@ -582,27 +584,44 @@ fun NowPlayingScreen(
             // ART_OVERLAP under the text, into its own faded bottom edge, rather than shrinking and
             // leaving bars at its sides; only on a screen too short even for that does it shrink.
             // As a card it sits inset, as large as fits, centered between the buttons and the text.
-            Column(Modifier.weight(1f, fill = false).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-                BoxWithConstraints(Modifier.weight(1f, fill = false).fillMaxWidth()) {
-                    val full = minOf(maxWidth, maxHeight + ART_OVERLAP)
-                    val card = minOf(maxWidth - CARD_INSET * 2, maxHeight - CARD_MIN_TOP - CARD_GAP).coerceAtLeast(0.dp)
-                    // The text's first line sits CONTROLS_TOP into the controls, which start at maxHeight.
-                    val cardTop = ((maxHeight - card + BUTTONS_BOTTOM + CONTROLS_TOP) / 2)
-                        .coerceIn(CARD_MIN_TOP, (maxHeight - card).coerceAtLeast(CARD_MIN_TOP))
-                    val side = lerp(full, card, cardness)
-                    val top = cardTop * cardness
-                    val density = LocalDensity.current
-                    val fullPx = with(density) { full.toPx() }
-                    val topPx = with(density) { top.toPx() }
-                    artPane(
-                        side, RoundedCornerShape(CARD_CORNER * cardness), CARD_ELEVATION * cardness, true,
-                        (top + side - maxHeight).coerceAtLeast(0.dp),
-                        Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = top)
-                            .wrapContentHeight(Alignment.Top, unbounded = true)
-                            .onGloballyPositioned { coords.art = it; coords.fullSide = fullPx; coords.offset = topPx; updateArt() },
+            // Full-width lyrics sit over this entire top region (never clipped inside a Card).
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                        val full = minOf(maxWidth, maxHeight + ART_OVERLAP)
+                        val card = minOf(maxWidth - CARD_INSET * 2, maxHeight - CARD_MIN_TOP - CARD_GAP).coerceAtLeast(0.dp)
+                        // The text's first line sits CONTROLS_TOP (or 8 dp without source label) into controls.
+                        val controlsTop = if (sourceLabel.isNotEmpty()) CONTROLS_TOP else CONTROLS_TOP_NO_LABEL
+                        val cardTop = ((maxHeight - card + BUTTONS_BOTTOM + controlsTop) / 2)
+                            .coerceIn(CARD_MIN_TOP, (maxHeight - card).coerceAtLeast(CARD_MIN_TOP))
+                        val side = lerp(full, card, cardness)
+                        val top = cardTop * cardness
+                        val density = LocalDensity.current
+                        val fullPx = with(density) { full.toPx() }
+                        val topPx = with(density) { top.toPx() }
+                        artPane(
+                            side, RoundedCornerShape(CARD_CORNER * cardness), CARD_ELEVATION * cardness, true,
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = top)
+                                .wrapContentHeight(Alignment.Top, unbounded = true)
+                                .onGloballyPositioned { coords.art = it; coords.fullSide = fullPx; coords.offset = topPx; updateArt() },
+                        )
+                    }
+                }
+                if (lyricsShown > 0f) {
+                    Box(Modifier.matchParentSize().graphicsLayer { alpha = lyricsShown }.background(c.surface.copy(alpha = LYRICS_SCRIM)))
+                    LyricsView(
+                        state = lyrics,
+                        positionMs = { progress.currentPositionMs },
+                        onSeek = { player.seekTo(it) },
+                        onRetry = lyricsVm::retry,
+                        modifier = Modifier
+                            .matchParentSize()
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                            .graphicsLayer { alpha = lyricsShown },
+                        clearTop = BUTTONS_BOTTOM,
                     )
                 }
             }
@@ -610,6 +629,7 @@ fun NowPlayingScreen(
             Column(
                 Modifier
                     .onGloballyPositioned { belowTop = it.positionInParent().y }
+                    .drawBehind { if (lyricsShown > 0f) drawRect(c.surface.copy(alpha = LYRICS_SCRIM * lyricsShown)) }
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
             ) {
             controls()
@@ -622,7 +642,7 @@ fun NowPlayingScreen(
                 .fillMaxWidth()
                 .semantics { isTraversalGroup = true; traversalIndex = -1f }
                 .windowInsetsPadding(WindowInsets.statusBars),
-        ) { topButtons(1f - cardness) }
+        ) { topButtons((1f - cardness) * (1f - lyricsShown)) }
         }
     }
     }
@@ -754,8 +774,11 @@ private val CARD_MIN_TOP = 68.dp
 private val CARD_GAP = 12.dp
 private val CARD_CORNER = 22.dp
 private val CARD_ELEVATION = 20.dp
-/** How far into the controls their first line of text starts: the source label's top padding. */
+/** How far into the controls their first line of text starts: source label (20 dp) or title (8 dp). */
 private val CONTROLS_TOP = 20.dp
+private val CONTROLS_TOP_NO_LABEL = 8.dp
+/** How far the status bar veil tints toward the cover's top color so mid-tones stay clean. */
+private const val VEIL_TINT = 0.25f
 /** Card: its outline's strength, the status bar veil's at the top of its page, and how much darker its shadow is than the cover. */
 private const val CARD_OUTLINE = 0.12f
 private const val CARD_VEIL_TOP = 0.32f
@@ -765,16 +788,14 @@ private val BAND_SOFT_TOP = 24.dp
 private val BAND_SOFT_BOTTOM = 56.dp
 /** Matched: how far below the cover the bottom edge's colors reach where they're heading (see ArtEdges.trend). */
 private val TREND_REACH = 48.dp
-/** Card: where lyrics start, with no buttons over the cover to keep clear of. */
-private val CARD_LYRICS_TOP = 16.dp
 /** Card: the blur of the page behind it, and one sweep of its slow drift (while music plays). */
 private val CARD_BLUR = 90.dp
 private const val DRIFT_MS = 22_000
 /** Steps in an eased fade's gradient: enough that no band shows. */
 private const val EASE_STEPS = 8
 
-private val DISSOLVE_SATURATION = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.25f) })
-private val CARD_SATURATION = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.45f) })
+private val DISSOLVE_SATURATION = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(ArtEdges.DISSOLVE_SATURATION_FACTOR) })
+private val CARD_SATURATION = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(ArtEdges.CARD_SATURATION_FACTOR) })
 
 /** 1 for a look shown as a card, else 0. */
 private fun ArtLook?.cardness() = if (this?.image != null && edges?.style == ArtStyle.Card) 1f else 0f
@@ -801,10 +822,12 @@ private fun Modifier.coverFade(style: ArtStyle): Modifier = if (style == ArtStyl
     .drawWithContent {
         drawContent()
         val h = size.height
-        val from = if (style == ArtStyle.Dissolve) DISSOLVE_FROM else 1f - MATCHED_FADE.toPx() / h
+        if (h <= 0f) return@drawWithContent
+        val topStop = (TOP_FADE.toPx() / h).coerceIn(0f, 0.5f)
+        val from = (if (style == ArtStyle.Dissolve) DISSOLVE_FROM else 1f - MATCHED_FADE.toPx() / h).coerceIn(topStop, 1f)
         val stops = buildList {
             add(0f to Color.Transparent)
-            add(TOP_FADE.toPx() / h to Color.Black)
+            add(topStop to Color.Black)
             for (i in 0..EASE_STEPS) {
                 val t = i.toFloat() / EASE_STEPS
                 add(from + (1f - from) * t to Color.Black.copy(alpha = 1f - t * t * (3 - 2 * t)))
@@ -836,16 +859,16 @@ private fun Modifier.softBand(): Modifier = this
  * (Dissolve), or a slowly drifting blur of the whole cover (Card). [art] is where the cover is at
  * full width (the page is laid out around that even while the cover shrinks to a card),
  * [cardness] how far it has; [belowEnd] where the page has settled into [surface]. A card's
- * page drifts only while [playing].
+ * page drifts only while [drift] is true.
  */
 @Composable
 private fun Backdrop(
     look: ArtLook,
     art: Rect,
     belowEnd: Float,
-    surface: Color,
+    surface: () -> Color,
     cardness: () -> Float,
-    playing: Boolean,
+    drift: Boolean,
     alpha: () -> Float,
 ) {
     val image = look.image
@@ -858,34 +881,44 @@ private fun Backdrop(
                     // Its own layer only while it needs masking (see softBandEnds).
                     .graphicsLayer { compositingStrategy = if (cardness() > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
                     .drawWithContent {
-                        matchedPage(edges, art, belowEnd, surface)
+                        matchedPage(edges, art, belowEnd, surface())
                         softBandEnds(art, cardness())
                     },
             )
             edges.style == ArtStyle.Dissolve -> {
-                Spacer(Modifier.fillMaxSize().graphicsLayer { blurBy(DISSOLVE_BLUR) }.drawBehind { drawClamped(image, art) })
-                // It settles toward the page's own color under the controls, as far as their text
-                // needs (see ArtEdges.dissolveToning).
+                StaticDissolveBlur(image, art)
+                // It settles toward the page's own color by belowEnd (just into the controls' text),
+                // holding the WCAG-AA toning across every control down to the bottom of the screen.
                 val settle = edges.dissolveToning
                 Spacer(
                     Modifier.fillMaxSize().drawBehind {
+                        val s = surface()
                         val from = art.bottom - DISSOLVE_SETTLE.toPx()
+                        val end = maxOf(belowEnd, from + 1f)
                         drawRect(
                             Brush.verticalGradient(
-                                0f to surface.copy(alpha = 0f),
-                                0.3f to surface.copy(alpha = settle * 0.47f),
-                                0.6f to surface.copy(alpha = settle * 0.83f),
-                                1f to surface.copy(alpha = settle),
-                                startY = from, endY = size.height,
+                                0f to s.copy(alpha = 0f),
+                                0.35f to s.copy(alpha = settle * 0.55f),
+                                0.7f to s.copy(alpha = settle * 0.9f),
+                                1f to s.copy(alpha = settle),
+                                startY = from, endY = end,
                             ),
-                            topLeft = Offset(0f, from), size = Size(size.width, size.height - from),
+                            topLeft = Offset(0f, from), size = Size(size.width, (end - from).coerceAtLeast(0f)),
                         )
+                        val rest = (size.height - end).coerceAtLeast(0f)
+                        if (rest > 0f) drawRect(s.copy(alpha = settle), topLeft = Offset(0f, end), size = Size(size.width, rest))
                     },
                 )
             }
-            else -> CardPage(image, edges, surface, playing)
+            else -> CardPage(image, edges, surface, drift)
         }
     }
+}
+
+/** Isolated so animating [surface] during an album crossfade does not recompose the blurred layer. */
+@Composable
+private fun StaticDissolveBlur(image: ImageBitmap, art: Rect) {
+    Spacer(Modifier.fillMaxSize().graphicsLayer { blurBy(DISSOLVE_BLUR) }.drawBehind { drawClamped(image, art) })
 }
 
 /**
@@ -894,8 +927,8 @@ private fun Backdrop(
  * at full width, where the cover covers both ends.
  */
 private fun DrawScope.softBandEnds(art: Rect, cardness: Float) {
-    if (cardness <= 0f) return
     val h = size.height
+    if (cardness <= 0f || h <= 0f) return
     val topEnd = art.top + TOP_FADE.toPx()
     val bottomStart = art.bottom - MATCHED_FADE.toPx()
     fun at(y: Float) = (y / h).coerceIn(0f, 1f)
@@ -928,48 +961,54 @@ private fun DrawScope.matchedPage(edges: ArtEdges?, art: Rect, belowEnd: Float, 
     topBand(edges, art)
     // From under the cover's fade, so the page never shows through it.
     val from = art.bottom - MATCHED_FADE.toPx()
-    drawRect(edgeBrush(edges.bottom.stops, art.left, art.right), topLeft = Offset(0f, from), size = Size(size.width, belowEnd - from))
-    // The trend, eased in over TREND_REACH in steps too fine to see (each a small share of a small change).
+    val bandHeight = (belowEnd - from).coerceAtLeast(0f)
+    if (bandHeight > 0f) {
+        drawRect(edgeBrush(edges.bottom.stops, art.left, art.right), topLeft = Offset(0f, from), size = Size(size.width, bandHeight))
+    }
+    // The trend, eased in over TREND_REACH across exact non-overlapping bands so no alpha seam shows.
     val trend = edgeBrush(edges.trend, art.left, art.right)
     val reach = minOf(TREND_REACH.toPx(), belowEnd - art.bottom).coerceAtLeast(0f)
     if (reach > 0f) for (i in 0 until EASE_STEPS) {
         val t = (i + 0.5f) / EASE_STEPS
-        val y = art.bottom + reach * i / EASE_STEPS
-        drawRect(trend, topLeft = Offset(0f, y), size = Size(size.width, reach / EASE_STEPS + 1f), alpha = t * t * (3 - 2 * t))
+        val y0 = (art.bottom + reach * i / EASE_STEPS).roundToInt().toFloat()
+        val y1 = (art.bottom + reach * (i + 1) / EASE_STEPS).roundToInt().toFloat()
+        val stripH = (y1 - y0).coerceAtLeast(0f)
+        if (stripH > 0f) drawRect(trend, topLeft = Offset(0f, y0), size = Size(size.width, stripH), alpha = t * t * (3 - 2 * t))
     }
     val afterTrend = art.bottom + reach
-    if (belowEnd > afterTrend) drawRect(trend, topLeft = Offset(0f, afterTrend), size = Size(size.width, belowEnd - afterTrend))
+    val afterHeight = (belowEnd - afterTrend).coerceAtLeast(0f)
+    if (afterHeight > 0f) drawRect(trend, topLeft = Offset(0f, afterTrend), size = Size(size.width, afterHeight))
     val average = edges.bottom.average
-    val below = Size(size.width, belowEnd - art.bottom)
-    val at = Offset(0f, art.bottom)
-    drawRect(
-        Brush.verticalGradient(0f to average.copy(alpha = 0f), 0.45f to average.copy(alpha = 0.85f), 0.7f to average, startY = art.bottom, endY = belowEnd),
-        topLeft = at, size = below,
-    )
-    // It settles into the edge's overall color before the text, so the title reads on an even
-    // tone, then into the page.
-    drawRect(
-        Brush.verticalGradient(
-            0f to average.copy(alpha = 0f),
-            0.15f to average.copy(alpha = 0.35f),
-            0.4f to average.copy(alpha = 0.85f),
-            0.6f to average,
-            startY = art.bottom, endY = belowEnd,
-        ),
-        topLeft = at, size = below,
-    )
-    drawRect(
-        Brush.verticalGradient(
-            0f to surface.copy(alpha = 0f),
-            0.25f to surface.copy(alpha = 0.08f),
-            0.55f to surface.copy(alpha = 0.45f),
-            0.8f to surface.copy(alpha = 0.85f),
-            1f to surface,
-            startY = art.bottom, endY = belowEnd,
-        ),
-        topLeft = at, size = below,
-    )
-    drawRect(surface, topLeft = Offset(0f, belowEnd), size = Size(size.width, size.height - belowEnd))
+    val belowHeight = (belowEnd - art.bottom).coerceAtLeast(0f)
+    if (belowHeight > 0f) {
+        val below = Size(size.width, belowHeight)
+        val at = Offset(0f, art.bottom)
+        // It settles into the edge's overall color before the text, so the title reads on an even
+        // tone, then into the page.
+        drawRect(
+            Brush.verticalGradient(
+                0f to average.copy(alpha = 0f),
+                0.15f to average.copy(alpha = 0.35f),
+                0.4f to average.copy(alpha = 0.85f),
+                0.6f to average,
+                startY = art.bottom, endY = belowEnd,
+            ),
+            topLeft = at, size = below,
+        )
+        drawRect(
+            Brush.verticalGradient(
+                0f to surface.copy(alpha = 0f),
+                0.25f to surface.copy(alpha = 0.08f),
+                0.55f to surface.copy(alpha = 0.45f),
+                0.8f to surface.copy(alpha = 0.85f),
+                1f to surface,
+                startY = art.bottom, endY = belowEnd,
+            ),
+            topLeft = at, size = below,
+        )
+    }
+    val restHeight = (size.height - belowEnd).coerceAtLeast(0f)
+    if (restHeight > 0f) drawRect(surface, topLeft = Offset(0f, belowEnd), size = Size(size.width, restHeight))
 }
 
 /**
@@ -998,59 +1037,66 @@ private fun DrawScope.drawClamped(image: ImageBitmap, art: Rect) {
 /**
  * Card: the whole cover, as tall as the page and blurred into a field of its colors, toned toward
  * [surface] as far as the controls' text needs (see ArtEdges.cardToning), and drifting slowly
- * while [playing], unless the system's animations are off.
+ * while [drift] is true, unless the system's animations are off.
  */
 @Composable
-private fun CardPage(image: ImageBitmap, edges: ArtEdges, surface: Color, playing: Boolean) {
-    val context = LocalContext.current
-    val still = remember {
-        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    }
+private fun CardPage(image: ImageBitmap, edges: ArtEdges, surface: () -> Color, drift: Boolean) {
     // 0 to 2 and round again: out over one sweep, back over the next. Held where it is while paused.
     val phase = remember { Animatable(0f) }
-    LaunchedEffect(playing, still) {
-        if (!playing || still) return@LaunchedEffect
+    LaunchedEffect(drift) {
+        val motionScale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+        if (!drift || motionScale == 0f) return@LaunchedEffect
         while (true) {
             if (phase.value >= 2f) phase.snapTo(phase.value - 2f)
             val end = floor(phase.value) + 1f
             phase.animateTo(end, tween(((end - phase.value) * DRIFT_MS).roundToInt().coerceAtLeast(1), easing = LinearEasing))
         }
     }
-    // The blur sits in its own layer under the moving one, so it's drawn once, not every frame.
-    Box(
-        Modifier.fillMaxSize().graphicsLayer {
-            val p = phase.value
-            val sweep = if (p <= 1f) p else 2f - p
-            val k = sweep * sweep * (3 - 2 * sweep)
-            val scale = 1.08f + 0.14f * k
-            scaleX = scale
-            scaleY = scale
-            rotationZ = 3f * k
-            translationX = -10.dp.toPx() * k
-            translationY = 14.dp.toPx() * k
-            transformOrigin = TransformOrigin(0.5f, 0.4f)
-        },
-    ) {
-        Spacer(
-            Modifier.fillMaxSize().graphicsLayer { blurBy(CARD_BLUR) }.drawBehind {
-                val s = minOf(image.width, image.height)
-                val side = size.height.roundToInt()
-                drawImage(
-                    image, IntOffset((image.width - s) / 2, (image.height - s) / 2), IntSize(s, s),
-                    IntOffset(((size.width - side) / 2).roundToInt(), 0), IntSize(side, side),
-                    colorFilter = CARD_SATURATION,
-                )
+    // The blur sits in its own static composable under the moving layer, clipped to the page bounds
+    // so the scaled/rotated layer never overdraws outside the viewport or re-blurs on crossfades.
+    Box(Modifier.fillMaxSize().clipToBounds()) {
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                val p = phase.value
+                val sweep = if (p <= 1f) p else 2f - p
+                val k = sweep * sweep * (3 - 2 * sweep)
+                val scale = 1.08f + 0.14f * k
+                scaleX = scale
+                scaleY = scale
+                rotationZ = 3f * k
+                translationX = -10.dp.toPx() * k
+                translationY = 14.dp.toPx() * k
+                transformOrigin = TransformOrigin(0.5f, 0.4f)
             },
-        )
+        ) {
+            StaticCardBlur(image)
+        }
     }
     val toning = edges.cardToning
     Spacer(
         Modifier.fillMaxSize().drawBehind {
-            drawRect(surface.copy(alpha = toning))
+            val s = surface()
+            drawRect(s.copy(alpha = toning))
             val mid = size.height / 2
             drawRect(
-                Brush.verticalGradient(0f to surface.copy(alpha = 0f), 1f to surface.copy(alpha = 0.45f), startY = mid, endY = size.height),
+                Brush.verticalGradient(0f to s.copy(alpha = 0f), 1f to s.copy(alpha = 0.45f), startY = mid, endY = size.height),
                 topLeft = Offset(0f, mid), size = Size(size.width, mid),
+            )
+        },
+    )
+}
+
+/** Isolated so [CardPage]'s animating [surface] and drift never recompose or re-blur the cover. */
+@Composable
+private fun StaticCardBlur(image: ImageBitmap) {
+    Spacer(
+        Modifier.fillMaxSize().graphicsLayer { blurBy(CARD_BLUR) }.drawBehind {
+            val s = minOf(image.width, image.height)
+            val side = size.height.roundToInt()
+            drawImage(
+                image, IntOffset((image.width - s) / 2, (image.height - s) / 2), IntSize(s, s),
+                IntOffset(((size.width - side) / 2).roundToInt(), 0), IntSize(side, side),
+                colorFilter = CARD_SATURATION,
             )
         },
     )
