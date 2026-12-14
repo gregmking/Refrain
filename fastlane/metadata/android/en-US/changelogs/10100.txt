@@ -1,0 +1,1 @@
+Now runs on Android 14 and up. New: open audio files from other apps, export playlists as .m3u8, and show lyrics from .lrc files next to your songs. Search finds text anywhere in a name. Likes and playlists stay with songs that get re-indexed. Smoother crossfades, Android Auto voice search fixes, better TalkBack support, and many fixes for scanning, playback and lyrics.
