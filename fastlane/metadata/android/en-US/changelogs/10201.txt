@@ -1,0 +1,1 @@
+Now Playing now uses the crisp rounded card over a drifting ambient blur for every album, with a single-line smoothly scrolling marquee title so cover sizing stays locked between short and long song names. Light and white covers now tone toward a soft dim surface with higher-contrast translucent buttons, chips, and slider tracks so every control stays clearly visible.
