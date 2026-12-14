@@ -27,6 +27,30 @@ enum class ArtStyle {
             else -> Dissolve
         }
 
+        /**
+         * One style for a whole album, so the page doesn't reshape from track to track when its
+         * tracks carry slightly different copies of the cover: the boldest [measured] so far for
+         * [albumId] (a card suits any cover; a matched edge only a calm one). With no album, the
+         * cover's own.
+         */
+        fun forAlbum(albumId: Long?, measured: ArtStyle): ArtStyle {
+            if (albumId == null) return measured
+            synchronized(albums) {
+                val style = maxOf(albums[albumId] ?: measured, measured)
+                albums[albumId] = style
+                return style
+            }
+        }
+
+        /** Forgets every album's style. For tests. */
+        internal fun forgetAlbums() = synchronized(albums) { albums.clear() }
+
+        /** The most recently shown albums' styles, oldest dropped first. */
+        private val albums = object : LinkedHashMap<Long, ArtStyle>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ArtStyle>?) = size > ALBUMS
+        }
+        private const val ALBUMS = 256
+
         private const val CALM_DETAIL = 1.6f
         private const val CALM_HARD = 1f
         private const val CARD_HARD = 3f
