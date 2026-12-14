@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -64,6 +65,7 @@ fun VolumeSlider(modifier: Modifier = Modifier) {
             modifier = Modifier.size(22.dp),
         )
         val label = stringResource(R.string.volume)
+        val c = MaterialTheme.colorScheme
         Slider(
             value = dragging ?: volume.toFloat(),
             onValueChange = { value ->
@@ -77,6 +79,11 @@ fun VolumeSlider(modifier: Modifier = Modifier) {
             },
             onValueChangeFinished = { dragging = null; haptics.release() },
             valueRange = min.toFloat()..max.toFloat(),
+            colors = SliderDefaults.colors(
+                thumbColor = c.primary,
+                activeTrackColor = c.primary,
+                inactiveTrackColor = c.onSurface.copy(alpha = 0.22f),
+            ),
             modifier = Modifier.weight(1f).semantics { contentDescription = label },
         )
     }

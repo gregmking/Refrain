@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.gregmking.refrain.R
+import com.gregmking.refrain.core.design.isDark
 import com.gregmking.refrain.core.ui.AppIcons
 
 /** Where audio is going ("Pixel Buds Pro 2", "This phone"). Tap opens Android's output switcher. */
@@ -56,11 +57,12 @@ fun OutputChip(modifier: Modifier = Modifier) {
         output = currentOutput(context)
         onPauseOrDispose { }
     }
+    val c = MaterialTheme.colorScheme
     Surface(
         onClick = { MediaRouter2.getInstance(context).showSystemOutputSwitcher() },
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = c.onSurface.copy(alpha = if (c.isDark) 0.12f else 0.10f),
+        contentColor = c.onSurface.copy(alpha = 0.84f),
         modifier = modifier.height(40.dp),
     ) {
         Row(

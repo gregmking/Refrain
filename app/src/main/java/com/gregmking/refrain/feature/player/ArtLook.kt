@@ -55,7 +55,7 @@ object ArtLooks {
     fun cached(file: File?, albumId: Long?, sizePx: Int): ArtLook? {
         if (file == null) return ArtLook(null, albumId, sizePx, null, null)
         val loaded = cache.get(key(file, sizePx)) ?: return null
-        return ArtLook(file, albumId, sizePx, loaded.image, loaded.edges?.forAlbum(albumId))
+        return ArtLook(file, albumId, sizePx, loaded.image, loaded.edges)
     }
 
     suspend fun load(context: Context, file: File?, albumId: Long?, sizePx: Int): ArtLook {
@@ -67,8 +67,7 @@ object ArtLooks {
             val image = decoding.await()
             val edges = measuring.await()
             image?.let { cache.put(key(file, sizePx), Loaded(it, edges)) }
-            // Cached as measured; shown in the album's style (see ArtStyle.forAlbum).
-            ArtLook(file, albumId, sizePx, image, edges?.forAlbum(albumId))
+            ArtLook(file, albumId, sizePx, image, edges)
         }
     }
 

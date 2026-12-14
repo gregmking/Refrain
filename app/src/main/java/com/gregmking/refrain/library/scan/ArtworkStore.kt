@@ -10,7 +10,6 @@ import android.util.Size
 import androidx.core.graphics.scale
 import com.gregmking.refrain.core.design.AlbumColors
 import com.gregmking.refrain.core.design.ArtEdges
-import com.gregmking.refrain.core.design.ArtStyle
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -76,7 +75,6 @@ class ArtworkStore @Inject constructor(
         dir.listFiles()?.forEach { f -> if (f.name !in keep && f.delete()) removed = true }
         if (removed) {
             ArtEdges.clearCache()
-            ArtStyle.forgetAlbums()
         }
     }
 

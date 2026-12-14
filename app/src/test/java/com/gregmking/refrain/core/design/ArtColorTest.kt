@@ -2,11 +2,13 @@ package com.gregmking.refrain.core.design
 
 import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ArtColorTest {
     private fun argb(a: Int, r: Int, g: Int, b: Int) = (a shl 24) or (r shl 16) or (g shl 8) or b
+    private fun rgb(r: Int, g: Int, b: Int) = argb(255, r, g, b)
 
     @Test
     fun average_ignoresTransparentPixels() {
@@ -30,15 +32,6 @@ class ArtColorTest {
     }
 
     @Test
-    fun trend_carriesAGradientOn_withinItsLimit() {
-        // Darkening toward the bottom keeps darkening, by no more than the limit.
-        val next = ArtColor.trend(Color(0.5f, 0.5f, 0.5f), Color(0.6f, 0.6f, 0.6f), amount = 3f, limit = 0.08f)
-        assertEquals(0.42f, next.red, 0.005f) // colors are stored at 8 bits a channel
-        // A flat edge stays where it is.
-        assertEquals(0.3f, ArtColor.trend(Color(0.3f, 0.3f, 0.3f), Color(0.3f, 0.3f, 0.3f), 3f, 0.08f).green, 0.005f)
-    }
-
-    @Test
     fun contrast_runsFromOneToTwentyOne() {
         assertEquals(21f, ArtColor.contrast(Color.White, Color.Black), 0.01f)
         assertEquals(1f, ArtColor.contrast(Color.Red, Color.Red), 0.001f)
@@ -55,12 +48,6 @@ class ArtColorTest {
     }
 
     @Test
-    fun distance_isZeroForSame_andOneForExtremes() {
-        assertEquals(0f, ArtColor.distance(Color.Red, Color.Red), 0.001f)
-        assertEquals(1f, ArtColor.distance(Color.Black, Color.White), 0.001f)
-    }
-
-    @Test
     fun toning_isTheLeastThatMakesTextReadable() {
         val surface = Color(0xFF111111)
         val text = Color(0xFFCCCCCC)
@@ -74,14 +61,29 @@ class ArtColorTest {
     }
 
     @Test
-    fun forAlbum_keepsTheBoldestStyleSeen() {
-        ArtStyle.forgetAlbums()
-        assertEquals(ArtStyle.Matched, ArtStyle.forAlbum(7L, ArtStyle.Matched))
-        assertEquals(ArtStyle.Card, ArtStyle.forAlbum(7L, ArtStyle.Card))
-        // Once a track has asked for a card, the whole album is one.
-        assertEquals(ArtStyle.Card, ArtStyle.forAlbum(7L, ArtStyle.Matched))
-        // Another album, and a cover with no album, go their own way.
-        assertEquals(ArtStyle.Dissolve, ArtStyle.forAlbum(8L, ArtStyle.Dissolve))
-        assertEquals(ArtStyle.Matched, ArtStyle.forAlbum(null, ArtStyle.Matched))
+    fun artEdges_pureWhiteCover_isLightWithDimmedToning() {
+        val size = 32
+        val pixels = IntArray(size * size) { rgb(255, 255, 255) }
+        val edges = ArtEdges.fromPixels(pixels, size)
+        assertFalse(edges.darkPage)
+        assertTrue(edges.lightTop)
+        assertTrue("cardToning ${edges.cardToning}", edges.cardToning >= 0.44f)
+    }
+
+    @Test
+    fun artEdges_darkTopBrightBottom_protectsBottomControls() {
+        val size = 32
+        // Dark upper 65% (so overall average is dark -> darkPage = true), bright lower 35% behind controls.
+        val pixels = IntArray(size * size) { idx ->
+            val y = idx / size
+            if (y < (size * 0.65f).toInt()) rgb(15, 18, 25) else rgb(235, 230, 215)
+        }
+        val edges = ArtEdges.fromPixels(pixels, size)
+        assertTrue(edges.darkPage)
+        assertTrue("cardToning ${edges.cardToning} should rise above baseline", edges.cardToning > 0.5f)
+        val surface = Color(0xFF141414)
+        val text = Color(0xFFC8C8C8)
+        val blended = ArtColor.mix(ArtColor.saturate(edges.bottomHalf, ArtEdges.CARD_SATURATION_FACTOR), surface, edges.cardToning)
+        assertTrue("contrast ${ArtColor.contrast(text, blended)}", ArtColor.contrast(text, blended) >= 4.2f)
     }
 }

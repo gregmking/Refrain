@@ -4,7 +4,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sqrt
 
 /** Color arithmetic for the page Now Playing makes from a cover: plain functions, so they're testable. */
 object ArtColor {
@@ -46,24 +45,6 @@ object ArtColor {
         return Color(channel(color.red), channel(color.green), channel(color.blue))
     }
 
-    /** Normalized Euclidean distance between [a] and [b] in RGB space, from 0 to 1. */
-    fun distance(a: Color, b: Color): Float {
-        val dr = a.red - b.red
-        val dg = a.green - b.green
-        val db = a.blue - b.blue
-        return sqrt(dr * dr + dg * dg + db * db) / SQRT_3
-    }
-
-    /**
-     * Where colors are heading at an [edge], given a strip [above] it: [amount] more of the same
-     * step, each channel changed by at most [limit], so a slight gradient carries on rather than
-     * running off to white or black.
-     */
-    fun trend(edge: Color, above: Color, amount: Float, limit: Float): Color {
-        fun channel(at: Float, up: Float) = (at + ((at - up) * amount).coerceIn(-limit, limit)).coerceIn(0f, 1f)
-        return Color(channel(edge.red, above.red), channel(edge.green, above.green), channel(edge.blue, above.blue))
-    }
-
     /** The WCAG contrast ratio between two colors, from 1 to 21. */
     fun contrast(a: Color, b: Color): Float {
         val la = a.luminance()
@@ -81,6 +62,4 @@ object ArtColor {
         while (amount < 1f && contrast(text, mix(field, surface, amount)) < target) amount += 0.02f
         return amount.coerceAtMost(1f)
     }
-
-    private val SQRT_3 = sqrt(3f)
 }
