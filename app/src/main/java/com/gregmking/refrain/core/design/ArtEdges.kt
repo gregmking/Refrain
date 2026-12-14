@@ -4,9 +4,6 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
 import android.graphics.Rect
 import android.util.LruCache
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.Color
 import com.materialkolor.hct.Hct
 import kotlinx.coroutines.Dispatchers
@@ -103,10 +100,3 @@ data class ArtEdges(val top: Edge, val bottom: Edge) {
         private const val LIGHT_FROM = 60.0
     }
 }
-
-/** The cover's edges: immediate when measured before, otherwise a moment after it loads. */
-@Composable
-fun rememberArtEdges(file: File?): State<ArtEdges?> =
-    produceState(file?.let(ArtEdges::cached), file) {
-        value = file?.let { ArtEdges.of(it) }
-    }

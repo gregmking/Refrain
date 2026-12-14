@@ -52,6 +52,8 @@ class BrowseTest {
             assertEquals(g, Genres.one(songs, g.id))
         }
         assertEquals(null, Genres.one(songs, Genres.id("Jazz")))
+        for (g in Genres.all(songs)) assertEquals(g.name, Genres.nameOf(songs, g.id))
+        assertEquals(null, Genres.nameOf(songs, Genres.id("Jazz")))
     }
 
     @Test

@@ -79,6 +79,12 @@ object Genres {
         return Genre(id, found, Sorting.songs(members, SongSort.Album))
     }
 
+    /** A genre's name as [one] gives it, without collecting or sorting its songs. */
+    fun nameOf(songs: List<SongEntity>, id: Long): String? {
+        for (s in songs) for (g in split(s.genre)) if (id(g.lowercase()) == id) return g
+        return null
+    }
+
     /** Number of distinct genres across raw genre tags, without building or sorting song lists. */
     fun count(rawGenres: Collection<String>): Int {
         val seen = HashSet<String>()

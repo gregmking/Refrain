@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
@@ -63,7 +62,7 @@ fun GenresScreen(contentPadding: PaddingValues, onBack: () -> Unit, onGenre: (Lo
                 onClick = { onGenre(g.id) },
                 showArt = false,
                 leading = { PlaylistArt(covers[g.coverAlbumId], 56.dp) },
-                modifier = arriving().padding(horizontal = 12.dp),
+                modifier = Modifier.animateItem(fadeInSpec = Motion.fade(), placementSpec = null, fadeOutSpec = null).padding(horizontal = 12.dp),
             )
         }
     }
@@ -77,7 +76,8 @@ fun GenreScreen(
     onBack: () -> Unit,
     vm: GenreViewModel = hiltViewModel<GenreViewModel, GenreViewModel.Factory>(key = "genre-$id") { it.create(id) },
 ) {
-    val genre by vm.genre.collectAsStateWithLifecycle()
+    val found by vm.genre.collectAsStateWithLifecycle()
+    val genre = found?.value
     val songs = genre?.songs.orEmpty()
     val covers by vm.covers.collectAsStateWithLifecycle()
     DetailScaffold(onBack, contentPadding) {
@@ -88,9 +88,10 @@ fun GenreScreen(
                 subtitle = genre?.let { listOf(count(R.plurals.song_count, songs.size), runningTime(songs.sumOf { it.durationMs })).joinToString(" · ") },
                 onPlay = vm::play.takeIf { songs.isNotEmpty() },
                 onShuffle = vm::shuffle,
+                empty = if (found != null && genre == null) stringResource(R.string.genre_gone) else null,
             )
         }
-        loadingItem(genre == null)
+        loadingItem(found == null)
         songRows(songs, covers, vm::playSong)
     }
 }
@@ -136,7 +137,7 @@ fun FolderScreen(
                 onClick = { onFolder(f.path) },
                 showArt = false,
                 leading = { IconTile(AppIcons.Folder, 56.dp) },
-                modifier = arriving().padding(horizontal = 12.dp),
+                modifier = Modifier.animateItem(fadeInSpec = Motion.fade(), placementSpec = null, fadeOutSpec = null).padding(horizontal = 12.dp),
             )
         }
         if (folders.isNotEmpty() && contents?.songs?.isNotEmpty() == true) {
@@ -204,12 +205,7 @@ private fun LazyListScope.songRows(songs: List<SongEntity>, covers: Covers, play
             art = cover,
             current = now.isCurrent(s.id),
             playing = now.playing,
-            modifier = arriving().padding(horizontal = 12.dp),
+            modifier = Modifier.animateItem(fadeInSpec = Motion.fade(), placementSpec = null, fadeOutSpec = null).padding(horizontal = 12.dp),
         )
     }
 }
-
-/** Rows fade in as they arrive, in place of the loading indicator, rather than popping in. */
-@Composable
-private fun LazyItemScope.arriving(): Modifier =
-    Modifier.animateItem(fadeInSpec = Motion.fade(), placementSpec = null, fadeOutSpec = null)

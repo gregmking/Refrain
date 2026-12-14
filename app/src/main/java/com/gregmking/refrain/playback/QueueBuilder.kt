@@ -45,7 +45,7 @@ class QueueBuilder @Inject constructor(
             is PlayContext.Artist -> db.songs().observeForArtist(playContext.id).first()
             is PlayContext.Playlist -> SmartList.of(playContext.id)?.let { userData.songs(it).first() }
                 ?: userData.playlistSongs(playContext.id)
-            is PlayContext.Genre -> Genres.all(db.songs().getAll()).firstOrNull { it.id == playContext.id }?.songs.orEmpty()
+            is PlayContext.Genre -> Genres.one(db.songs().getAll(), playContext.id)?.songs.orEmpty()
             is PlayContext.Folder -> db.songs().getAll().let { all ->
                 Folders.pathOf(all, playContext.id)?.let { Folders.songsUnder(all, it) }.orEmpty()
             }
@@ -78,7 +78,7 @@ class QueueBuilder @Inject constructor(
                 null -> R.string.playing_from_playlist to (userData.playlistName(playContext.id) ?: "")
             }
             is PlayContext.Genre -> R.string.playing_from_genre to
-                (Genres.all(db.songs().getAll()).firstOrNull { it.id == playContext.id }?.name ?: "")
+                (Genres.nameOf(db.songs().getAll(), playContext.id) ?: "")
             is PlayContext.Folder -> R.string.playing_from_folder to
                 (folderPath?.let(Folders::name)?.ifEmpty { null } ?: context.getString(R.string.folders))
         }

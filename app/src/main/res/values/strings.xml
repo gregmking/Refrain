@@ -101,6 +101,8 @@
         <item quantity="other"><xliff:g id="count" example="6">%1$s</xliff:g> genres</item>
     </plurals>
     <string name="no_genres">None of your songs have a genre tag.</string>
+    <!-- A genre page opened for a genre no song is tagged with any more (retagged, deleted, or its folder turned off). -->
+    <string name="genre_gone">No songs in your library have this genre any more.</string>
     <string name="browse_folders_summary">Your music as it\'s laid out in folders</string>
     <string name="new_playlist">New playlist</string>
     <!-- Short button label that creates a new playlist. -->

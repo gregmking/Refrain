@@ -31,6 +31,9 @@ abstract class ArtViewModel(library: LibraryRepository) : ViewModel() {
     protected fun <T> Flow<T>.state(initial: T) = stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
 }
 
+/** A lookup's answer, so "not found" ([value] null) can be told apart from "still loading" (no answer yet). */
+data class Found<T>(val value: T)
+
 @HiltViewModel
 class GenresViewModel @Inject constructor(library: LibraryRepository) : ArtViewModel(library) {
     // Only songs with a genre tag are loaded, and grouped off the main thread.
@@ -43,7 +46,8 @@ class GenreViewModel @AssistedInject constructor(
     library: LibraryRepository,
     private val playback: PlayerConnection,
 ) : ArtViewModel(library) {
-    val genre: StateFlow<Genre?> = library.songsWithGenre.map { songs -> Genres.one(songs, id) }
+    /** Null while loading; then the genre, or [Found.value] null if no song has it any more. */
+    val genre: StateFlow<Found<Genre?>?> = library.songsWithGenre.map { songs -> Found(Genres.one(songs, id)) }
         .flowOn(Dispatchers.Default).state(null)
 
     private val context = PlayContext.Genre(id)

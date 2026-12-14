@@ -67,7 +67,6 @@ import com.gregmking.refrain.core.design.AlbumTheme
 import com.gregmking.refrain.core.design.SECONDARY_TEXT_RATIO
 import com.gregmking.refrain.core.design.TEXT_RATIO
 import com.gregmking.refrain.core.design.readableOn
-import com.gregmking.refrain.core.design.rememberArtEdges
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.motion.ThresholdLatch
@@ -89,8 +88,8 @@ fun MiniPlayer(player: Player, seeds: Map<Long, Int>, expanded: Boolean, onOpen:
     val lastShown = remember { LastShown(item.mediaMetadata) }
     val metadata = if (item.mediaItem != null) item.mediaMetadata else lastShown.metadata
     SideEffect { if (item.mediaItem != null) lastShown.metadata = item.mediaMetadata }
-    // Measures the cover's edges ahead of time, so Now Playing opens already in its colors.
-    rememberArtEdges(metadata.artFile)
+    // Loads the cover and its colors ahead of time, so Now Playing opens already showing them.
+    PrefetchArtLook(metadata.artFile, rememberArtSize())
     val playPause = rememberPlayPauseButtonState(player)
     val haptics = rememberHaptics()
     val swipe = rememberSkipSwipe(player, item.mediaItem?.mediaId)

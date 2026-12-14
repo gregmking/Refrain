@@ -86,8 +86,6 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -103,7 +101,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.state.rememberCurrentMediaItemState
@@ -169,21 +166,12 @@ fun NowPlayingScreen(
     // The cover and everything taken from it (edges, seed, light or dark) as one loaded look: the
     // page keeps the previous one until the new one is ready, then crossfades the cover while the
     // colors blend over the same spec, so a change of album is one movement rather than several.
-    val density = LocalDensity.current
-    val configuration = LocalConfiguration.current
-    val artSize = with(density) { minOf(configuration.screenWidthDp, configuration.screenHeightDp).dp.roundToPx() }.coerceAtLeast(1)
+    val artSize = rememberArtSize()
     val look by rememberArtLook(artFile, metadata.albumId, artSize)
     val albumSpec = Motion.albumChange<Float>()
     val fade = rememberArtFade(look, albumSpec)
     val songId = item.mediaItem?.mediaId
-    // The songs either side of this one, loaded ahead so skipping to them swaps in at once.
-    val context = LocalContext.current
-    LaunchedEffect(songId, artSize) {
-        for (index in listOf(player.nextMediaItemIndex, player.previousMediaItemIndex)) {
-            if (index == C.INDEX_UNSET) continue
-            player.getMediaItemAt(index).mediaMetadata.artFile?.let { ArtLooks.prefetch(context, it, artSize) }
-        }
-    }
+    PrefetchNeighbours(player, artSize)
     val edges = look?.edges
     val appDark = MaterialTheme.colorScheme.isDark
     // Covers with no usable seed (grey, black, white) still get a light or dark neutral scheme.
