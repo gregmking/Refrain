@@ -93,7 +93,8 @@ object Genres {
     }
 }
 
-data class FolderEntry(val path: String, val name: String, val songCount: Int)
+/** A subfolder: [coverAlbumId] is the album of the first song it plays, for its cover. */
+data class FolderEntry(val path: String, val name: String, val songCount: Int, val coverAlbumId: Long? = null)
 
 /** One folder's contents: its subfolders (with every song below each) and the songs directly in it. */
 data class FolderListing(val folders: List<FolderEntry>, val songs: List<SongEntity>)
@@ -107,6 +108,7 @@ object Folders {
 
     fun list(songs: List<SongEntity>, path: String): FolderListing {
         val counts = HashMap<String, Int>()
+        val firsts = HashMap<String, SongEntity>()
         val here = ArrayList<SongEntity>()
         for (s in songs) {
             val rel = s.relativePath
@@ -114,9 +116,10 @@ object Folders {
             else if (rel.startsWith(path)) {
                 val child = path + rel.substring(path.length).substringBefore('/') + "/"
                 counts[child] = (counts[child] ?: 0) + 1
+                firsts.merge(child, s) { a, b -> if (playOrder.compare(b, a) < 0) b else a }
             }
         }
-        val folders = counts.map { (p, n) -> FolderEntry(p, name(p), n) }.sortedBy { TagNormalizer.sortKey(it.name) }
+        val folders = counts.map { (p, n) -> FolderEntry(p, name(p), n, firsts[p]?.albumId) }.sortedBy { TagNormalizer.sortKey(it.name) }
         return FolderListing(folders, sortedInFolder(here))
     }
 
@@ -152,6 +155,13 @@ object Folders {
     }
 
     fun name(path: String): String = path.trimEnd('/').substringAfterLast('/')
+
+    /** The first song [songsUnder] would play, from any list of songs: for a folder's cover. */
+    fun firstSong(songs: List<SongEntity>): SongEntity? = songs.minWithOrNull(playOrder)
+
+    /** [songsUnder]'s order without grouping: folder by folder, then as [sortedInFolder]. */
+    private val playOrder = compareBy<SongEntity>({ it.relativePath.lowercase() }, { it.relativePath })
+        .thenBy { it.discNo ?: 1 }.thenBy { it.trackNo ?: Int.MAX_VALUE }.thenBy { it.fileName.lowercase() }
 
     /** Track order where the tags have it, then file name, as a file manager would list them. */
     private fun sortedInFolder(list: List<SongEntity>) =

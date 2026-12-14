@@ -60,11 +60,13 @@ class BrowseTest {
     fun list_showsSubfoldersWithCounts_andSongsHere() {
         val songs = listOf(
             song(1, "Music/A/X/"), song(2, "Music/A/Y/"), song(3, "Music/B/"), song(4, "Music/", track = 2), song(5, "Music/", track = 1),
-        )
+        ).map { it.copy(albumId = 10 + it.id) }
+        // Each folder's cover is the album of the first song it plays: the top folder's songs, then its subfolders'.
         val root = Folders.list(songs, "")
-        assertEquals(listOf(FolderEntry("Music/", "Music", 5)), root.folders)
+        assertEquals(listOf(FolderEntry("Music/", "Music", 5, coverAlbumId = 15)), root.folders)
         val music = Folders.list(songs, "Music/")
-        assertEquals(listOf(FolderEntry("Music/A/", "A", 2), FolderEntry("Music/B/", "B", 1)), music.folders)
+        assertEquals(listOf(FolderEntry("Music/A/", "A", 2, coverAlbumId = 11), FolderEntry("Music/B/", "B", 1, coverAlbumId = 13)), music.folders)
+        assertEquals(Folders.songsUnder(songs, "Music/").first(), Folders.firstSong(songs))
         assertEquals(listOf(5L, 4L), music.songs.map { it.id })
     }
 

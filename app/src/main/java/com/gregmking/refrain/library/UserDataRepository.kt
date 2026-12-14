@@ -93,12 +93,20 @@ class UserDataRepository @Inject constructor(private val db: RefrainDatabase) {
     }
 
     /** Removes the entry at stored [position] (a [PlaylistTrack.position], not a row index). */
-    suspend fun removeFromPlaylist(playlistId: Long, position: Int) = db.withTransaction {
+    /** Removes the song at [position]; returns its id, or null if there was none there. */
+    suspend fun removeFromPlaylist(playlistId: Long, position: Int): Long? = db.withTransaction {
         val ids = dao.playlistSongIds(playlistId).toMutableList()
-        if (position in ids.indices) {
-            ids.removeAt(position)
-            setPlaylistSongs(playlistId, ids)
-        }
+        if (position !in ids.indices) return@withTransaction null
+        val removed = ids.removeAt(position)
+        setPlaylistSongs(playlistId, ids)
+        removed
+    }
+
+    /** Undoes [removeFromPlaylist]: puts [songId] back at [position], or at the end if the list has since shrunk. */
+    suspend fun insertIntoPlaylist(playlistId: Long, position: Int, songId: Long) = db.withTransaction {
+        val ids = dao.playlistSongIds(playlistId).toMutableList()
+        ids.add(position.coerceIn(0, ids.size), songId)
+        setPlaylistSongs(playlistId, ids)
     }
 
     suspend fun renamePlaylist(id: Long, name: String) = dao.renamePlaylist(id, name.trim(), System.currentTimeMillis())

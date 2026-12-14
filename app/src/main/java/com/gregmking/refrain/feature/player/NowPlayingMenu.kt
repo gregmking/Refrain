@@ -75,7 +75,9 @@ internal fun NowPlayingMenu(song: ActionTarget.Song?, colors: IconButtonColors, 
 
     Box(modifier) {
         FilledIconButton(onClick = { open = true }, colors = colors) {
-            BadgedBox(badge = { if (timer.on) Badge(containerColor = MaterialTheme.colorScheme.primary) }) {
+            // The dot takes the icon's color: the button sits on the cover, where the theme's
+            // primary can match the button itself and all but vanish.
+            BadgedBox(badge = { if (timer.on) Badge(containerColor = colors.contentColor) }) {
                 Icon(painterResource(AppIcons.MoreVert), contentDescription = stringResource(R.string.more_options))
             }
         }

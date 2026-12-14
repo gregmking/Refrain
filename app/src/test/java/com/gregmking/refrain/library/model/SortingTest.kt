@@ -27,6 +27,17 @@ class SortingTest {
     }
 
     @Test
+    fun songsByArtist_keepEachArtistsAlbumsInTrackOrder() {
+        val songs = listOf(
+            song(1, "Alpha", album = "Later", albumId = 2, track = 2),
+            song(2, "Zulu", album = "Later", albumId = 2, track = 1),
+            song(3, "Mike", album = "Debut", albumId = 1, track = 1),
+            song(4, "Bravo", artist = "B", album = "Debut", albumId = 3, track = 1),
+        )
+        assertEquals(listOf(3L, 2L, 1L, 4L), Sorting.songs(songs, SongSort.Artist).map { it.id })
+    }
+
+    @Test
     fun songsByDateAdded_newestFirst_albumsKeepTrackOrder() {
         val songs = listOf(
             song(1, "Old", albumId = 9, added = 10),

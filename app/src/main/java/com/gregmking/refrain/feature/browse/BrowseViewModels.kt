@@ -58,7 +58,8 @@ class GenreViewModel @AssistedInject constructor(
     @AssistedFactory interface Factory { fun create(id: Long): GenreViewModel }
 }
 
-data class FolderPage(val path: String, val listing: FolderListing, val total: Int)
+/** [total], [durationMs] and [coverAlbumId] take in everything in the folder and below. */
+data class FolderPage(val path: String, val listing: FolderListing, val total: Int, val durationMs: Long = 0, val coverAlbumId: Long? = null)
 
 @HiltViewModel(assistedFactory = FolderViewModel.Factory::class)
 class FolderViewModel @AssistedInject constructor(
@@ -70,7 +71,8 @@ class FolderViewModel @AssistedInject constructor(
     val page: StateFlow<FolderPage?> = library.songsUnderFolder(path)
         .map { songs ->
             val shown = if (path.isEmpty()) Folders.top(songs) else path
-            FolderPage(shown, Folders.list(songs, shown), songs.count { it.relativePath.startsWith(shown) })
+            val under = songs.filter { it.relativePath.startsWith(shown) }
+            FolderPage(shown, Folders.list(songs, shown), under.size, under.sumOf { it.durationMs }, Folders.firstSong(under)?.albumId)
         }
         .flowOn(Dispatchers.Default).state(null)
 

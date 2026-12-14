@@ -68,7 +68,14 @@ class PlaylistsViewModel @Inject constructor(
         then()
     }
 
-    fun remove(slot: PlaylistSlot) = viewModelScope.launch { userData.removeFromPlaylist(slot.playlistId, slot.position) }
+    /** [then] gets the removed song's id, for [undoRemove]. */
+    fun remove(slot: PlaylistSlot, then: (Long) -> Unit) = viewModelScope.launch {
+        userData.removeFromPlaylist(slot.playlistId, slot.position)?.let(then)
+    }
+
+    fun undoRemove(slot: PlaylistSlot, songId: Long) = viewModelScope.launch {
+        userData.insertIntoPlaylist(slot.playlistId, slot.position, songId)
+    }
 
     private suspend fun songIds(target: ActionTarget): List<Long> = when (target) {
         is ActionTarget.Song -> listOf(target.id)

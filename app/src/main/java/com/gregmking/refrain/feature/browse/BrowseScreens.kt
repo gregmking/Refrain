@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,12 +17,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.ui.AppIcons
+import com.gregmking.refrain.core.ui.CoverArt
 import com.gregmking.refrain.core.ui.LocalNowPlaying
 import com.gregmking.refrain.core.ui.MediaRow
 import com.gregmking.refrain.core.ui.PlayShuffleButtons
@@ -36,6 +39,7 @@ import com.gregmking.refrain.feature.playlists.PlaylistArt
 import com.gregmking.refrain.library.Covers
 import com.gregmking.refrain.library.db.SongEntity
 import com.gregmking.refrain.library.model.Folders
+import java.io.File
 
 /** Every genre in the library, each with its song count. */
 @Composable
@@ -114,12 +118,13 @@ fun FolderScreen(
     DetailScaffold(onBack, contentPadding) {
         item(contentType = "header") {
             PageHeader(
-                tile = { IconTile(AppIcons.Folder, 160.dp) },
+                tile = { FolderArt(page?.coverAlbumId?.let { covers[it] }, 160.dp) },
                 title = Folders.name(shown).ifEmpty { stringResource(R.string.folders) },
                 subtitle = contents?.let {
                     listOfNotNull(
                         if (folders.isNotEmpty()) count(R.plurals.folder_count, folders.size) else null,
                         count(R.plurals.song_count, total),
+                        runningTime(page?.durationMs ?: 0),
                     ).joinToString(" · ")
                 },
                 onPlay = vm::play.takeIf { total > 0 },
@@ -136,7 +141,7 @@ fun FolderScreen(
                 count = folders.size,
                 onClick = { onFolder(f.path) },
                 showArt = false,
-                leading = { IconTile(AppIcons.Folder, 56.dp) },
+                leading = { FolderArt(f.coverAlbumId?.let { covers[it] }, 56.dp) },
                 modifier = Modifier.animateItem(fadeInSpec = Motion.fade(), placementSpec = null, fadeOutSpec = null).padding(horizontal = 12.dp),
             )
         }
@@ -145,6 +150,12 @@ fun FolderScreen(
         }
         songRows(contents?.songs.orEmpty(), covers, vm::playSong)
     }
+}
+
+/** A folder's cover, from the first song it plays, or the folder icon where that has none. */
+@Composable
+private fun FolderArt(art: File?, size: Dp) {
+    if (art != null) CoverArt(art, RoundedCornerShape(size / 5), size) else IconTile(AppIcons.Folder, size)
 }
 
 /** Cover or icon, title, a count line, then Play/Shuffle, as on album and playlist pages. */
