@@ -1,5 +1,6 @@
 package com.gregmking.refrain.feature.settings
 
+import com.gregmking.refrain.feature.lyrics.LyricsFolder
 import android.content.ActivityNotFoundException
 import android.net.Uri
 import android.os.Build
@@ -119,7 +120,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     // The equalizer row only shows when there's one to open (MusicFX on Pixels, or an app).
     val hasEqualizer = remember { Equalizer.available(context) }
-    val playbackRows = if (hasEqualizer) 4 else 3
+    val playbackRows = if (hasEqualizer) 5 else 4
     val equalizer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
     val haptics = rememberHaptics()
     val all = folders.orEmpty()
@@ -230,11 +231,31 @@ fun SettingsScreen(
                 checked = lyricsOnline, onCheckedChange = toggle,
             )
         }
+        item {
+            val folder by vm.lyricsFiles.collectAsStateWithLifecycle()
+            val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+                if (tree != null) vm.setLyricsFolder(tree)
+            }
+            SettingRow(
+                icon = AppIcons.Folder, title = stringResource(R.string.lyrics_files),
+                subtitle = folder?.let { stringResource(R.string.lyrics_files_from, LyricsFolder.name(it).ifEmpty { stringResource(R.string.lyrics_files_storage) }) }
+                    ?: stringResource(R.string.lyrics_files_summary),
+                index = 3, count = playbackRows,
+                onClick = { haptics.press(); runCatching { pick.launch(LyricsFolder.START) } },
+                trailing = {
+                    if (folder != null) {
+                        IconButton(onClick = { haptics.press(); vm.clearLyricsFolder() }) {
+                            Icon(painterResource(AppIcons.Close), contentDescription = stringResource(R.string.lyrics_files_stop))
+                        }
+                    }
+                },
+            )
+        }
         if (hasEqualizer) item {
             SettingRow(
                 icon = AppIcons.Equalizer, title = stringResource(R.string.equalizer),
                 subtitle = stringResource(R.string.equalizer_summary),
-                index = 3, count = playbackRows,
+                index = 4, count = playbackRows,
                 onClick = { haptics.press(); runCatching { equalizer.launch(Equalizer.intent(context, vm.audioSession())) } },
                 trailing = { Icon(painterResource(AppIcons.OpenInNew), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             )

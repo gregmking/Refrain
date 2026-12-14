@@ -283,6 +283,7 @@ fun NowPlayingScreen(
             FilledIconToggleButton(
                 checked = showLyrics,
                 onCheckedChange = { haptics.toggle(it); showLyrics = it },
+                enabled = songId?.toLongOrNull() != null, // no lyrics lookup for a file from another app
                 colors = IconButtonDefaults.filledIconToggleButtonColors(
                     containerColor = Color.Black.copy(alpha = 0.32f),
                     contentColor = Color.White,
@@ -363,7 +364,8 @@ fun NowPlayingScreen(
                     modifier = if (artistId != null) Modifier.clickable(role = Role.Button) { onArtist(artistId) } else Modifier,
                 )
             }
-            LikeButton(songId?.toLongOrNull(), tint = c.onSurfaceVariant)
+            // A file opened from another app isn't in the library: nothing to like.
+            if (songId?.toLongOrNull() != null) LikeButton(songId.toLongOrNull(), tint = c.onSurfaceVariant)
         }
 
         // The timeline and the playback buttons stay left to right in every language: they follow

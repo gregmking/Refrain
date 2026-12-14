@@ -1,0 +1,186 @@
+package com.gregmking.refrain.playback
+
+import android.content.Context
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
+import androidx.media3.test.utils.FakeMediaSourceFactory
+import androidx.media3.test.utils.TestExoPlayerBuilder
+import androidx.media3.test.utils.robolectric.TestPlayerRunHelper
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.test.TestScope
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * The crossfade's states on real players with fake media (10 s songs): when it loads the next
+ * song, how it hands the queue over, the fade itself, and what calls it off. The clock loop is
+ * stepped by hand ([Crossfader.tick]) and the fade's clock is [time], so nothing depends on timing.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class CrossfaderTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val made = mutableListOf<ExoPlayer>()
+    private val handed = mutableListOf<Pair<ExoPlayer, ExoPlayer>>()
+    private var allowed = true
+    private var time = 0L
+    private lateinit var first: ExoPlayer
+    private lateinit var crossfader: Crossfader
+
+    private fun player(): ExoPlayer =
+        TestExoPlayerBuilder(context).setMediaSourceFactory(FakeMediaSourceFactory()).build().also { made += it }
+
+    private fun item(id: String) = MediaItem.Builder().setMediaId(id).setUri("fake://$id").build()
+
+    @Before
+    fun setUp() {
+        first = player()
+        first.setMediaItems(listOf(item("1"), item("2"), item("3")))
+        first.prepare()
+        TestPlayerRunHelper.run(first).untilState(Player.STATE_READY)
+        first.play()
+        crossfader = Crossfader(
+            first, TestScope(), ::player, allowed = { allowed },
+            handOver = { incoming, outgoing -> handed += incoming to outgoing }, now = { time },
+        )
+        crossfader.fadeMs = 2_000
+        crossfader.start()
+    }
+
+    @After
+    fun tearDown() {
+        crossfader.release()
+        made.forEach { it.release() }
+    }
+
+    /** Plays [player] from [positionMs] in the current song. */
+    private fun at(positionMs: Long, player: ExoPlayer = first) {
+        player.seekTo(positionMs)
+        TestPlayerRunHelper.run(player).untilPendingCommandsAreFullyHandled()
+    }
+
+    /** Through to the start of the fade: the next song loaded, then handed the queue. */
+    private fun startFade(): ExoPlayer {
+        at(8_500)
+        crossfader.tick()
+        assertEquals(Crossfader.State.Ready, crossfader.state)
+        val incoming = made.last()
+        TestPlayerRunHelper.run(incoming).untilState(Player.STATE_READY)
+        crossfader.tick()
+        assertEquals(Crossfader.State.Fading, crossfader.state)
+        return incoming
+    }
+
+    @Test
+    fun farFromTheEnd_nothingHappens() {
+        at(2_000)
+        crossfader.tick()
+        assertEquals(Crossfader.State.Idle, crossfader.state)
+        assertEquals(1, made.size)
+    }
+
+    @Test
+    fun nearTheEnd_loadsTheNextSong_silent() {
+        at(6_000) // 4 s left: within fade (2 s) + loading time (3 s)
+        crossfader.tick()
+        assertEquals(Crossfader.State.Ready, crossfader.state)
+        val incoming = made.last()
+        assertEquals("2", incoming.currentMediaItem?.mediaId)
+        assertEquals(0f, incoming.volume)
+        assertSame(first, crossfader.main)
+    }
+
+    @Test
+    fun fade_handsTheWholeQueueToTheIncomingPlayer() {
+        val incoming = startFade()
+        assertEquals(listOf(incoming to first), handed)
+        assertSame(incoming, crossfader.main)
+        assertEquals(listOf("1", "2", "3"), List(incoming.mediaItemCount) { incoming.getMediaItemAt(it).mediaId })
+        assertEquals(1, incoming.currentMediaItemIndex)
+        assertTrue(incoming.playWhenReady)
+        assertTrue(first.pauseAtEndOfMediaItems)
+    }
+
+    @Test
+    fun fade_isEqualPower_andEndsAtFullVolume() {
+        val incoming = startFade()
+        time += 700 // part way: the fade lasts as long as the old song had left
+        crossfader.tick()
+        assertTrue(incoming.volume in 0.1f..0.99f)
+        // Equal power: the two together stay as loud as one song.
+        assertEquals(1f, incoming.volume * incoming.volume + first.volume * first.volume, 0.01f)
+        time += 5_000
+        crossfader.tick()
+        assertEquals(Crossfader.State.Idle, crossfader.state)
+        assertEquals(1f, incoming.volume)
+        assertTrue(first.isReleased)
+    }
+
+    @Test
+    fun shuffled_incomingKeepsThePlayOrder() {
+        first.setShuffleOrder(DefaultShuffleOrder(intArrayOf(0, 2, 1), 0))
+        first.shuffleModeEnabled = true
+        val incoming = startFade()
+        assertEquals("3", incoming.currentMediaItem?.mediaId)
+        assertTrue(incoming.shuffleModeEnabled)
+        assertEquals(listOf(0, 2, 1), incoming.playOrder())
+    }
+
+    @Test
+    fun pausingWhileReady_dropsTheNextSong() {
+        at(8_500)
+        crossfader.tick()
+        val incoming = made.last()
+        first.pause()
+        assertEquals(Crossfader.State.Idle, crossfader.state)
+        assertTrue(incoming.isReleased)
+    }
+
+    @Test
+    fun seekingDuringTheFade_stopsTheOldSong_newOneAtFullVolume() {
+        val incoming = startFade()
+        time += 500
+        crossfader.tick()
+        incoming.seekTo(5_000)
+        assertEquals(Crossfader.State.Idle, crossfader.state)
+        assertEquals(1f, incoming.volume)
+        assertTrue(first.isReleased)
+    }
+
+    @Test
+    fun queueChangedWhileReady_callsItOff() {
+        at(8_500)
+        crossfader.tick()
+        first.removeMediaItem(1) // the song that was loaded next
+        assertEquals(Crossfader.State.Idle, crossfader.state)
+    }
+
+    @Test
+    fun notAllowed_repeatOne_orLastSong_neverFades() {
+        allowed = false // an album in order, or a sleep timer due at the end of the song
+        at(8_500)
+        crossfader.tick()
+        assertEquals(Crossfader.State.Idle, crossfader.state)
+
+        allowed = true
+        first.repeatMode = Player.REPEAT_MODE_ONE
+        crossfader.tick()
+        assertEquals(Crossfader.State.Idle, crossfader.state)
+
+        first.repeatMode = Player.REPEAT_MODE_OFF
+        first.seekTo(2, 8_500)
+        TestPlayerRunHelper.run(first).untilPendingCommandsAreFullyHandled()
+        crossfader.tick()
+        assertEquals(Crossfader.State.Idle, crossfader.state)
+        assertEquals(1, made.size)
+    }
+}

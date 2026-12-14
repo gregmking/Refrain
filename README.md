@@ -27,10 +27,11 @@ Refrain plays the music you already have: the MP3, FLAC, M4A, Ogg and other audi
 
 - **Library** by artist, album and song, with album tiles or a list, plus genres and folders
 - **Search** across your whole library as you type
-- **Playlists** you make or import from `.m3u` files, liked songs, and Recently added and Recently played
+- **Playlists** you make, import from `.m3u` files or export as `.m3u8`, liked songs, and Recently added and Recently played
 - **Queue** to reorder, with Play next and Add to queue anywhere
 - **Now Playing** with the album art at full size, in colors taken from the cover
-- **Synced lyrics** from the song file, or looked up on [LRCLIB](https://lrclib.net)
+- **Synced lyrics** from the song file, an `.lrc` file next to it, or looked up on [LRCLIB](https://lrclib.net)
+- **Open with Refrain**: play an audio file from the Files app, a download or an attachment
 - **Gapless playback**, and crossfade between songs if you want it
 - **Volume normalization**, if you want it: one fixed adjustment per song, from ReplayGain tags when the file has them
 - **Sleep timer**, after a set time or at the end of the song

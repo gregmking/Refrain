@@ -122,6 +122,9 @@ class PlayerConnection @Inject constructor(
         controller.play()
     }
 
+    /** Plays a file from another app that isn't in the library, on its own. */
+    fun playFile(uri: android.net.Uri, title: String) = send(SessionCommand(Commands.PLAY_URI, Bundle.EMPTY), UriArgs.bundle(uri, title))
+
     fun play(playContext: PlayContext, startSongId: Long? = null, shuffle: Boolean = false) =
         send(SessionCommand(Commands.PLAY_CONTEXT, Bundle.EMPTY), PlayArgs.bundle(playContext, startSongId, shuffle))
 }

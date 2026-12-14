@@ -47,6 +47,23 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!-- "Open with" an audio file in the Files app, a download or an attachment: passed on to
+             MainActivity (handleOpenFile). Never shown. -->
+        <activity
+            android:name=".OpenFileActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="application/ogg" />
+            </intent-filter>
+        </activity>
 
         <!-- Playback. Exported so system media controls, Bluetooth and the resume card can reach it;
              the service itself limits what apps other than the system can do (PlaybackService.isOurs). -->

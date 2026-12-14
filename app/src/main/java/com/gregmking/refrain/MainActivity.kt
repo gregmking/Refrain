@@ -13,6 +13,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
@@ -22,7 +23,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.gregmking.refrain.core.design.RefrainTheme
 import com.gregmking.refrain.core.design.ThemeMode
+import com.gregmking.refrain.library.FileOpener
 import com.gregmking.refrain.navigation.AppShell
+import com.gregmking.refrain.playback.PlayContext
 import com.gregmking.refrain.playback.PlayerConnection
 import com.gregmking.refrain.settings.SettingsRepository
 import dagger.hilt.android.AndroidEntryPoint
@@ -34,6 +37,10 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
     @Inject lateinit var settings: SettingsRepository
     @Inject lateinit var playback: PlayerConnection
+    @Inject lateinit var files: FileOpener
+
+    /** Goes up by one each time Now Playing should open (after opening a file). */
+    private var openNowPlaying by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -55,16 +62,38 @@ class MainActivity : ComponentActivity() {
             if (first != null) {
                 val theme by settings.themeMode.collectAsStateWithLifecycle(first)
                 RefrainTheme(theme) {
-                    DebugDisplayOverride { AppShell() }
+                    DebugDisplayOverride { AppShell(openNowPlaying = openNowPlaying) }
                 }
             }
         }
-        if (savedInstanceState == null) handleVoiceRequest(intent)
+        if (savedInstanceState == null) handleIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
         handleVoiceRequest(intent)
+        handleOpenFile(intent)
+    }
+
+    /**
+     * An audio file opened from another app (through [OpenFileActivity]). A song in the library plays in its album, as if
+     * tapped there; any other file plays on its own. Either way Now Playing opens.
+     */
+    private fun handleOpenFile(intent: Intent?) {
+        if (intent?.action != ACTION_OPEN_FILE) return
+        val uri = intent.data ?: return
+        setIntent(Intent(intent).setAction(Intent.ACTION_MAIN).setData(null))
+        lifecycleScope.launch {
+            val file = files.open(uri)
+            val song = file.song
+            if (song != null) playback.play(PlayContext.Album(song.albumId), startSongId = song.id)
+            else playback.playFile(uri, file.name)
+            openNowPlaying++
+        }
     }
 
     /** "Play … on Refrain" from the Assistant on the phone. */
@@ -73,6 +102,11 @@ class MainActivity : ComponentActivity() {
         playback.playFromSearch(intent.getStringExtra(SearchManager.QUERY).orEmpty(), intent.extras ?: Bundle())
         // Handled: recreating the activity (rotation) mustn't ask again.
         setIntent(Intent(intent).setAction(Intent.ACTION_MAIN))
+    }
+
+    companion object {
+        /** From [OpenFileActivity]: play the file in the intent's data. */
+        const val ACTION_OPEN_FILE = "com.gregmking.refrain.OPEN_FILE"
     }
 }
 

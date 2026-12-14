@@ -4,6 +4,7 @@ package com.gregmking.refrain.playback
 
 import android.os.SystemClock
 import androidx.annotation.OptIn
+import androidx.annotation.VisibleForTesting
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -47,8 +48,10 @@ class Crossfader(
      * service's listeners and audio focus at it. [outgoing] plays out its last seconds, then is released.
      */
     private val handOver: (incoming: ExoPlayer, outgoing: ExoPlayer) -> Unit,
+    /** Milliseconds since boot; tests pass their own clock. */
+    private val now: () -> Long = SystemClock::elapsedRealtime,
 ) {
-    private enum class State { Idle, Ready, Fading }
+    internal enum class State { Idle, Ready, Fading }
 
     /** The player the session uses: the incoming one from the moment a fade begins. */
     var main: ExoPlayer = initial
@@ -62,7 +65,8 @@ class Crossfader(
             updateLoop()
         }
 
-    private var state = State.Idle
+    internal var state = State.Idle
+        private set
 
     /** Ready: the incoming song, loaded and paused. Fading: the outgoing song, playing out. */
     private var other: ExoPlayer? = null
@@ -141,7 +145,9 @@ class Crossfader(
         updateLoop()
     }
 
-    private fun tick() {
+    /** One step of the clock loop; tests call it directly. */
+    @VisibleForTesting
+    internal fun tick() {
         when (state) {
             State.Idle -> if (canFade() && remaining() <= fadeMs + PREPARE_AHEAD_MS) prepare()
             State.Ready -> when {
@@ -203,7 +209,7 @@ class Crossfader(
         }
 
         fadeLength = remaining().coerceAtLeast(MIN_FADE_MS)
-        fadeStart = SystemClock.elapsedRealtime()
+        fadeStart = now()
         outgoing.removeListener(listener)
         outgoing.pauseAtEndOfMediaItems = true // its song ends the fade; it must never go on to the next
         main = incoming
@@ -217,7 +223,7 @@ class Crossfader(
     }
 
     private fun fade() {
-        val t = ((SystemClock.elapsedRealtime() - fadeStart).toFloat() / fadeLength).coerceIn(0f, 1f)
+        val t = ((now() - fadeStart).toFloat() / fadeLength).coerceIn(0f, 1f)
         main.volume = sin(t * PI / 2).toFloat()
         other?.volume = cos(t * PI / 2).toFloat()
         if (t >= 1f) cancel() // the outgoing song is over (or all but silent): let its player go

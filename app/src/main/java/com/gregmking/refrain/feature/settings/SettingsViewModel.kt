@@ -1,5 +1,7 @@
 package com.gregmking.refrain.feature.settings
 
+import com.gregmking.refrain.feature.lyrics.LyricsFolder
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gregmking.refrain.core.design.ThemeMode
@@ -26,7 +28,13 @@ class SettingsViewModel @Inject constructor(
     private val library: LibraryRepository,
     private val settings: SettingsRepository,
     private val playback: PlayerConnection,
+    private val lyricsFolder: LyricsFolder,
 ) : ViewModel() {
+    /** The folder .lrc files are read from, if the user granted one. */
+    val lyricsFiles: StateFlow<Uri?> = lyricsFolder.uri
+    fun setLyricsFolder(tree: Uri) = lyricsFolder.set(tree)
+    fun clearLyricsFolder() = lyricsFolder.clear()
+
     val folders: StateFlow<List<FolderEntity>?> = library.folders.state(null)
     val lastSyncedAt: StateFlow<Long?> = library.lastSyncedAt.state(null)
     val scan: StateFlow<ScanState> = library.scanState

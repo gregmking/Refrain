@@ -2,6 +2,7 @@
 
 package com.gregmking.refrain.playback
 
+import android.net.Uri
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -223,6 +224,24 @@ class PlaybackService : MediaLibraryService() {
         player.play()
     }
 
+    /**
+     * A file opened from another app that isn't in the library: played on its own. It isn't
+     * saved as the last session, since the permission to read it ends with the app that shared it.
+     */
+    private fun playFile(uri: Uri, title: String) {
+        queueGeneration++
+        val item = MediaItem.Builder()
+            .setMediaId(UriArgs.ID_PREFIX + uri)
+            .setUri(uri)
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setIsPlayable(true).setIsBrowsable(false).build())
+            .build()
+        player.shuffleModeEnabled = false
+        player.setMediaItem(item)
+        player.playlistMetadata = MediaMetadata.EMPTY
+        player.prepare()
+        player.play()
+    }
+
     /** The last session, rebuilt; [apply] sets its label and queues its shuffle state. */
     private inner class Restored(
         val items: MediaSession.MediaItemsWithStartPosition,
@@ -248,26 +267,14 @@ class PlaybackService : MediaLibraryService() {
         loudness.load()
         val last = settings.lastSession.first() ?: return null
         val context = PlayContext.of(last.contextKind, last.contextId) ?: return null
-        val songId = last.songId.toString()
         val saved = withContext(queueDispatcher) { queueStore.load() }
-        val savedItems = saved?.let { queues.songs(it.songIds) }?.takeIf { items -> items.any { it.mediaId == songId } }
-        val items: List<MediaItem>
-        val metadata: MediaMetadata
-        val order: IntArray?
-        if (saved != null && savedItems != null) {
-            items = savedItems
-            metadata = queues.metadata(context)
-            // The order only fits if every song is still there.
-            order = saved.shuffleOrder?.takeIf { savedItems.size == saved.songIds.size && it.size == savedItems.size }
-        } else {
-            val queue = queues.build(context)
-            items = queue.items
-            metadata = queue.metadata
-            order = null
-        }
-        val index = items.indexOfFirst { it.mediaId == songId }
-        if (index < 0) return null // the song was deleted or its folder turned off
-        return Restored(MediaSession.MediaItemsWithStartPosition(items, index, last.positionMs), metadata, order, last.shuffle)
+        val savedItems = saved?.let { queues.songs(it.songIds) }
+        var rebuilt: MediaMetadata? = null
+        val plan = RestorePlan.choose(last.songId, saved, savedItems) {
+            queues.build(context).also { rebuilt = it.metadata }.items
+        } ?: return null // the song was deleted or its folder turned off
+        val metadata = if (plan.fromSavedQueue) queues.metadata(context) else rebuilt ?: queues.metadata(context)
+        return Restored(MediaSession.MediaItemsWithStartPosition(plan.items, plan.index, last.positionMs), metadata, plan.order, last.shuffle)
     }
 
     /** The queue as it stands, for [queueStore]. */
@@ -657,6 +664,7 @@ class PlaybackService : MediaLibraryService() {
                 .add(SessionCommand(Commands.ENQUEUE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.RESTORE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.SET_SLEEP_TIMER, Bundle.EMPTY))
+                .add(SessionCommand(Commands.PLAY_URI, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(commands)
@@ -673,6 +681,15 @@ class PlaybackService : MediaLibraryService() {
                 val context = PlayArgs.context(args) ?: return@future SessionResult(SessionError.ERROR_BAD_VALUE)
                 playContext(context, PlayArgs.start(args), PlayArgs.shuffle(args))
                 SessionResult(SessionResult.RESULT_SUCCESS)
+            }
+            Commands.PLAY_URI -> {
+                val uri = UriArgs.uri(args)
+                if (uri == null) {
+                    Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
+                } else {
+                    playFile(uri, UriArgs.title(args))
+                    Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
             }
             // The app opened with nothing loaded: show the last session, paused.
             Commands.RESTORE -> scope.future {

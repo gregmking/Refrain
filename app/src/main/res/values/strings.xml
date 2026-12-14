@@ -308,6 +308,14 @@
     <string name="settings_playback">Playback</string>
     <string name="volume_normalization">Volume normalization</string>
     <string name="volume_normalization_summary">Plays every song at a similar loudness. Each song gets one fixed volume adjustment, with no compression. Uses ReplayGain tags when a song has them, and keeps an album\'s own levels when you play it in order.</string>
+    <!-- Settings row: lets the app read .lrc lyrics files that sit next to songs. -->
+    <string name="lyrics_files">Lyrics files</string>
+    <string name="lyrics_files_summary">Choose your music folder to show the .lrc files next to your songs</string>
+    <!-- Subtitle once a folder is chosen; %1$s is the folder, as "Music". -->
+    <string name="lyrics_files_from">Reading .lrc files in <xliff:g id="folder" example="Music">%1$s</xliff:g></string>
+    <!-- Stands in for the folder name when the whole phone storage was chosen. -->
+    <string name="lyrics_files_storage">your phone\'s storage</string>
+    <string name="lyrics_files_stop">Stop reading lyrics files</string>
     <string name="lyrics_online">Look up lyrics online</string>
     <string name="lyrics_online_summary">Finds lyrics on LRCLIB (lrclib.net) for songs that don\'t have them. Only the song\'s title, artist, album and length are sent.</string>
     <string name="settings_about">About</string>

@@ -141,5 +141,7 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     // Database migration tests run on the JVM under Robolectric, from the exported schemas.
     testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.media3.test.utils) // fake clock and media for player tests
+    testImplementation(libs.androidx.media3.test.utils.robolectric)
     testImplementation(libs.androidx.test.core)
 }

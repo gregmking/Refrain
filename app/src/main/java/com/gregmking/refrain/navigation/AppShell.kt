@@ -133,7 +133,7 @@ class ShellViewModel @Inject constructor(val library: LibraryRepository) : ViewM
 
 /** Shows onboarding until audio access is granted, then the library. Re-checks on every resume. */
 @Composable
-fun AppShell(shell: ShellViewModel = hiltViewModel()) {
+fun AppShell(openNowPlaying: Int = 0, shell: ShellViewModel = hiltViewModel()) {
     val granted by shell.library.hasPermission.collectAsStateWithLifecycle()
     // null until settings load, so a set-up library never flashes the welcome screen.
     val onboarded by shell.library.onboarded.collectAsStateWithLifecycle(initialValue = null)
@@ -150,7 +150,7 @@ fun AppShell(shell: ShellViewModel = hiltViewModel()) {
             transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
             label = "first-run-gate",
         ) { ok ->
-            if (ok) LibraryShell() else OnboardingFlow(granted)
+            if (ok) LibraryShell(openNowPlaying) else OnboardingFlow(granted)
         }
     }
 }
@@ -161,7 +161,7 @@ fun AppShell(shell: ShellViewModel = hiltViewModel()) {
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LibraryShell() {
+private fun LibraryShell(openNowPlaying: Int) {
     val backStack = rememberNavBackStack(ArtistsRoute)
     val current = backStack.lastOrNull()
     // The newest tab root in the stack is the selected tab.
@@ -176,6 +176,8 @@ private fun LibraryShell() {
     val seeds by playerVm.seeds.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { playerVm.connect() }
     var nowPlaying by rememberSaveable { mutableStateOf(false) }
+    // A file opened from another app: show it playing.
+    LaunchedEffect(openNowPlaying) { if (openNowPlaying > 0) nowPlaying = true }
     // While a finger is on the seek bar the sheet is locked in place.
     var scrubbing by remember { mutableStateOf(false) }
     // Now Playing is a sheet over the whole app, moved by one offset: opening, closing

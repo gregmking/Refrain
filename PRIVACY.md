@@ -8,6 +8,8 @@ Refrain is a music player for the music files on your phone. It has no accounts,
 
 Refrain asks for permission to read the audio files on your phone (Android's "Music and audio" permission). It reads the files' tags (title, artist, album, track number, embedded artwork and embedded lyrics) to build your library, and plays the files. You choose which folders it includes.
 
+If you turn on **Settings › Playback › Lyrics files**, you pick a folder in Android's own folder picker, and Refrain reads only the `.lrc` lyrics files in it. You can stop this there at any time. When another app opens an audio file with Refrain, Refrain reads only that file, to play it.
+
 ## What stays on your phone
 
 Everything Refrain keeps is stored in its own private app storage on your phone:

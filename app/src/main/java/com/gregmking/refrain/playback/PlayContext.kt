@@ -88,6 +88,26 @@ internal object Commands {
 
     /** Starts or stops the sleep timer ([SleepArgs]). */
     const val SET_SLEEP_TIMER = "com.gregmking.refrain.SET_SLEEP_TIMER"
+
+    /** Plays one file that isn't in the library, opened from another app ([UriArgs]). */
+    const val PLAY_URI = "com.gregmking.refrain.PLAY_URI"
+}
+
+/** Arguments of [Commands.PLAY_URI]. */
+internal object UriArgs {
+    private const val URI = "uri"
+    private const val TITLE = "title"
+
+    fun bundle(uri: android.net.Uri, title: String) = Bundle().apply {
+        putString(URI, uri.toString())
+        putString(TITLE, title)
+    }
+
+    fun uri(args: Bundle): android.net.Uri? = args.getString(URI)?.let(android.net.Uri::parse)
+    fun title(args: Bundle): String = args.getString(TITLE).orEmpty()
+
+    /** Media ids of such files start with this, so nothing mistakes them for a library song. */
+    const val ID_PREFIX = "file:"
 }
 
 /** Arguments of [Commands.ENQUEUE]. A song, or an album or artist as a [PlayContext] kind. */
