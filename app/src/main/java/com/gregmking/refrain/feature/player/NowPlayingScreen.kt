@@ -261,6 +261,7 @@ fun NowPlayingScreen(
     CompositionLocalProvider(LocalContentColor provides c.onSurface) {
     BoxWithConstraints(modifier.fillMaxSize()) {
     val wide = maxWidth > maxHeight && maxWidth >= WIDE_WINDOW
+    val compact = !wide && maxHeight < COMPACT_HEIGHT
     // Top bar icon tint follows what sits behind the top bar (which can be lighter or darker than
     // the overall cover). Animated smoothly with the album crossfade.
     val plainButtonsTarget = when {
@@ -351,6 +352,7 @@ fun NowPlayingScreen(
         source.title?.toString()?.takeIf { it.isNotBlank() },
     ).joinToString(" · ")
     val controls: @Composable ColumnScope.() -> Unit = {
+        val topGap = if (compact) 6.dp else CONTROLS_TOP
         if (sourceLabel.isNotEmpty()) {
             Text(
                 sourceLabel,
@@ -358,20 +360,20 @@ fun NowPlayingScreen(
                 color = c.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .padding(start = 24.dp, end = 24.dp, top = CONTROLS_TOP)
+                    .padding(start = 24.dp, end = 24.dp, top = topGap)
                     .then(if (openSource != null) Modifier.clickable(role = Role.Button, onClick = openSource) else Modifier),
             )
         }
 
         Row(
-            Modifier.padding(start = 24.dp, end = 24.dp, top = if (sourceLabel.isNotEmpty()) 8.dp else CONTROLS_TOP),
+            Modifier.padding(start = 24.dp, end = 24.dp, top = if (sourceLabel.isNotEmpty()) 8.dp else topGap),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.weight(1f)) {
                 // Single-line marquee keeps the controls height constant across every song, so the
                 // cover never resizes or jumps when moving between short and long titles. A soft
-                // right-edge fade prevents long titles from hard-clipping beside the like button.
+                // trailing-edge fade prevents long titles from hard-clipping beside the like button.
                 key(songId) {
                     Text(
                         metadata.title?.toString().orEmpty(),
@@ -384,17 +386,20 @@ fun NowPlayingScreen(
                             .drawWithContent {
                                 drawContent()
                                 val fadePx = MARQUEE_FADE.toPx().coerceAtMost(size.width)
-                                if (fadePx > 0f) drawRect(
-                                    Brush.horizontalGradient(
-                                        0f to Color.Black,
-                                        1f to Color.Transparent,
-                                        startX = size.width - fadePx,
-                                        endX = size.width,
-                                    ),
-                                    topLeft = Offset(size.width - fadePx, 0f),
-                                    size = Size(fadePx, size.height),
-                                    blendMode = BlendMode.DstIn,
-                                )
+                                if (fadePx > 0f) {
+                                    val rtl = layoutDirection == LayoutDirection.Rtl
+                                    drawRect(
+                                        Brush.horizontalGradient(
+                                            0f to if (rtl) Color.Transparent else Color.Black,
+                                            1f to if (rtl) Color.Black else Color.Transparent,
+                                            startX = if (rtl) 0f else size.width - fadePx,
+                                            endX = if (rtl) fadePx else size.width,
+                                        ),
+                                        topLeft = Offset(if (rtl) 0f else size.width - fadePx, 0f),
+                                        size = Size(fadePx, size.height),
+                                        blendMode = BlendMode.DstIn,
+                                    )
+                                }
                             }
                             .basicMarquee(
                                 iterations = Int.MAX_VALUE,
@@ -424,7 +429,7 @@ fun NowPlayingScreen(
 
         // Shuffle and repeat flank the transport. On narrow screens (or with large display size)
         // the skip and play buttons narrow to fit; shuffle and repeat keep their touch size.
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 24.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = if (compact) 12.dp else 24.dp)) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         val fit = ((maxWidth - MODE_BUTTON * 2 - 16.dp) / TRANSPORT_WIDTH).coerceAtMost(1f)
         Row(
@@ -497,7 +502,12 @@ fun NowPlayingScreen(
         }
 
         Row(
-            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 16.dp),
+            Modifier.fillMaxWidth().padding(
+                start = 24.dp,
+                end = 24.dp,
+                top = if (compact) 8.dp else 20.dp,
+                bottom = if (compact) 8.dp else 16.dp,
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
         ) {
@@ -562,6 +572,9 @@ fun NowPlayingScreen(
                 }
 
                 // Middle stage: centered rounded cover card + seamless full-width lyrics overlay.
+                // On compact portrait windows (e.g. 50/50 split-screen) the cover has no room, so
+                // omit it unless lyrics are open and let the controls take the height cleanly.
+                if (!compact || showLyrics) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     BoxWithConstraints(
                         Modifier
@@ -596,12 +609,15 @@ fun NowPlayingScreen(
                         )
                     }
                 }
+                }
 
-                // Bottom controls: fixed-height title/seek/transport/volume block.
+                // Bottom controls: fixed-height title/seek/transport/volume block, scrollable in compact windows.
                 Column(
                     Modifier
+                        .then(if (compact && !showLyrics) Modifier.weight(1f).verticalScroll(rememberScrollState()) else Modifier)
                         .drawBehind { if (lyricsShown > 0f) drawRect(backdropTone.copy(alpha = LYRICS_SCRIM * lyricsShown)) }
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
+                    verticalArrangement = if (compact && !showLyrics) Arrangement.Center else Arrangement.Top,
                 ) {
                     controls()
                 }
@@ -618,6 +634,8 @@ private const val LYRICS_SCRIM = 0.84f
 private val LYRICS_BLUR = 40.dp
 /** Where the buttons over the cover end in wide mode (12 dp in, 48 dp tall). */
 private val BUTTONS_BOTTOM = 60.dp
+/** Below this portrait height (e.g. phone split-screen), hide the cover art so controls never clip. */
+private val COMPACT_HEIGHT = 540.dp
 
 private const val MARQUEE_DELAY_MS = 2000
 private val MARQUEE_FADE = 18.dp

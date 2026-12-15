@@ -10,17 +10,21 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RawRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -395,23 +399,31 @@ private fun lastSynced(at: Long): String {
 
 @Composable
 private fun SubScreen(title: String, onBack: () -> Unit, content: LazyListScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
-        IconButton(onClick = onBack, modifier = Modifier.padding(start = 12.dp, top = 4.dp)) {
-            Icon(painterResource(AppIcons.ArrowBack), contentDescription = stringResource(R.string.back))
-        }
-        LazyColumn(
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp),
-            flingBehavior = rememberResponsiveFling(),
-            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars),
-        ) {
-            item {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.headlineLarge,
-                    modifier = Modifier.padding(start = 12.dp, top = 16.dp, bottom = 8.dp).semantics { heading() },
-                )
+    Box(
+        Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        // Keep rows to a comfortable reading width on landscape phones and tablets.
+        Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
+            IconButton(onClick = onBack, modifier = Modifier.padding(start = 12.dp, top = 4.dp)) {
+                Icon(painterResource(AppIcons.ArrowBack), contentDescription = stringResource(R.string.back))
             }
-            content()
+            LazyColumn(
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp),
+                flingBehavior = rememberResponsiveFling(),
+                modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars),
+            ) {
+                item {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.headlineLarge,
+                        modifier = Modifier.padding(start = 12.dp, top = 16.dp, bottom = 8.dp).semantics { heading() },
+                    )
+                }
+                content()
+            }
         }
     }
 }
