@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -46,6 +47,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -56,7 +60,9 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -182,7 +188,18 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
     // On short landscape screens a half-height sheet only fits the current song; open expanded.
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = compactHeight)) {
         val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        Box(Modifier.fillMaxSize()) {
+        // When partially expanded, the full-size Box extends past the bottom of the dialog window;
+        // shift the snackbar up by that overflow so it stays visible above the navigation bar.
+        var bottomOverflowPx by remember { mutableIntStateOf(0) }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coords ->
+                    val rootHeight = coords.findRootCoordinates().size.height
+                    val boxBottom = coords.positionInRoot().y + coords.size.height
+                    bottomOverflowPx = (boxBottom - rootHeight).roundToInt().coerceAtLeast(0)
+                },
+        ) {
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp + navBar),
@@ -327,7 +344,11 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
         }
         SnackbarHost(
             snackbars,
-            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
+            Modifier
+                .align(Alignment.BottomCenter)
+                .offset { IntOffset(0, -bottomOverflowPx) }
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
         )
         }
     }

@@ -208,7 +208,13 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
         launchChecked = true
         nowPlaying = false
         val route: NavKey = when (target) {
-            AppShortcutTarget.Liked -> PlaylistRoute(SmartList.Liked.id)
+            AppShortcutTarget.Liked -> {
+                if (currentTab != Tab.Playlists) {
+                    backStack.remove(PlaylistsRoute)
+                    backStack.add(PlaylistsRoute)
+                }
+                PlaylistRoute(SmartList.Liked.id)
+            }
             AppShortcutTarget.Search -> SearchRoute
         }
         if (backStack.lastOrNull() != route) backStack.add(route)
