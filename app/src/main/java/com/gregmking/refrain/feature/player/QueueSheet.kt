@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,6 +25,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -68,7 +71,6 @@ import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.MediaRow
 import com.gregmking.refrain.core.ui.SegmentGap
 import com.gregmking.refrain.core.ui.segmentShape
-import com.gregmking.refrain.feature.actions.LocalSnackbars
 import com.gregmking.refrain.feature.playlists.PlaylistNameDialog
 import com.gregmking.refrain.playback.Commands
 import com.gregmking.refrain.playback.QueueArgs
@@ -129,7 +131,8 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
     val queue = rememberQueue(player)
     val now = rememberNowPlaying(player)
     val likedIds = LocalLikedIds.current
-    val snackbars = LocalSnackbars.current
+    // Shown inside the sheet's own dialog window so confirmations aren't hidden behind it.
+    val snackbars = remember { SnackbarHostState() }
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
@@ -179,6 +182,7 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
     // On short landscape screens a half-height sheet only fits the current song; open expanded.
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = compactHeight)) {
         val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        Box(Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp + navBar),
@@ -320,6 +324,11 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
                     }
                 }
             }
+        }
+        SnackbarHost(
+            snackbars,
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
+        )
         }
     }
     if (savingPlaylist) {

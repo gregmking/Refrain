@@ -19,7 +19,6 @@ import android.util.Log
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
-import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
 import androidx.media3.session.MediaController
@@ -56,9 +55,20 @@ class RefrainWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
         if (appWidgetIds.isEmpty()) return
-        val state = readState(context)
-        val views = buildViews(context, state)
-        for (id in appWidgetIds) manager.updateAppWidget(id, views)
+        val pending = goAsync()
+        val appContext = context.applicationContext
+        val ids = appWidgetIds.copyOf()
+        widgetScope.launch {
+            try {
+                val state = readState(appContext)
+                val views = buildViews(appContext, state)
+                for (id in ids) manager.updateAppWidget(id, views)
+            } catch (e: Exception) {
+                Log.w(TAG, "Widget update failed", e)
+            } finally {
+                pending.finish()
+            }
+        }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -81,7 +91,7 @@ class RefrainWidget : AppWidgetProvider() {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val controller = MediaController.Builder(context, token).buildAsync().await()
         try {
-            if (controller.mediaItemCount == 0 && action == ACTION_PLAY_PAUSE) {
+            if (controller.mediaItemCount == 0) {
                 controller.sendCustomCommand(SessionCommand(Commands.RESTORE, Bundle.EMPTY), Bundle.EMPTY).await()
             }
             when (action) {
@@ -203,8 +213,11 @@ class RefrainWidget : AppWidgetProvider() {
                         R.id.widget_like,
                         if (state.liked) R.drawable.ic_favorite_filled else R.drawable.ic_favorite,
                     )
-                    val tint = ContextCompat.getColor(context, if (state.liked) R.color.widget_liked else R.color.widget_icon)
-                    setInt(R.id.widget_like, "setColorFilter", tint)
+                    setColorStateList(
+                        R.id.widget_like,
+                        "setImageTintList",
+                        if (state.liked) R.color.widget_liked else R.color.widget_icon,
+                    )
                     setContentDescription(
                         R.id.widget_like,
                         context.getString(if (state.liked) R.string.unlike else R.string.like),

@@ -213,7 +213,8 @@ class PlaybackService : MediaLibraryService() {
         snapshot()?.let { last -> runBlocking { withTimeoutOrNull(1_000) { settings.setLastSession(last) } } }
         savingQueue?.cancel()
         queueSnapshot()?.let(queueStore::save)
-        RefrainWidget.updateAll(this, currentWidgetState(playing = false))
+        val stoppedWidget = currentWidgetState(playing = false)
+        runBlocking(Dispatchers.IO) { withTimeoutOrNull(500) { RefrainWidget.updateAll(this@PlaybackService, stoppedWidget) } }
         if (announcedSession != C.AUDIO_SESSION_ID_UNSET) Equalizer.announce(this, announcedSession, open = false)
         crossfader.release()
         session?.run {
@@ -385,6 +386,8 @@ class PlaybackService : MediaLibraryService() {
         updateAlbumInOrder()
         playCounted = false
         save()
+        updateMediaButtons()
+        updateWidget()
         measureUpcoming()
     }
 

@@ -192,11 +192,20 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     val matchCoverBrightness by playerVm.matchCoverBrightness.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { playerVm.connect() }
     var nowPlaying by rememberSaveable { mutableStateOf(false) }
+    // Opening the app while music plays goes straight to Now Playing, already open on the first
+    // frame. Once per launch: rotating or coming back from the background keeps what you had.
+    var launchChecked by rememberSaveable { mutableStateOf(false) }
     // A file opened from another app, widget tap, or Shuffle all shortcut: show Now Playing.
-    LaunchedEffect(openNowPlaying) { if (openNowPlaying > 0) nowPlaying = true }
-    // Launcher shortcuts that open a specific page.
+    LaunchedEffect(openNowPlaying) {
+        if (openNowPlaying > 0) {
+            launchChecked = true
+            nowPlaying = true
+        }
+    }
+    // Launcher shortcuts that open a specific page (must not be covered by auto-open Now Playing).
     LaunchedEffect(shortcut?.first) {
         val target = shortcut?.second ?: return@LaunchedEffect
+        launchChecked = true
         nowPlaying = false
         val route: NavKey = when (target) {
             AppShortcutTarget.Liked -> PlaylistRoute(SmartList.Liked.id)
@@ -227,14 +236,11 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     val sheetSpec = remember { spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium, visibilityThreshold = 0.5f) }
     var releaseVelocity by remember { mutableFloatStateOf(0f) }
     var sheetShown by remember { mutableStateOf(nowPlaying) }
-    // Opening the app while music plays goes straight to Now Playing, already open on the first
-    // frame. Once per launch: rotating or coming back from the background keeps what you had.
-    var launchChecked by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(player) {
         val p = player ?: return@LaunchedEffect
         if (launchChecked) return@LaunchedEffect
         launchChecked = true
-        if (p.isPlaying && !nowPlaying) {
+        if (shortcut == null && p.isPlaying && !nowPlaying) {
             sheetOffset.snapTo(0f)
             nowPlaying = true
         }
