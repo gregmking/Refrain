@@ -25,7 +25,7 @@ Refrain plays the music you already own — MP3, FLAC, M4A, Ogg and other audio 
 
 - **Your library, your way** — Browse by artist, album, song, genre or folder, pick which folders belong in your library, and search across everything as you type.
 - **Playlists & queue** — Create playlists, import `.m3u` or export `.m3u8` files, keep Liked songs plus Recently added and Recently played, and reorder your queue with Play next and Add to queue.
-- **Now Playing & synced lyrics** — Full-bleed album art that adapts the player's colors to the cover, with synced lyrics from embedded tags, local `.lrc` files or [LRCLIB](https://lrclib.net).
+- **Now Playing & synced lyrics** — Album art framed over a color-matched ambient backdrop that adapts the player to each cover, with synced lyrics from embedded tags, local `.lrc` files or [LRCLIB](https://lrclib.net).
 - **Thoughtful playback** — Gapless playback, optional crossfade and ReplayGain-aware volume normalization, a sleep timer, **Open with Refrain** for any audio file, and instant resume right where you left off.
 - **Everywhere you listen** — Android Auto with voice search, lock screen and Bluetooth media controls, and adaptive layouts for tablets, foldables and landscape.
 - **Built for Android** — Light and dark themes, wallpaper-based dynamic color, a themed icon, and swipe gestures on the mini player.
