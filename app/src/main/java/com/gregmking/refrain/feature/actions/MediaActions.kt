@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.CoverArt
+import com.gregmking.refrain.core.ui.LocalLikedIds
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -81,7 +82,7 @@ val LocalAddToPlaylist = staticCompositionLocalOf<(ActionTarget) -> Unit> { {} }
 val LocalSnackbars = staticCompositionLocalOf { androidx.compose.material3.SnackbarHostState() }
 
 /** What the actions sheet can do; the shell carries each one out. */
-enum class MediaAction { PlayNext, AddToQueue, AddToPlaylist, RemoveFromPlaylist, GoToAlbum, GoToArtist, SongInfo, Share, Delete }
+enum class MediaAction { ToggleLike, PlayNext, AddToQueue, AddToPlaylist, RemoveFromPlaylist, GoToAlbum, GoToArtist, SongInfo, Share, Delete }
 
 /**
  * The actions sheet: what was pressed at the top, then what can be done with it. "Go to" rows
@@ -97,6 +98,8 @@ fun MediaActionsSheet(
     onDismiss: () -> Unit,
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val likedIds = LocalLikedIds.current
+    val liked = target is ActionTarget.Song && target.id in likedIds
     val scope = rememberCoroutineScope()
     fun pick(action: MediaAction) {
         scope.launch { state.hide() }.invokeOnCompletion {
@@ -126,6 +129,12 @@ fun MediaActionsSheet(
                 }
             }
             HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+            if (target is ActionTarget.Song) {
+                ActionRow(
+                    if (liked) AppIcons.FavoriteFilled else AppIcons.Favorite,
+                    if (liked) R.string.unlike else R.string.like,
+                ) { pick(MediaAction.ToggleLike) }
+            }
             ActionRow(AppIcons.PlayNext, R.string.play_next) { pick(MediaAction.PlayNext) }
             ActionRow(AppIcons.AddToQueue, R.string.add_to_queue) { pick(MediaAction.AddToQueue) }
             ActionRow(AppIcons.AddToPlaylist, R.string.add_to_playlist) { pick(MediaAction.AddToPlaylist) }

@@ -21,7 +21,7 @@ android {
 
     defaultConfig {
         applicationId = "com.gregmking.refrain"
-        minSdk = 34
+        minSdk = 33
         targetSdk = 37
         // Bump versionName for each release; versionCode follows it (1.2.3 -> 10203), so an
         // update always installs over the previous one.

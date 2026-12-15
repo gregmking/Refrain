@@ -41,4 +41,15 @@ class QueueOrderTest {
         assertNull(QueueOrder.moved(order, from = 5, to = 0))
         assertNull(QueueOrder.moved(order, from = 0, to = -1))
     }
+
+    @Test
+    fun upNextIndicesToRemove_returnsFollowingItemsHighestFirst() {
+        // Playing index 4 in [3, 1, 4, 0, 2]: up next are 0 and 2 -> remove 2 then 0.
+        assertEquals(listOf(2, 0), QueueOrder.upNextIndicesToRemove(order, current = 4))
+        // Playing index 3 (start of shuffled order): up next are 1, 4, 0, 2 -> descending.
+        assertEquals(listOf(4, 2, 1, 0), QueueOrder.upNextIndicesToRemove(order, current = 3))
+        // Playing the last item or missing index: nothing to remove.
+        assertEquals(emptyList<Int>(), QueueOrder.upNextIndicesToRemove(order, current = 2))
+        assertEquals(emptyList<Int>(), QueueOrder.upNextIndicesToRemove(order, current = 99))
+    }
 }

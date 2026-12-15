@@ -25,6 +25,7 @@ import com.gregmking.refrain.core.design.RefrainTheme
 import com.gregmking.refrain.core.design.ThemeMode
 import com.gregmking.refrain.library.FileOpener
 import com.gregmking.refrain.navigation.AppShell
+import com.gregmking.refrain.navigation.AppShortcutTarget
 import com.gregmking.refrain.playback.PlayContext
 import com.gregmking.refrain.playback.PlayerConnection
 import com.gregmking.refrain.settings.SettingsRepository
@@ -39,8 +40,12 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var playback: PlayerConnection
     @Inject lateinit var files: FileOpener
 
-    /** Goes up by one each time Now Playing should open (after opening a file). */
+    /** Goes up by one each time Now Playing should open (after opening a file, widget, or shortcut). */
     private var openNowPlaying by mutableIntStateOf(0)
+
+    /** Pending launcher-shortcut navigation, paired with a nonce so repeated launches trigger again. */
+    private var shortcutRequest by mutableStateOf<Pair<Int, AppShortcutTarget>?>(null)
+    private var shortcutSeq = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -62,7 +67,7 @@ class MainActivity : ComponentActivity() {
             if (first != null) {
                 val theme by settings.themeMode.collectAsStateWithLifecycle(first)
                 RefrainTheme(theme) {
-                    DebugDisplayOverride { AppShell(openNowPlaying = openNowPlaying) }
+                    DebugDisplayOverride { AppShell(openNowPlaying = openNowPlaying, shortcut = shortcutRequest) }
                 }
             }
         }
@@ -77,6 +82,29 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         handleVoiceRequest(intent)
         handleOpenFile(intent)
+        handleShortcut(intent)
+    }
+
+    /** Launcher shortcuts and widget tap actions. Consumes the intent so rotation won't replay it. */
+    private fun handleShortcut(intent: Intent?) {
+        when (intent?.action) {
+            ACTION_OPEN_NOW_PLAYING -> openNowPlaying++
+            ACTION_SHUFFLE_ALL -> {
+                AppShortcuts.reportUsed(this, AppShortcuts.ID_SHUFFLE_ALL)
+                playback.play(PlayContext.AllSongs, shuffle = true)
+                openNowPlaying++
+            }
+            ACTION_OPEN_LIKED -> {
+                AppShortcuts.reportUsed(this, AppShortcuts.ID_LIKED_SONGS)
+                shortcutRequest = (++shortcutSeq) to AppShortcutTarget.Liked
+            }
+            ACTION_OPEN_SEARCH -> {
+                AppShortcuts.reportUsed(this, AppShortcuts.ID_SEARCH)
+                shortcutRequest = (++shortcutSeq) to AppShortcutTarget.Search
+            }
+            else -> return
+        }
+        setIntent(Intent(intent).setAction(Intent.ACTION_MAIN))
     }
 
     /**
@@ -107,6 +135,12 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** From [OpenFileActivity]: play the file in the intent's data. */
         const val ACTION_OPEN_FILE = "com.gregmking.refrain.OPEN_FILE"
+        /** From [com.gregmking.refrain.playback.widget.RefrainWidget]: open straight to Now Playing. */
+        const val ACTION_OPEN_NOW_PLAYING = "com.gregmking.refrain.OPEN_NOW_PLAYING"
+        /** Launcher shortcuts (see [AppShortcuts]). */
+        const val ACTION_SHUFFLE_ALL = "com.gregmking.refrain.SHUFFLE_ALL"
+        const val ACTION_OPEN_LIKED = "com.gregmking.refrain.OPEN_LIKED"
+        const val ACTION_OPEN_SEARCH = "com.gregmking.refrain.OPEN_SEARCH"
     }
 }
 

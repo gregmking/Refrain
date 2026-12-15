@@ -149,6 +149,7 @@ fun NowPlayingScreen(
     onAlbum: (Long) -> Unit,
     onArtist: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    matchCoverBrightness: Boolean = false,
     onPlaylist: (Long) -> Unit = {},
     onGenre: (Long) -> Unit = {},
     onFolder: (String) -> Unit = {},
@@ -179,11 +180,11 @@ fun NowPlayingScreen(
     val appDark = MaterialTheme.colorScheme.isDark
     // Covers with no usable seed (grey, black, white) still get a light or dark neutral scheme.
     val seed = look?.albumId?.let(seeds::get) ?: edges?.average?.toArgb()
-    val pageDark = edges?.darkPage ?: appDark
+    val pageDark = if (matchCoverBrightness) (edges?.darkPage ?: appDark) else appDark
     // The system bar icons can only switch, not blend: they follow whichever cover shows more,
     // so they flip halfway through a change rather than at its start.
     val barEdges by remember { derivedStateOf { fade.dominant?.edges } }
-    val barsDark = barEdges?.darkPage ?: appDark
+    val barsDark = if (matchCoverBrightness) (barEdges?.darkPage ?: appDark) else appDark
     // Lyrics: looked up only while the lyrics view is open, so nothing about what's playing
     // leaves the phone unless the user asks to see them.
     var showLyrics by rememberSaveable { mutableStateOf(false) }
@@ -215,8 +216,8 @@ fun NowPlayingScreen(
 
     // With lyrics showing, the whole page sits under the page-colored scrim, so the status bar
     // icons follow the page.
-    val lightTop = if (showLyrics) !pageDark else edges?.lightTop ?: !pageDark
-    val barsLightTop = if (showLyrics) !barsDark else barEdges?.lightTop ?: !barsDark
+    val lightTop = if (showLyrics) !pageDark else edges?.lightTop(pageDark) ?: !pageDark
+    val barsLightTop = if (showLyrics) !barsDark else barEdges?.lightTop(barsDark) ?: !barsDark
 
     // While the sheet covers the screen the status bar icons follow the top of the page and the
     // navigation bar's the page. Otherwise (and once the sheet is gone) they follow the app again.
@@ -229,7 +230,7 @@ fun NowPlayingScreen(
         onDispose { appBars() }
     }
 
-    AlbumTheme(seed, dark = if (edges != null) pageDark else null, spec = albumSpec) {
+    AlbumTheme(seed, dark = pageDark, spec = albumSpec) {
     val c = MaterialTheme.colorScheme
     // Light pages tone toward surfaceDim (tone 87, soft tinted mist) instead of near-pure white
     // (tone 98), keeping white album cards and translucent controls clearly separated.
@@ -542,7 +543,7 @@ fun NowPlayingScreen(
             // Underneath: the cover blurred into a slowly drifting chromatic field, crossfaded in
             // step with the cover itself.
             Spacer(Modifier.matchParentSize().drawBehind { drawRect(backdropTone) })
-            fade.Layers { shown, alpha -> CardBackdrop(shown, { backdropTone }, drift, alpha) }
+            fade.Layers { shown, alpha -> CardBackdrop(shown, { backdropTone }, pageDark, drift, alpha) }
             // Soft status-bar veil at the top edge when lyrics aren't covering the page.
             Spacer(
                 Modifier.matchParentSize().drawBehind {
@@ -759,7 +760,7 @@ private fun GraphicsLayerScope.blurBy(radius: Dp) {
  * drifting slowly while [drift] is true (unless system animations are off).
  */
 @Composable
-private fun CardBackdrop(look: ArtLook, surface: () -> Color, drift: Boolean, alpha: () -> Float) {
+private fun CardBackdrop(look: ArtLook, surface: () -> Color, dark: Boolean, drift: Boolean, alpha: () -> Float) {
     val image = look.image ?: return
     val edges = look.edges ?: return
     // 0 to 2 and round again: out over one sweep, back over the next. Held where it is while paused.
@@ -794,7 +795,7 @@ private fun CardBackdrop(look: ArtLook, surface: () -> Color, drift: Boolean, al
                 StaticCardBlur(image)
             }
         }
-        val toning = edges.cardToning
+        val toning = edges.cardToning(dark)
         Spacer(
             Modifier.fillMaxSize().drawBehind {
                 val s = surface()

@@ -35,6 +35,7 @@ class SettingsViewModel @Inject constructor(
     val lastSyncedAt: StateFlow<Long?> = library.lastSyncedAt.state(null)
     val scan: StateFlow<ScanState> = library.scanState
     val themeMode: StateFlow<ThemeMode> = settings.themeMode.state(ThemeMode.System)
+    val matchCoverBrightness: StateFlow<Boolean> = settings.matchCoverBrightness.state(false)
     val normalizeVolume: StateFlow<Boolean> = settings.normalizeVolume.state(false)
     val lyricsOnline: StateFlow<Boolean> = settings.lyricsOnline.state(true)
     val crossfadeSeconds: StateFlow<Int> = settings.crossfadeSeconds.state(0)
@@ -46,6 +47,7 @@ class SettingsViewModel @Inject constructor(
     fun rescan() = library.rescan()
     fun audioSession(): Int = playback.audioSession()
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { settings.setThemeMode(mode) }
+    fun setMatchCoverBrightness(on: Boolean) = viewModelScope.launch { settings.setMatchCoverBrightness(on) }
     fun setNormalizeVolume(on: Boolean) = viewModelScope.launch { settings.setNormalizeVolume(on) }
     fun setLyricsOnline(on: Boolean) = viewModelScope.launch { settings.setLyricsOnline(on) }
     fun setCrossfadeSeconds(seconds: Int) = viewModelScope.launch { settings.setCrossfadeSeconds(seconds) }

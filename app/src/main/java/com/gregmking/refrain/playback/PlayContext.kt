@@ -91,6 +91,12 @@ internal object Commands {
 
     /** Plays one file that isn't in the library, opened from another app ([UriArgs]). */
     const val PLAY_URI = "com.gregmking.refrain.PLAY_URI"
+
+    /** Toggles the current song in Liked songs, from the system media card, Auto or widget. */
+    const val TOGGLE_LIKE = "com.gregmking.refrain.TOGGLE_LIKE"
+
+    /** Drops every song queued after the current one, leaving playback uninterrupted. */
+    const val CLEAR_UP_NEXT = "com.gregmking.refrain.CLEAR_UP_NEXT"
 }
 
 /** Arguments of [Commands.PLAY_URI]. */

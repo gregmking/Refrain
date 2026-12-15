@@ -7,7 +7,7 @@
 <p align="center">A clean, offline-first music player for the audio files on your phone.<br>No accounts, no ads, no streaming.</p>
 
 <p align="center">
-  <img alt="Android 14+" src="https://img.shields.io/badge/Android-14%2B-2E2470?style=flat">
+  <img alt="Android 13+" src="https://img.shields.io/badge/Android-13%2B-2E2470?style=flat">
   <img alt="Version 1.2.1" src="https://img.shields.io/badge/version-1.2.1-2E2470?style=flat">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-2E2470?style=flat"></a>
 </p>
@@ -19,7 +19,7 @@
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="200" alt="An artist page with their albums">
 </p>
 
-Refrain plays the music you already own — MP3, FLAC, M4A, Ogg and other audio files stored on your device. Built with Material 3 Expressive for Android 14+, it's designed to look and feel like one of Android's own apps, down to the motion and haptics.
+Refrain plays the music you already own — MP3, FLAC, M4A, Ogg and other audio files stored on your device. Built with Material 3 Expressive for Android 13+, it's designed to look and feel like one of Android's own apps, down to the motion and haptics.
 
 ## Features
 
@@ -34,7 +34,7 @@ Refrain plays the music you already own — MP3, FLAC, M4A, Ogg and other audio 
 
 Refrain is coming soon to Google Play. In the meantime, APKs are published on [GitHub Releases](https://github.com/gregmking/Refrain/releases), or you can build it from source (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
-Requires **Android 14 or newer**.
+Requires **Android 13 or newer**.
 
 ## Privacy & permissions
 

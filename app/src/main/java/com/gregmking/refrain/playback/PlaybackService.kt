@@ -40,6 +40,8 @@ import com.gregmking.refrain.playback.loudness.LoudnessAnalyzer
 import com.gregmking.refrain.playback.loudness.LoudnessStore
 import com.gregmking.refrain.playback.loudness.NormalizationProcessor
 import com.gregmking.refrain.playback.loudness.ReplayGainReader
+import com.gregmking.refrain.playback.widget.RefrainWidget
+import com.gregmking.refrain.playback.widget.WidgetState
 import com.gregmking.refrain.settings.LastSession
 import com.gregmking.refrain.settings.SettingsRepository
 import dagger.hilt.android.AndroidEntryPoint
@@ -109,6 +111,9 @@ class PlaybackService : MediaLibraryService() {
     /** Whether the current song's listen is in the history yet; a repeat starts a new one. */
     private var playCounted = false
 
+    /** Live liked song ids, for the media-card / Android Auto / widget heart button. */
+    private var likedIds: Set<Long> = emptySet()
+
     private var sleepTimer = SleepTimer.OFF
     private var sleeping: Job? = null
 
@@ -149,6 +154,17 @@ class PlaybackService : MediaLibraryService() {
         announceAudioSession()
 
         scope.launch { player.repeatMode = settings.repeatMode.first() }
+        scope.launch {
+            userData.likedIds.collect { ids ->
+                val currentId = player.currentMediaItem?.mediaId?.toLongOrNull()
+                val changed = currentId != null && (currentId in ids) != (currentId in likedIds)
+                likedIds = ids
+                if (changed) {
+                    updateMediaButtons()
+                    updateWidget()
+                }
+            }
+        }
         scope.launch {
             loudness.load()
             settings.normalizeVolume.collect { on ->
@@ -197,6 +213,8 @@ class PlaybackService : MediaLibraryService() {
         snapshot()?.let { last -> runBlocking { withTimeoutOrNull(1_000) { settings.setLastSession(last) } } }
         savingQueue?.cancel()
         queueSnapshot()?.let(queueStore::save)
+        val stoppedWidget = currentWidgetState(playing = false)
+        runBlocking(Dispatchers.IO) { withTimeoutOrNull(500) { RefrainWidget.updateAll(this@PlaybackService, stoppedWidget) } }
         if (announcedSession != C.AUDIO_SESSION_ID_UNSET) Equalizer.announce(this, announcedSession, open = false)
         crossfader.release()
         session?.run {
@@ -368,6 +386,8 @@ class PlaybackService : MediaLibraryService() {
         updateAlbumInOrder()
         playCounted = false
         save()
+        updateMediaButtons()
+        updateWidget()
         measureUpcoming()
     }
 
@@ -569,11 +589,14 @@ class PlaybackService : MediaLibraryService() {
             // A new song, or the same one again (repeat one): a new listen to count.
             playCounted = false
             save()
+            updateMediaButtons()
+            updateWidget()
             measureUpcoming()
         }
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) unplayableInARow = 0 else save()
             whilePlaying(isPlaying)
+            updateWidget()
         }
     }
 
@@ -618,8 +641,20 @@ class PlaybackService : MediaLibraryService() {
     private fun MediaSession.ControllerInfo.isCar() =
         packageName in CarIds.CAR_PACKAGES && (isTrusted || CarIds.isCar(this@PlaybackService, packageName, uid))
 
-    /** Shuffle and repeat as custom buttons in the system media controls. */
+    /** Like, shuffle and repeat as custom buttons in the system media controls and Android Auto. */
     private fun updateMediaButtons() {
+        val buttons = ImmutableList.builder<CommandButton>()
+        val currentId = player.currentMediaItem?.mediaId?.toLongOrNull()
+        if (currentId != null) {
+            val liked = currentId in likedIds
+            buttons.add(
+                CommandButton.Builder(if (liked) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
+                    .setDisplayName(getString(if (liked) R.string.unlike else R.string.like))
+                    .setSessionCommand(SessionCommand(Commands.TOGGLE_LIKE, Bundle.EMPTY))
+                    .setSlots(CommandButton.SLOT_OVERFLOW)
+                    .build(),
+            )
+        }
         val on = player.shuffleModeEnabled
         val shuffle = CommandButton.Builder(if (on) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF)
             .setDisplayName(getString(if (on) R.string.turn_shuffle_off else R.string.turn_shuffle_on))
@@ -637,15 +672,46 @@ class PlaybackService : MediaLibraryService() {
             .setSessionCommand(SessionCommand(Commands.CYCLE_REPEAT, Bundle.EMPTY))
             .setSlots(CommandButton.SLOT_OVERFLOW)
             .build()
-        session?.setMediaButtonPreferences(ImmutableList.of(shuffle, repeat))
+        buttons.add(shuffle, repeat)
+        session?.setMediaButtonPreferences(buttons.build())
+    }
+
+    /** Pushes the current track, play state and liked state to any pinned home-screen widgets. */
+    private fun updateWidget(playing: Boolean = player.isPlaying) {
+        val state = currentWidgetState(playing)
+        scope.launch(Dispatchers.IO) { RefrainWidget.updateAll(this@PlaybackService, state) }
+    }
+
+    private fun currentWidgetState(playing: Boolean): WidgetState {
+        val item = player.currentMediaItem
+        val meta = item?.mediaMetadata
+        val songId = item?.mediaId?.toLongOrNull()
+        return WidgetState(
+            title = meta?.title?.toString(),
+            artist = meta?.artist?.toString(),
+            artPath = meta?.artworkUri?.takeIf { it.scheme == "file" }?.path,
+            playing = playing && item != null,
+            liked = songId != null && songId in likedIds,
+            canLike = songId != null,
+        )
+    }
+
+    /** Removes every item after the current song in play order (normal or shuffled). */
+    private fun clearUpNext() {
+        val current = player.currentMediaItemIndex
+        val indices = QueueOrder.upNextIndicesToRemove(player.playOrder(), current)
+        for (i in indices) {
+            if (i in 0 until player.mediaItemCount) player.removeMediaItem(i)
+        }
     }
 
     private inner class Callback : MediaLibrarySession.Callback {
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
             if (!controller.isOurs()) {
-                // Auto shows the shuffle and repeat buttons (see updateMediaButtons) only if it may send them.
+                // Auto shows the like, shuffle and repeat buttons (see updateMediaButtons) only if it may send them.
                 val commands = if (controller.isCar()) {
                     MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                        .add(SessionCommand(Commands.TOGGLE_LIKE, Bundle.EMPTY))
                         .add(SessionCommand(Commands.TOGGLE_SHUFFLE, Bundle.EMPTY))
                         .add(SessionCommand(Commands.CYCLE_REPEAT, Bundle.EMPTY))
                         .build()
@@ -658,9 +724,11 @@ class PlaybackService : MediaLibraryService() {
             }
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
                 .add(SessionCommand(Commands.PLAY_CONTEXT, Bundle.EMPTY))
+                .add(SessionCommand(Commands.TOGGLE_LIKE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.TOGGLE_SHUFFLE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.CYCLE_REPEAT, Bundle.EMPTY))
                 .add(SessionCommand(Commands.MOVE_IN_QUEUE, Bundle.EMPTY))
+                .add(SessionCommand(Commands.CLEAR_UP_NEXT, Bundle.EMPTY))
                 .add(SessionCommand(Commands.ENQUEUE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.RESTORE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.SET_SLEEP_TIMER, Bundle.EMPTY))
@@ -705,8 +773,18 @@ class PlaybackService : MediaLibraryService() {
                 }
                 SessionResult(SessionResult.RESULT_SUCCESS)
             }
+            Commands.TOGGLE_LIKE -> scope.future {
+                val songId = player.currentMediaItem?.mediaId?.toLongOrNull()
+                    ?: return@future SessionResult(SessionError.ERROR_BAD_VALUE)
+                userData.setLiked(songId, songId !in likedIds)
+                SessionResult(SessionResult.RESULT_SUCCESS)
+            }
             Commands.TOGGLE_SHUFFLE -> {
                 player.shuffleModeEnabled = !player.shuffleModeEnabled
+                Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            Commands.CLEAR_UP_NEXT -> {
+                clearUpNext()
                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             Commands.ENQUEUE -> scope.future {

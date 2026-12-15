@@ -10,16 +10,24 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -32,12 +40,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -46,7 +60,10 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -56,12 +73,15 @@ import androidx.media3.session.SessionCommand
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.ui.AppIcons
+import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.MediaRow
 import com.gregmking.refrain.core.ui.SegmentGap
 import com.gregmking.refrain.core.ui.segmentShape
+import com.gregmking.refrain.feature.playlists.PlaylistNameDialog
 import com.gregmking.refrain.playback.Commands
 import com.gregmking.refrain.playback.QueueArgs
 import com.gregmking.refrain.playback.playOrder
+import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -113,14 +133,26 @@ private fun rememberQueue(player: Player): QueueSnapshot {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QueueSheet(player: Player, onDismiss: () -> Unit) {
+fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hiltViewModel()) {
     val queue = rememberQueue(player)
     val now = rememberNowPlaying(player)
+    val likedIds = LocalLikedIds.current
+    // Shown inside the sheet's own dialog window so confirmations aren't hidden behind it.
+    val snackbars = remember { SnackbarHostState() }
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
     // The list as shown: follows the player, except mid-drag, when it follows the finger.
     var upNext by remember { mutableStateOf(queue.upNext) }
     var dragFrom by remember { mutableIntStateOf(-1) }
+    var savingPlaylist by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(queue) { if (dragFrom < 0) upNext = queue.upNext }
+    val queueSongIds = remember(queue.current, upNext) {
+        buildList {
+            queue.current?.mediaId?.toLongOrNull()?.let(::add)
+            upNext.forEach { it.item.mediaId.toLongOrNull()?.let(::add) }
+        }
+    }
 
     fun position(entry: QueueEntry) = upNext.indexOfFirst { it.key == entry.key }
 
@@ -156,17 +188,67 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit) {
     // On short landscape screens a half-height sheet only fits the current song; open expanded.
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = compactHeight)) {
         val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        // When partially expanded, the full-size Box extends past the bottom of the dialog window;
+        // shift the snackbar up by that overflow so it stays visible above the navigation bar.
+        var bottomOverflowPx by remember { mutableIntStateOf(0) }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coords ->
+                    val rootHeight = coords.findRootCoordinates().size.height
+                    val boxBottom = coords.positionInRoot().y + coords.size.height
+                    bottomOverflowPx = (boxBottom - rootHeight).roundToInt().coerceAtLeast(0)
+                },
+        ) {
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp + navBar),
             modifier = Modifier.fillMaxSize(),
         ) {
             item(key = "title") {
-                Text(
-                    stringResource(R.string.queue),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(start = 8.dp, bottom = 4.dp).semantics { heading() },
-                )
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 8.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.queue),
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f).semantics { heading() },
+                    )
+                    if (queueSongIds.isNotEmpty() || upNext.isNotEmpty()) {
+                        Box {
+                            var menuOpen by remember { mutableStateOf(false) }
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(painterResource(AppIcons.MoreVert), contentDescription = stringResource(R.string.more_options))
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                if (queueSongIds.isNotEmpty()) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.save_as_playlist)) },
+                                        leadingIcon = { Icon(painterResource(AppIcons.AddToPlaylist), contentDescription = null) },
+                                        onClick = { menuOpen = false; savingPlaylist = true },
+                                    )
+                                }
+                                if (upNext.isNotEmpty()) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.clear_up_next)) },
+                                        leadingIcon = { Icon(painterResource(AppIcons.RemoveFromQueue), contentDescription = null) },
+                                        onClick = {
+                                            menuOpen = false
+                                            haptics.press()
+                                            upNext = emptyList()
+                                            vm.clearUpNext()
+                                            scope.launch {
+                                                snackbars.currentSnackbarData?.dismiss()
+                                                snackbars.showSnackbar(resources.getString(R.string.up_next_cleared))
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
             queue.current?.let { current ->
                 label(R.string.now_playing)
@@ -180,6 +262,7 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit) {
                         art = current.mediaMetadata.artFile,
                         current = true,
                         playing = now.playing,
+                        liked = current.mediaId.toLongOrNull()?.let { it in likedIds } == true,
                     )
                 }
             }
@@ -231,6 +314,7 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit) {
                             count = upNext.size,
                             onClick = { ifStillThere(entry) { player.seekTo(it, 0); player.play() } },
                             art = entry.item.mediaMetadata.artFile,
+                            liked = entry.item.mediaId.toLongOrNull()?.let { it in likedIds } == true,
                             modifier = Modifier.shadow(lift, shape),
                             action = {
                                 Box(
@@ -258,6 +342,32 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit) {
                 }
             }
         }
+        SnackbarHost(
+            snackbars,
+            Modifier
+                .align(Alignment.BottomCenter)
+                .offset { IntOffset(0, -bottomOverflowPx) }
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
+        )
+        }
+    }
+    if (savingPlaylist) {
+        PlaylistNameDialog(
+            title = R.string.save_as_playlist,
+            confirm = R.string.save,
+            onConfirm = { name ->
+                vm.saveQueueAsPlaylist(name, queueSongIds) { saved ->
+                    if (saved) {
+                        scope.launch {
+                            snackbars.currentSnackbarData?.dismiss()
+                            snackbars.showSnackbar(resources.getString(R.string.saved_as_playlist, name))
+                        }
+                    }
+                }
+            },
+            onDismiss = { savingPlaylist = false },
+        )
     }
 }
 

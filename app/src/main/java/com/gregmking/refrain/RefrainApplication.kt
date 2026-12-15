@@ -12,5 +12,6 @@ class RefrainApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         library.start()
+        AppShortcuts.publish(this)
     }
 }

@@ -78,8 +78,11 @@
     <string name="queue">Queue</string>
     <string name="sort">Sort</string>
     <string name="like">Like</string>
+    <string name="unlike">Unlike</string>
     <string name="liked">Liked</string>
     <string name="not_liked">Not liked</string>
+    <string name="added_to_liked">Added to Liked songs</string>
+    <string name="removed_from_liked">Removed from Liked songs</string>
     <string name="playlists">Playlists</string>
     <string name="liked_songs">Liked songs</string>
     <string name="recently_added">Recently added</string>
@@ -204,6 +207,10 @@
     <string name="up_next">Up next</string>
     <string name="nothing_up_next">Nothing up next</string>
     <string name="remove_from_queue">Remove from queue</string>
+    <string name="save_as_playlist">Save as playlist</string>
+    <string name="clear_up_next">Clear up next</string>
+    <string name="saved_as_playlist">Saved as <xliff:g id="playlist" example="Road trip">%1$s</xliff:g></string>
+    <string name="up_next_cleared">Up next cleared</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
     <string name="repeat_off">Repeat off</string>
@@ -309,6 +316,8 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_system">System</string>
+    <string name="match_cover_brightness">Match cover brightness</string>
+    <string name="match_cover_brightness_summary">Use light or dark colors in Now Playing based on each album cover</string>
     <string name="settings_playback">Playback</string>
     <string name="volume_normalization">Volume normalization</string>
     <string name="volume_normalization_summary">Plays every song at a similar loudness. Each song gets one fixed volume adjustment, with no compression. Uses ReplayGain tags when a song has them, and keeps an album\'s own levels when you play it in order.</string>
@@ -329,4 +338,10 @@
     <string name="license_texts">License texts</string>
     <string name="show">Show</string>
     <string name="hide">Hide</string>
+
+    <!-- Launcher shortcuts & home-screen widget -->
+    <string name="shortcut_search">Search</string>
+    <string name="widget_description">Control Refrain playback from your home screen</string>
+    <string name="widget_empty_title">Refrain</string>
+    <string name="widget_empty_subtitle">Tap to open your music</string>
 </resources>

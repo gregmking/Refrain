@@ -30,30 +30,34 @@ data class ArtEdges(
     /**
      * How much of the page's dim surface covers the blurred cover, at least, so both secondary text
      * and artist (`primary`) labels reach WCAG AA (4.5:1) over the saturated backdrop — checked on
-     * both the whole cover and its lower half where the controls sit.
+     * both the whole cover and its lower half where the controls sit, for whichever [dark] mode
+     * Now Playing is drawn in.
      *
-     * On light covers the backdrop tones toward `surfaceDim` (tone 87, soft tinted mist) rather
+     * On light pages the backdrop tones toward `surfaceDim` (tone 87, soft tinted mist) rather
      * than near-pure white (tone 98), so white/light album cards and translucent controls always
      * retain clean separation.
      */
-    val cardToning: Float = run {
-        val floor = if (darkPage) DARK_TONING else LIGHT_TONING
-        maxOf(
-            toning(ArtColor.saturate(average, CARD_SATURATION_FACTOR), floor),
-            toning(ArtColor.saturate(bottomHalf, CARD_SATURATION_FACTOR), floor),
+    fun cardToning(dark: Boolean): Float {
+        val floor = if (dark) DARK_TONING else LIGHT_TONING
+        return maxOf(
+            toning(ArtColor.saturate(average, CARD_SATURATION_FACTOR), floor, dark),
+            toning(ArtColor.saturate(bottomHalf, CARD_SATURATION_FACTOR), floor, dark),
         )
     }
 
     /** Dark status bar & top action icons over a light toned top; light icons over a dark top. */
-    val lightTop: Boolean = tone(
-        ArtColor.mix(ArtColor.saturate(cardTop, CARD_SATURATION_FACTOR), pageBackdrop(), cardToning),
+    fun lightTop(dark: Boolean): Boolean = tone(
+        ArtColor.mix(ArtColor.saturate(cardTop, CARD_SATURATION_FACTOR), pageBackdrop(dark), cardToning(dark)),
     ) >= LIGHT_FROM
 
-    private fun pageBackdrop() = if (darkPage) DARK_BACKDROP else LIGHT_BACKDROP
+    val cardToning: Float = cardToning(darkPage)
+    val lightTop: Boolean = lightTop(darkPage)
 
-    private fun toning(field: Color, from: Float): Float {
-        val text = if (darkPage) DARK_TEXT else LIGHT_TEXT
-        return ArtColor.toning(field, pageBackdrop(), text, TEXT_CONTRAST, from).coerceAtMost(MAX_TONING)
+    private fun pageBackdrop(dark: Boolean) = if (dark) DARK_BACKDROP else LIGHT_BACKDROP
+
+    private fun toning(field: Color, from: Float, dark: Boolean): Float {
+        val text = if (dark) DARK_TEXT else LIGHT_TEXT
+        return ArtColor.toning(field, pageBackdrop(dark), text, TEXT_CONTRAST, from).coerceAtMost(MAX_TONING)
     }
 
     companion object {
@@ -133,6 +137,6 @@ data class ArtEdges(
         private const val TEXT_CONTRAST = 4.5f
         private const val DARK_TONING = 0.36f
         private const val LIGHT_TONING = 0.44f
-        private const val MAX_TONING = 0.9f
+        private const val MAX_TONING = 0.96f
     }
 }

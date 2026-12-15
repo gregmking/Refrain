@@ -119,6 +119,7 @@ fun SettingsScreen(
     val stats by vm.stats.collectAsStateWithLifecycle()
     val scan by vm.scan.collectAsStateWithLifecycle()
     val theme by vm.themeMode.collectAsStateWithLifecycle()
+    val matchCoverBrightness by vm.matchCoverBrightness.collectAsStateWithLifecycle()
     val normalize by vm.normalizeVolume.collectAsStateWithLifecycle()
     val lyricsOnline by vm.lyricsOnline.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -181,7 +182,7 @@ fun SettingsScreen(
 
         group(R.string.settings_appearance)
         item {
-            Surface(shape = segmentShape(0, 1), color = MaterialTheme.colorScheme.listItem, modifier = Modifier.fillMaxWidth().padding(bottom = SegmentGap)) {
+            Surface(shape = segmentShape(0, 2), color = MaterialTheme.colorScheme.listItem, modifier = Modifier.fillMaxWidth().padding(bottom = SegmentGap)) {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Icon(painterResource(AppIcons.Contrast), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -210,6 +211,15 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
+        item {
+            val toggle = { on: Boolean -> haptics.toggle(on); vm.setMatchCoverBrightness(on); Unit }
+            SettingRow(
+                icon = AppIcons.Album, title = stringResource(R.string.match_cover_brightness),
+                subtitle = stringResource(R.string.match_cover_brightness_summary),
+                index = 1, count = 2, onClick = null,
+                checked = matchCoverBrightness, onCheckedChange = toggle,
+            )
         }
 
         group(R.string.settings_playback)
