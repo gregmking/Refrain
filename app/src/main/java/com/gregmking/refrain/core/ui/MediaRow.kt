@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -20,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -57,8 +59,15 @@ fun MediaRow(
     current: Boolean = false,
     /** With [current]: the bars move while it plays and rest while paused. */
     playing: Boolean = false,
+    /** Liked songs show a small filled heart beside the trailing slot. */
+    liked: Boolean = false,
 ) {
     val nowPlayingLabel = stringResource(if (playing) R.string.now_playing else R.string.now_playing_paused)
+    val likedLabel = stringResource(R.string.liked)
+    val rowState = listOfNotNull(
+        nowPlayingLabel.takeIf { current },
+        likedLabel.takeIf { liked },
+    ).joinToString(", ")
     Surface(
         shape = segmentShape(index, count),
         color = MaterialTheme.colorScheme.listItem,
@@ -75,7 +84,7 @@ fun MediaRow(
                     onLongClickLabel = onLongClick?.let { stringResource(R.string.more_options) },
                 )
                 // On the clickable node, which is the one TalkBack lands on and reads.
-                .then(if (current) Modifier.semantics { stateDescription = nowPlayingLabel } else Modifier)
+                .then(if (rowState.isNotEmpty()) Modifier.semantics { stateDescription = rowState } else Modifier)
                 .heightIn(min = if (showArt) artSize + 16.dp else 56.dp)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -110,6 +119,14 @@ fun MediaRow(
                     )
                 }
             }
+            if (liked) {
+                Icon(
+                    painterResource(AppIcons.FavoriteFilled),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
             if (trailing != null) {
                 Text(trailing, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -136,7 +153,8 @@ fun MediaRow(
     onLongClick: (() -> Unit)? = null,
     current: Boolean = false,
     playing: Boolean = false,
+    liked: Boolean = false,
 ) = MediaRow(
     AnnotatedString(title), subtitle?.let(::AnnotatedString), index, count, onClick, modifier,
-    art, showArt, circleArt, artSize, leading, trailing, onLongClick = onLongClick, current = current, playing = playing,
+    art, showArt, circleArt, artSize, leading, trailing, onLongClick = onLongClick, current = current, playing = playing, liked = liked,
 )

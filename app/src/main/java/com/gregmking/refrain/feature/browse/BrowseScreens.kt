@@ -25,6 +25,7 @@ import com.gregmking.refrain.R
 import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.CoverArt
+import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.LocalNowPlaying
 import com.gregmking.refrain.core.ui.MediaRow
 import com.gregmking.refrain.core.ui.PlayShuffleButtons
@@ -205,6 +206,7 @@ private fun LazyListScope.songRows(songs: List<SongEntity>, covers: Covers, play
     itemsIndexed(songs, key = { _, s -> "song-${s.id}" }) { i, s ->
         val actions = LocalMediaActions.current
         val now = LocalNowPlaying.current
+        val likedIds = LocalLikedIds.current
         val cover = covers[s.albumId]
         MediaRow(
             title = s.title,
@@ -216,6 +218,7 @@ private fun LazyListScope.songRows(songs: List<SongEntity>, covers: Covers, play
             art = cover,
             current = now.isCurrent(s.id),
             playing = now.playing,
+            liked = s.id in likedIds,
             modifier = Modifier.animateItem(fadeInSpec = Motion.fade(), placementSpec = null, fadeOutSpec = null).padding(horizontal = 12.dp),
         )
     }

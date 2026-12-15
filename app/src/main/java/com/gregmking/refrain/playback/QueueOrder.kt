@@ -28,4 +28,14 @@ object QueueOrder {
         if (from !in order.indices || to !in order.indices) return null
         return order.toMutableList().apply { add(to, removeAt(from)) }
     }
+
+    /**
+     * Queue indices after [current] in [order], sorted highest first so removing them one by one
+     * leaves lower indices valid and keeps [current] playing uninterrupted.
+     */
+    fun upNextIndicesToRemove(order: List<Int>, current: Int): List<Int> {
+        val pos = order.indexOf(current)
+        if (pos < 0 || pos >= order.lastIndex) return emptyList()
+        return order.subList(pos + 1, order.size).sortedDescending()
+    }
 }

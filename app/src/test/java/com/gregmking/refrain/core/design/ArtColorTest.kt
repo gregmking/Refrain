@@ -86,4 +86,28 @@ class ArtColorTest {
         val blended = ArtColor.mix(ArtColor.saturate(edges.bottomHalf, ArtEdges.CARD_SATURATION_FACTOR), surface, edges.cardToning)
         assertTrue("contrast ${ArtColor.contrast(text, blended)}", ArtColor.contrast(text, blended) >= 4.2f)
     }
+
+    @Test
+    fun artEdges_pureWhiteCover_forcedDarkStillMeetsContrast() {
+        val size = 32
+        val pixels = IntArray(size * size) { rgb(255, 255, 255) }
+        val edges = ArtEdges.fromPixels(pixels, size)
+        val toning = edges.cardToning(dark = true)
+        assertTrue("dark toning on white cover $toning should be strong", toning >= 0.7f)
+        assertFalse(edges.lightTop(dark = true))
+        val blended = ArtColor.mix(Color.White, Color(0xFF141414), toning)
+        assertTrue("contrast ${ArtColor.contrast(Color(0xFFC8C8C8), blended)}", ArtColor.contrast(Color(0xFFC8C8C8), blended) >= 4.2f)
+    }
+
+    @Test
+    fun artEdges_pureBlackCover_forcedLightStillMeetsContrast() {
+        val size = 32
+        val pixels = IntArray(size * size) { rgb(0, 0, 0) }
+        val edges = ArtEdges.fromPixels(pixels, size)
+        val toning = edges.cardToning(dark = false)
+        assertTrue("light toning on black cover $toning should be strong", toning >= 0.65f)
+        assertTrue(edges.lightTop(dark = false))
+        val blended = ArtColor.mix(Color.Black, Color(0xFFDDD9DF), toning)
+        assertTrue("contrast ${ArtColor.contrast(Color(0xFF5F5D63), blended)}", ArtColor.contrast(Color(0xFF5F5D63), blended) >= 4.2f)
+    }
 }

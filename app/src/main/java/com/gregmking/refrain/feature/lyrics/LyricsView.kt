@@ -14,8 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -91,7 +91,8 @@ private fun SyncedLyrics(
     clearTop: Dp,
     modifier: Modifier,
 ) {
-    val list = rememberLazyListState()
+    // Start already positioned on the current line so opening mid-song never jumps from line 0.
+    val list = remember(lines) { LazyListState(firstVisibleItemIndex = Lrc.activeIndex(lines, positionMs() + LEAD_MS).coerceAtLeast(0)) }
     val haptics = rememberHaptics()
     val active by remember(lines) { derivedStateOf { Lrc.activeIndex(lines, positionMs() + LEAD_MS) } }
     val dragged by list.interactionSource.collectIsDraggedAsState()
@@ -106,7 +107,7 @@ private fun SyncedLyrics(
     LaunchedEffect(active, lines) {
         val target = active.coerceAtLeast(0)
         when {
-            !placed -> { list.scrollToItem(target); placed = true }
+            !placed -> { placed = true }
             SystemClock.uptimeMillis() - touchedAt > HAND_SCROLL_PAUSE_MS -> list.animateScrollToItem(target)
         }
     }
@@ -124,14 +125,16 @@ private fun SyncedLyrics(
                 val alpha by animateFloatAsState(
                     if (i == active) 1f else DIM, MaterialTheme.motionScheme.fastEffectsSpec(), label = "lyric-line",
                 )
+                // Tint the text color directly rather than putting a per-row graphicsLayer alpha
+                // inside the offscreen DstIn LazyColumn, which avoids HWUI nested-layer drops.
                 Text(
                     line.text.ifEmpty { "♪" },
                     style = lineStyle(),
+                    color = LocalContentColor.current.copy(alpha = alpha),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .clickable { haptics.press(); onSeek(line.timeMs) }
-                        .graphicsLayer { this.alpha = alpha }
                         .padding(vertical = 8.dp),
                 )
             }
@@ -197,6 +200,7 @@ private fun Message(
 private fun Modifier.fadingEdges(clearTop: Dp) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
+        if (size.height <= 0f) return@drawWithContent
         val clear = (clearTop.toPx() / size.height).coerceIn(0f, 1f - 2 * FADE)
         drawRect(
             Brush.verticalGradient(

@@ -31,6 +31,9 @@ data class NowPlaying(val songId: Long?, val playing: Boolean) {
 /** Provided by the app shell, so any song row can mark the current song. */
 val LocalNowPlaying = compositionLocalOf { NowPlaying(null, false) }
 
+/** Song ids in Liked songs. Provided by the app shell so any song row can show a quiet heart. */
+val LocalLikedIds = compositionLocalOf<Set<Long>> { emptySet() }
+
 /** Resting heights while paused: still, but still recognizably the "now playing" mark. */
 private val Rest = floatArrayOf(0.45f, 0.8f, 0.6f)
 

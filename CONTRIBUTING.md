@@ -4,7 +4,7 @@ Thanks for your interest in building or contributing to Refrain. This guide cove
 
 ## Building
 
-You'll need [Android Studio](https://developer.android.com/studio) (which bundles its own JDK) and a device running Android 14 or newer. Gradle downloads the required Android SDK platform automatically.
+You'll need [Android Studio](https://developer.android.com/studio) (which bundles its own JDK) and a device running Android 13 or newer. Gradle downloads the required Android SDK platform automatically.
 
 ```powershell
 # Windows (PowerShell)

@@ -30,6 +30,7 @@ import com.gregmking.refrain.R
 import com.gregmking.refrain.core.design.AlbumTheme
 import com.gregmking.refrain.core.design.page
 import com.gregmking.refrain.core.ui.CoverArt
+import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.LocalNowPlaying
 import com.gregmking.refrain.core.ui.MediaRow
 import com.gregmking.refrain.core.ui.NowPlayingBars
@@ -55,6 +56,7 @@ fun AlbumScreen(
     val multiDisc = discs.size > 1
     val actions = LocalMediaActions.current
     val now = LocalNowPlaying.current
+    val likedIds = LocalLikedIds.current
     val art = album?.let { vm.smallArt(it.artKey) }
 
     AlbumTheme(album?.seedColor) {
@@ -116,6 +118,7 @@ fun AlbumScreen(
                     showArt = false,
                     current = now.isCurrent(s.id),
                     playing = now.playing,
+                    liked = s.id in likedIds,
                     leading = {
                         Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
                             // The current song's number gives way to the now-playing bars.

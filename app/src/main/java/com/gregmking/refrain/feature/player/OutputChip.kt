@@ -1,13 +1,16 @@
 package com.gregmking.refrain.feature.player
 
 import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes as PlatformAudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaRouter2
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,7 +62,15 @@ fun OutputChip(modifier: Modifier = Modifier) {
     }
     val c = MaterialTheme.colorScheme
     Surface(
-        onClick = { MediaRouter2.getInstance(context).showSystemOutputSwitcher() },
+        onClick = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                MediaRouter2.getInstance(context).showSystemOutputSwitcher()
+            } else {
+                // Android 13 has no public output-switcher API; open the system volume panel instead.
+                @Suppress("DEPRECATION")
+                runCatching { context.startActivity(Intent(Settings.Panel.ACTION_VOLUME)) }
+            }
+        },
         shape = RoundedCornerShape(20.dp),
         color = c.onSurface.copy(alpha = if (c.isDark) 0.12f else 0.10f),
         contentColor = c.onSurface.copy(alpha = 0.84f),

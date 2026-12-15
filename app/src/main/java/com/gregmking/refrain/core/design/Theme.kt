@@ -17,7 +17,7 @@ import androidx.core.view.WindowCompat
 enum class ThemeMode { System, Light, Dark }
 
 /**
- * App-wide theme: wallpaper-based dynamic color (always available on our minSdk 36),
+ * App-wide theme: wallpaper-based dynamic color (always available on our minSdk 33),
  * Google Sans Flex type, and Material 3 Expressive's spring-based motion scheme.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

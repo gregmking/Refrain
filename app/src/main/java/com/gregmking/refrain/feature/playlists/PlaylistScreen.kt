@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.ui.AppIcons
+import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.LocalNowPlaying
 import com.gregmking.refrain.core.ui.MediaRow
 import com.gregmking.refrain.core.ui.PlayShuffleButtons
@@ -75,8 +76,11 @@ fun PlaylistScreen(
     val covers by vm.covers.collectAsStateWithLifecycle()
     val actions = LocalMediaActions.current
     val now = LocalNowPlaying.current
+    val likedIds = LocalLikedIds.current
     val haptics = rememberHaptics()
     val editable = vm.smart == null
+    // Every song on Liked songs is already liked, so repeating a heart on each row would add noise.
+    val showLiked = vm.smart != SmartList.Liked
     val title = when (vm.smart) {
         SmartList.Liked -> stringResource(R.string.liked_songs)
         SmartList.RecentlyAdded -> stringResource(R.string.recently_added)
@@ -200,7 +204,7 @@ fun PlaylistScreen(
                     val moveUp = stringResource(R.string.move_up)
                     val moveDown = stringResource(R.string.move_down)
                     TrackRow(
-                        t, i, tracks.size, art, now.isCurrent(s.id), now.playing,
+                        t, i, tracks.size, art, now.isCurrent(s.id), now.playing, showLiked && s.id in likedIds,
                         onClick = { vm.playSong(s.id) },
                         onLongClick = { actions(target) },
                         modifier = Modifier
@@ -232,7 +236,7 @@ fun PlaylistScreen(
                 }
             } else {
                 TrackRow(
-                    t, i, tracks.size, art, now.isCurrent(s.id), now.playing,
+                    t, i, tracks.size, art, now.isCurrent(s.id), now.playing, showLiked && s.id in likedIds,
                     onClick = { vm.playSong(s.id) },
                     onLongClick = { actions(target) },
                     modifier = Modifier.padding(horizontal = 12.dp),
@@ -267,6 +271,7 @@ private fun TrackRow(
     art: java.io.File?,
     current: Boolean,
     playing: Boolean,
+    liked: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier,
@@ -282,6 +287,7 @@ private fun TrackRow(
         art = art,
         current = current,
         playing = playing,
+        liked = liked,
         action = handle,
         modifier = modifier,
     )

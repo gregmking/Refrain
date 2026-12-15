@@ -92,6 +92,7 @@ import com.gregmking.refrain.core.motion.ThresholdLatch
 import com.gregmking.refrain.core.motion.rememberExitFadeNavEntryDecorator
 import com.gregmking.refrain.core.motion.rubberBand
 import com.gregmking.refrain.core.ui.FitText
+import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.LocalNowPlaying
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalAddToPlaylist
@@ -125,6 +126,7 @@ import com.gregmking.refrain.feature.settings.FoldersScreen
 import com.gregmking.refrain.feature.settings.LicensesScreen
 import com.gregmking.refrain.feature.settings.SettingsScreen
 import com.gregmking.refrain.library.LibraryRepository
+import com.gregmking.refrain.library.SmartList
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -136,9 +138,16 @@ import kotlin.math.roundToInt
 @HiltViewModel
 class ShellViewModel @Inject constructor(val library: LibraryRepository) : ViewModel()
 
+/** In-app destination requested by a launcher shortcut. */
+enum class AppShortcutTarget { Liked, Search }
+
 /** Shows onboarding until audio access is granted, then the library. Re-checks on every resume. */
 @Composable
-fun AppShell(openNowPlaying: Int = 0, shell: ShellViewModel = hiltViewModel()) {
+fun AppShell(
+    openNowPlaying: Int = 0,
+    shortcut: Pair<Int, AppShortcutTarget>? = null,
+    shell: ShellViewModel = hiltViewModel(),
+) {
     val granted by shell.library.hasPermission.collectAsStateWithLifecycle()
     // null until settings load, so a set-up library never flashes the welcome screen.
     val onboarded by shell.library.onboarded.collectAsStateWithLifecycle(initialValue = null)
@@ -155,7 +164,7 @@ fun AppShell(openNowPlaying: Int = 0, shell: ShellViewModel = hiltViewModel()) {
             transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
             label = "first-run-gate",
         ) { ok ->
-            if (ok) LibraryShell(openNowPlaying) else OnboardingFlow(granted)
+            if (ok) LibraryShell(openNowPlaying, shortcut) else OnboardingFlow(granted)
         }
     }
 }
@@ -166,7 +175,7 @@ fun AppShell(openNowPlaying: Int = 0, shell: ShellViewModel = hiltViewModel()) {
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LibraryShell(openNowPlaying: Int) {
+private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTarget>?) {
     val backStack = rememberNavBackStack(ArtistsRoute)
     val current = backStack.lastOrNull()
     // The newest tab root in the stack is the selected tab.
@@ -179,10 +188,22 @@ private fun LibraryShell(openNowPlaying: Int) {
     val playerVm: PlayerViewModel = hiltViewModel()
     val player by playerVm.player.collectAsStateWithLifecycle()
     val seeds by playerVm.seeds.collectAsStateWithLifecycle()
+    val likedIds by playerVm.likedIds.collectAsStateWithLifecycle()
+    val matchCoverBrightness by playerVm.matchCoverBrightness.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { playerVm.connect() }
     var nowPlaying by rememberSaveable { mutableStateOf(false) }
-    // A file opened from another app: show it playing.
+    // A file opened from another app, widget tap, or Shuffle all shortcut: show Now Playing.
     LaunchedEffect(openNowPlaying) { if (openNowPlaying > 0) nowPlaying = true }
+    // Launcher shortcuts that open a specific page.
+    LaunchedEffect(shortcut?.first) {
+        val target = shortcut?.second ?: return@LaunchedEffect
+        nowPlaying = false
+        val route: NavKey = when (target) {
+            AppShortcutTarget.Liked -> PlaylistRoute(SmartList.Liked.id)
+            AppShortcutTarget.Search -> SearchRoute
+        }
+        if (backStack.lastOrNull() != route) backStack.add(route)
+    }
     // While a finger is on the seek bar the sheet is locked in place.
     var scrubbing by remember { mutableStateOf(false) }
     // Now Playing is a sheet over the whole app, moved by one offset: opening, closing
@@ -267,6 +288,8 @@ private fun LibraryShell(openNowPlaying: Int) {
     val snackbars = remember { SnackbarHostState() }
     val playingNext = stringResource(R.string.playing_next)
     val addedToQueue = stringResource(R.string.added_to_queue)
+    val addedToLiked = stringResource(R.string.added_to_liked)
+    val removedFromLiked = stringResource(R.string.removed_from_liked)
     val songDeleted = stringResource(R.string.song_deleted)
     val removedFromPlaylist = stringResource(R.string.removed_from_playlist)
     val undo = stringResource(R.string.undo)
@@ -284,6 +307,15 @@ private fun LibraryShell(openNowPlaying: Int) {
     }
     fun act(target: ActionTarget, action: MediaAction) {
         when (action) {
+            MediaAction.ToggleLike -> (target as? ActionTarget.Song)?.let { song ->
+                val like = song.id !in likedIds
+                haptics.toggle(like)
+                playerVm.setLiked(song.id, like)
+                scope.launch {
+                    snackbars.currentSnackbarData?.dismiss()
+                    snackbars.showSnackbar(if (like) addedToLiked else removedFromLiked)
+                }
+            }
             MediaAction.PlayNext, MediaAction.AddToQueue -> {
                 val next = action == MediaAction.PlayNext
                 playerVm.enqueue(target, next)
@@ -320,6 +352,7 @@ private fun LibraryShell(openNowPlaying: Int) {
         LocalAddToPlaylist provides { addTarget = it },
         LocalSnackbars provides snackbars,
         LocalNowPlaying provides nowPlayingSong,
+        LocalLikedIds provides likedIds,
     ) {
     // Mostly on screen: Now Playing's colors, not the page's, sit under the status and nav bars,
     // and the library underneath is hidden from TalkBack, which would otherwise wander into it.
@@ -477,6 +510,7 @@ private fun LibraryShell(openNowPlaying: Int) {
             sheetPlayer,
             seeds,
             coversSystemBars = sheetCovers,
+            matchCoverBrightness = matchCoverBrightness,
             modifier = Modifier
                 // Before the offset, so drag deltas are measured against the screen, not the
                 // moving sheet. Off while closing, so it never catches touches meant for the page.

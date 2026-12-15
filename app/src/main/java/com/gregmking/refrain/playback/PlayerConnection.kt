@@ -103,6 +103,9 @@ class PlayerConnection @Inject constructor(
     /** Minutes, [SleepArgs.END_OF_SONG] or [SleepArgs.OFF]. */
     fun setSleepTimer(minutes: Int) = send(SessionCommand(Commands.SET_SLEEP_TIMER, Bundle.EMPTY), SleepArgs.bundle(minutes))
 
+    /** Removes every song queued after the current one. */
+    fun clearUpNext() = send(SessionCommand(Commands.CLEAR_UP_NEXT, Bundle.EMPTY), Bundle.EMPTY)
+
     private fun send(command: SessionCommand, args: Bundle) = withController { it.sendCustomCommand(command, args) }
 
     /** Runs [block] on the main thread once playback is connected, connecting first if need be. */
