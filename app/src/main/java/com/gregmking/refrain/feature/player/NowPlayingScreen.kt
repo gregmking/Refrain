@@ -532,7 +532,8 @@ fun NowPlayingScreen(
                 artPane(minOf(maxWidth, maxHeight), RoundedCornerShape(28.dp), 0.dp, true, Modifier)
             }
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
-                Column(Modifier.verticalScroll(rememberScrollState())) { controls() }
+                val wideScroll = rememberScrollState()
+                Column(Modifier.verticalScroll(wideScroll, enabled = wideScroll.maxValue > 0)) { controls() }
             }
         }
     } else {
@@ -571,55 +572,84 @@ fun NowPlayingScreen(
                     topButtons(false)
                 }
 
-                // Middle stage: centered rounded cover card + seamless full-width lyrics overlay.
                 // On compact portrait windows (e.g. 50/50 split-screen) the cover has no room, so
-                // omit it unless lyrics are open and let the controls take the height cleanly.
-                if (!compact || showLyrics) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    BoxWithConstraints(
+                // crossfade full-height controls and lyrics in the same slot rather than squeezing both.
+                if (compact) {
+                    Box(
                         Modifier
-                            .fillMaxSize()
-                            .padding(top = if (sourceLabel.isNotEmpty()) 6.dp else 0.dp),
-                        contentAlignment = Alignment.Center,
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .drawBehind { if (lyricsShown > 0f) drawRect(backdropTone.copy(alpha = LYRICS_SCRIM * lyricsShown)) }
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
                     ) {
-                        val targetSide = minOf(maxWidth - CARD_INSET * 2, maxHeight - CARD_GAP * 2).coerceAtLeast(0.dp)
-                        val side by animateDpAsState(targetSide, Motion.albumChange(), label = "card-side")
-                        artPane(
-                            side,
-                            RoundedCornerShape(CARD_CORNER),
-                            CARD_ELEVATION * (1f - lyricsShown),
-                            false,
-                            Modifier.graphicsLayer { alpha = 1f - lyricsShown },
-                        )
+                        if (lyricsShown < 1f) {
+                            val compactScroll = rememberScrollState()
+                            Column(
+                                Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(compactScroll, enabled = compactScroll.maxValue > 0)
+                                    .graphicsLayer { alpha = 1f - lyricsShown },
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                controls()
+                            }
+                        }
+                        if (lyricsShown > 0f) {
+                            LyricsView(
+                                state = lyrics,
+                                positionMs = { progress.currentPositionMs },
+                                onSeek = { player.seekTo(it) },
+                                onRetry = lyricsVm::retry,
+                                modifier = Modifier.matchParentSize().graphicsLayer { alpha = lyricsShown },
+                                clearTop = 8.dp,
+                            )
+                        }
                     }
-                    if (lyricsShown > 0f) {
-                        Box(
+                } else {
+                    // Middle stage: centered rounded cover card + seamless full-width lyrics overlay.
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        BoxWithConstraints(
                             Modifier
-                                .matchParentSize()
-                                .graphicsLayer { alpha = lyricsShown }
-                                .background(backdropTone.copy(alpha = LYRICS_SCRIM)),
-                        )
-                        LyricsView(
-                            state = lyrics,
-                            positionMs = { progress.currentPositionMs },
-                            onSeek = { player.seekTo(it) },
-                            onRetry = lyricsVm::retry,
-                            modifier = Modifier.matchParentSize().graphicsLayer { alpha = lyricsShown },
-                            clearTop = 8.dp,
-                        )
+                                .fillMaxSize()
+                                .padding(top = if (sourceLabel.isNotEmpty()) 6.dp else 0.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            val targetSide = minOf(maxWidth - CARD_INSET * 2, maxHeight - CARD_GAP * 2).coerceAtLeast(0.dp)
+                            val side by animateDpAsState(targetSide, Motion.albumChange(), label = "card-side")
+                            artPane(
+                                side,
+                                RoundedCornerShape(CARD_CORNER),
+                                CARD_ELEVATION * (1f - lyricsShown),
+                                false,
+                                Modifier.graphicsLayer { alpha = 1f - lyricsShown },
+                            )
+                        }
+                        if (lyricsShown > 0f) {
+                            Box(
+                                Modifier
+                                    .matchParentSize()
+                                    .graphicsLayer { alpha = lyricsShown }
+                                    .background(backdropTone.copy(alpha = LYRICS_SCRIM)),
+                            )
+                            LyricsView(
+                                state = lyrics,
+                                positionMs = { progress.currentPositionMs },
+                                onSeek = { player.seekTo(it) },
+                                onRetry = lyricsVm::retry,
+                                modifier = Modifier.matchParentSize().graphicsLayer { alpha = lyricsShown },
+                                clearTop = 8.dp,
+                            )
+                        }
                     }
-                }
-                }
 
-                // Bottom controls: fixed-height title/seek/transport/volume block, scrollable in compact windows.
-                Column(
-                    Modifier
-                        .then(if (compact && !showLyrics) Modifier.weight(1f).verticalScroll(rememberScrollState()) else Modifier)
-                        .drawBehind { if (lyricsShown > 0f) drawRect(backdropTone.copy(alpha = LYRICS_SCRIM * lyricsShown)) }
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
-                    verticalArrangement = if (compact && !showLyrics) Arrangement.Center else Arrangement.Top,
-                ) {
-                    controls()
+                    // Bottom controls: fixed-height title/seek/transport/volume block.
+                    Column(
+                        Modifier
+                            .drawBehind { if (lyricsShown > 0f) drawRect(backdropTone.copy(alpha = LYRICS_SCRIM * lyricsShown)) }
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
+                    ) {
+                        controls()
+                    }
                 }
             }
         }

@@ -27,12 +27,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -345,12 +347,14 @@ private fun LibraryShell(openNowPlaying: Int) {
             Spacer(Modifier.weight(1f))
         }
     }
+    // System bars + display cutouts without IME, so dialogs with a keyboard don't push the mini player up.
+    val barInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     Scaffold(
         containerColor = MaterialTheme.colorScheme.page,
         // Include display cutouts in horizontal padding so library and detail pages clear the camera in landscape.
-        contentWindowInsets = WindowInsets.safeDrawing,
+        contentWindowInsets = barInsets,
         // The rail already keeps clear of the side the system bars or cutout are on.
-        modifier = if (wide && showNav) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier,
+        modifier = if (wide && showNav) Modifier.consumeWindowInsets(barInsets.only(WindowInsetsSides.Start)) else Modifier,
         // While Now Playing is open its own host shows them, above the sheet (see below).
         snackbarHost = { if (!nowPlaying) SnackbarHost(snackbars) },
         bottomBar = {
@@ -369,7 +373,7 @@ private fun LibraryShell(openNowPlaying: Int) {
                         // Without the bottom nav bar, the mini player sits on the bottom edge and
                         // must clear the gesture bar (and any trailing cutout in landscape) itself.
                         modifier = if (wide) {
-                            Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                            Modifier.windowInsetsPadding(barInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                         } else {
                             Modifier
                         },
