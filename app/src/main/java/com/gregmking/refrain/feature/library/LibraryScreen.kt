@@ -42,6 +42,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
@@ -55,8 +57,8 @@ import com.gregmking.refrain.library.scan.ScanState
 
 /**
  * Shared frame for the Artists / Albums / Songs tabs: pinned search pill, then a scrolling
- * big title + Shuffle, then the tab's content. One 2-column lazy grid, so the Albums grid and
- * the full-width list rows share the same scroll and state.
+ * big title + Shuffle, then the tab's content. One adaptive lazy grid (at least 2 columns on
+ * phones, more on landscape/tablets), so the Albums grid and full-width list rows share state.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -98,7 +100,7 @@ fun LibraryScaffold(
     val gridState = rememberLazyGridState()
           Box(Modifier.fillMaxSize()) {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+                columns = ALBUM_GRID_COLUMNS,
                 state = gridState,
                 flingBehavior = rememberResponsiveFling(),
                 contentPadding = PaddingValues(
@@ -204,3 +206,19 @@ private fun EmptyState(scan: ScanState, message: String) {
         }
     }
 }
+
+/**
+ * Adaptive grid columns that stay at least [minCount] wide (so narrow phones always keep 2 album
+ * columns) and expand to 3–4+ columns on landscape phones, foldables and tablets.
+ */
+private data class AdaptiveMinColumns(private val minSize: Dp, private val minCount: Int = 2) : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
+        val count = maxOf((availableSize + spacing) / (minSize.roundToPx() + spacing), minCount)
+        val total = (availableSize - spacing * (count - 1)).coerceAtLeast(0)
+        val base = total / count
+        val extra = total % count
+        return List(count) { i -> base + if (i < extra) 1 else 0 }
+    }
+}
+
+private val ALBUM_GRID_COLUMNS: GridCells = AdaptiveMinColumns(176.dp, minCount = 2)
