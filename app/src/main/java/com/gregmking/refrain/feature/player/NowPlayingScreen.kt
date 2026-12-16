@@ -98,16 +98,20 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -410,6 +414,8 @@ fun NowPlayingScreen(
             )
             val openArtist by rememberUpdatedState(onArtist)
             val openAlbum by rememberUpdatedState(onAlbum)
+            val goToArtist = stringResource(R.string.go_to_artist)
+            val goToAlbum = stringResource(R.string.go_to_album)
             AnimatedContent(
                 targetState = heading,
                 contentKey = { it.songId },
@@ -463,6 +469,17 @@ fun NowPlayingScreen(
                         style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp),
                         color = c.primary,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        // TalkBack reads the line as one, with its links in the links menu. A
+                        // double-tap opens the artist (the album, with no artist), and the other
+                        // is an action, so neither takes a trip through that menu.
+                        modifier = Modifier.semantics {
+                            val actions = listOfNotNull(
+                                shown.artistId?.let { id -> CustomAccessibilityAction(goToArtist) { openArtist(id); true } },
+                                shown.albumId?.let { id -> CustomAccessibilityAction(goToAlbum) { openAlbum(id); true } },
+                            )
+                            actions.firstOrNull()?.let { onClick(it.label, it.action) }
+                            if (actions.size > 1) customActions = actions.drop(1)
+                        },
                     )
                 }
             }
@@ -729,8 +746,8 @@ fun NowPlayingScreen(
     }
 }
 
-/** Snapshot of the title & artist block so AnimatedContent crossfades cleanly on track changes. */
-private data class TrackHeading(
+/** Snapshot of the title, artist and album block so AnimatedContent crossfades cleanly on track changes. */
+internal data class TrackHeading(
     val songId: String?,
     val title: String,
     val artist: String,
@@ -743,7 +760,7 @@ private data class TrackHeading(
  * "Artist · Album" under the title, each a link to its page when it's in the library. One line
  * that's cut short at its end, so a long line loses the album's name before the artist's.
  */
-private fun byline(
+internal fun byline(
     heading: TrackHeading,
     separator: Color,
     pressed: Color,

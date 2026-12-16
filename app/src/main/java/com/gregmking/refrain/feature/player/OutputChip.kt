@@ -121,18 +121,18 @@ private fun currentOutput(context: Context): Output {
     return when (device.type) {
         AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> Output(null, R.string.output_this_phone, false)
         AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET ->
-            Output(name(device), R.string.output_headphones, true)
+            Output(outputName(device.productName), R.string.output_headphones, true)
         AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_HEARING_AID ->
-            Output(name(device), R.string.output_bluetooth, true)
-        else -> Output(name(device), R.string.output_speaker, false)
+            Output(outputName(device.productName), R.string.output_bluetooth, true)
+        else -> Output(outputName(device.productName), R.string.output_speaker, false)
     }
 }
 
 /**
- * The device's name, without the "USB-Audio - " that Android puts before a USB device's own
- * ("USB-Audio - USB-C to 3.5mm Headphone Jack Adapter").
+ * A device's name to show, without the "USB-Audio - " that Android puts before a USB device's
+ * own ("USB-Audio - USB-C to 3.5mm Headphone Jack Adapter"). Null for a device without one.
  */
-private fun name(device: AudioDeviceInfo): String? =
-    device.productName?.toString()?.removePrefix(USB_PREFIX)?.trim()?.takeIf { it.isNotEmpty() }
+internal fun outputName(productName: CharSequence?): String? =
+    productName?.toString()?.removePrefix(USB_PREFIX)?.trim()?.takeIf { it.isNotEmpty() }
 
 private const val USB_PREFIX = "USB-Audio - "
