@@ -111,7 +111,7 @@ class PlayerConnection @Inject constructor(
     /** Runs [block] on the main thread once playback is connected, connecting first if need be. */
     private fun withController(block: (MediaController) -> Unit) {
         connect()
-        scope.launch(Dispatchers.Main) { block(_player.filterNotNull().first() as MediaController) }
+        scope.launch(Dispatchers.Main) { block(_player.filterNotNull().first()) }
     }
 
     /**

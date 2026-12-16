@@ -119,8 +119,7 @@ class LyricsRepository @Inject constructor(
         }
         val best = remote.synced?.let(Lrc::parse)?.let { Lyrics.Synced(it) }
             ?: embedded
-            ?: if (remote.instrumental) Lyrics.Instrumental else null
-            ?: remote.plain?.let(Lrc::lyricsOf)
+            ?: if (remote.instrumental) Lyrics.Instrumental else remote.plain?.let(Lrc::lyricsOf)
         // An answer saved while lookups were on says nothing once they're off: then "none" means
         // "not looked up", not "LRCLIB doesn't have them".
         best?.let { LyricsResult.Found(it) } ?: if (lookUpOnline) LyricsResult.NotFound else LyricsResult.LookupOff

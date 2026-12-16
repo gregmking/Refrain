@@ -65,6 +65,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -898,8 +899,8 @@ private fun StaticCardBlur(image: ImageBitmap) {
 }
 
 /**
- * The seek bar and its times. Its own composable, so the position, which changes ten times a
- * second, recomposes only this and not the whole set of controls.
+ * The seek bar and its times. The position changes ten times a second: the bar reads it while
+ * drawing, and the elapsed time only recomposes this when the second it shows changes.
  */
 @Composable
 private fun SeekSection(
@@ -912,15 +913,18 @@ private fun SeekSection(
 ) {
     val duration = progress.durationMs.takeIf { it > 0 } ?: metadataDurationMs ?: 0L
     var scrub by remember { mutableStateOf<Float?>(null) }
-    val position = scrub?.let { (it * duration).toLong() } ?: progress.currentPositionMs
+    val currentDuration by rememberUpdatedState(duration)
+    val elapsed by remember(progress) {
+        derivedStateOf { trackLength(scrub?.let { (it * currentDuration).toLong() } ?: progress.currentPositionMs) }
+    }
     Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp)) {
         WavySeekBar(
-            progress = if (duration > 0) progress.currentPositionMs.toFloat() / duration else 0f,
+            progress = { if (duration > 0) progress.currentPositionMs.toFloat() / duration else 0f },
             playing = playing,
             onSeek = { player.seekTo((it * duration).toLong()) },
             onScrub = { scrub = it },
             onTouch = onScrubbing,
-            valueText = stringResource(R.string.position_of_duration, trackLength(position), trackLength(duration)),
+            valueText = stringResource(R.string.position_of_duration, elapsed, trackLength(duration)),
         )
         val elapsedColor by animateColorAsState(
             if (scrub != null) MaterialTheme.colorScheme.primary else timeColor,
@@ -929,7 +933,7 @@ private fun SeekSection(
         )
         val timeStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, fontFeatureSettings = "tnum")
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(trackLength(position), style = timeStyle, color = elapsedColor)
+            Text(elapsed, style = timeStyle, color = elapsedColor)
             Text(trackLength(duration), style = timeStyle, color = timeColor)
         }
     }

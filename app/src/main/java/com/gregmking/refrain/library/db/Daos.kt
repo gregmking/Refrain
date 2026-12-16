@@ -59,9 +59,6 @@ interface SongDao {
     @Query("SELECT DISTINCT genre FROM song WHERE genre IS NOT NULL AND genre != ''")
     fun observeGenres(): Flow<List<String>>
 
-    @Query("SELECT * FROM song WHERE SUBSTR(relativePath, 1, LENGTH(:prefix)) = :prefix")
-    fun observeUnderFolder(prefix: String): Flow<List<SongEntity>>
-
     @Query(
         """SELECT
              (SELECT COUNT(*) FROM song) AS songs,

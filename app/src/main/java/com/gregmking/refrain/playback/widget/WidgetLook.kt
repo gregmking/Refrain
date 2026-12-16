@@ -15,7 +15,6 @@ import com.gregmking.refrain.core.design.AlbumColors
 import com.gregmking.refrain.core.design.ArtColor
 import com.gregmking.refrain.core.design.ArtEdges
 import java.io.File
-import kotlin.math.roundToInt
 
 /** Per-track widget colors derived from the cover via Refrain's [AlbumColors] (`SchemeContent`). */
 internal data class WidgetPalette(
@@ -242,12 +241,3 @@ internal enum class WidgetTier(val minWidthDp: Float, val minHeightDp: Float) {
     Tall(210f, 210f),
 }
 
-/** Pure size-tier selection helper mirroring Android's largest-fitting-area rule, for unit testing. */
-internal fun selectWidgetTier(widthDp: Float, heightDp: Float): WidgetTier {
-    val fitting = WidgetTier.entries.filter { widthDp >= it.minWidthDp && heightDp >= it.minHeightDp }
-    if (fitting.isNotEmpty()) {
-        return fitting.maxBy { (it.minWidthDp * it.minHeightDp).roundToInt() }
-    }
-    // Smaller than every breakpoint: pick the nearest compact layout.
-    return if (heightDp >= 100f) WidgetTier.Square else WidgetTier.Compact
-}
