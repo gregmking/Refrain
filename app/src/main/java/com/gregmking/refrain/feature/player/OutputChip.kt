@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -45,8 +46,13 @@ import com.gregmking.refrain.R
 import com.gregmking.refrain.core.design.isDark
 import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.ui.AppIcons
+import kotlin.math.roundToInt
 
-/** Where audio is going ("Pixel Buds Pro 2", "This phone"). Tap opens Android's output switcher. */
+/**
+ * Where audio is going ("Pixel Buds Pro 2", "This phone"). Tap opens Android's output switcher.
+ * It takes at most half the width it's offered, so a long device name is cut short rather than
+ * crowding out what sits beside it (the volume slider); the switcher shows the whole name.
+ */
 @Composable
 fun OutputChip(modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -83,7 +89,14 @@ fun OutputChip(modifier: Modifier = Modifier) {
         color = c.onSurface.copy(alpha = if (c.isDark) 0.12f else 0.10f),
         contentColor = c.onSurface.copy(alpha = 0.84f),
         interactionSource = source,
-        modifier = modifier.height(40.dp).animateContentSize(Motion.component()),
+        modifier = modifier
+            .layout { measurable, constraints ->
+                val most = if (constraints.hasBoundedWidth) (constraints.maxWidth * MAX_SHARE).roundToInt() else constraints.maxWidth
+                val placeable = measurable.measure(constraints.copy(minWidth = minOf(constraints.minWidth, most), maxWidth = most))
+                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+            }
+            .height(40.dp)
+            .animateContentSize(Motion.component()),
     ) {
         Row(
             Modifier.padding(PaddingValues(start = 12.dp, end = 16.dp)),
@@ -96,6 +109,8 @@ fun OutputChip(modifier: Modifier = Modifier) {
     }
 }
 
+private const val MAX_SHARE = 0.5f
+
 /** A device's own name, or [fallback] for one without. */
 private data class Output(val productName: String?, @param:StringRes val fallback: Int, val headphones: Boolean)
 
@@ -106,9 +121,18 @@ private fun currentOutput(context: Context): Output {
     return when (device.type) {
         AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> Output(null, R.string.output_this_phone, false)
         AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET ->
-            Output(device.productName?.toString()?.takeIf { it.isNotBlank() }, R.string.output_headphones, true)
+            Output(outputName(device.productName), R.string.output_headphones, true)
         AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_HEARING_AID ->
-            Output(device.productName?.toString()?.takeIf { it.isNotBlank() }, R.string.output_bluetooth, true)
-        else -> Output(device.productName?.toString()?.takeIf { it.isNotBlank() }, R.string.output_speaker, false)
+            Output(outputName(device.productName), R.string.output_bluetooth, true)
+        else -> Output(outputName(device.productName), R.string.output_speaker, false)
     }
 }
+
+/**
+ * A device's name to show, without the "USB-Audio - " that Android puts before a USB device's
+ * own ("USB-Audio - USB-C to 3.5mm Headphone Jack Adapter"). Null for a device without one.
+ */
+internal fun outputName(productName: CharSequence?): String? =
+    productName?.toString()?.removePrefix(USB_PREFIX)?.trim()?.takeIf { it.isNotEmpty() }
+
+private const val USB_PREFIX = "USB-Audio - "
