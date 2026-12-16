@@ -68,6 +68,28 @@ class LoudnessMeterTest {
         assertNull(meter.integrated())
     }
 
+    /** A -23 dBFS 1 kHz sine in channel [lit] of [channels], silence in the rest. */
+    private fun oneChannel(channels: Int, lit: Int): Double? {
+        val meter = LoudnessMeter(48_000, channels)
+        val amplitude = 10.0.pow(-23.0 / 20)
+        val frames = 48_000 * 5
+        val buffer = FloatArray(frames * channels)
+        for (f in 0 until frames) buffer[f * channels + lit] = (amplitude * sin(2 * PI * 1000 * f / 48_000)).toFloat()
+        meter.add(buffer)
+        return meter.integrated()
+    }
+
+    @Test fun `surround channels count 1_41x and the LFE not at all`() {
+        // One channel of a stereo pair reads 3 dB under the pair; a surround 1.5 dB over that.
+        assertEquals(-26.0, oneChannel(6, lit = 0)!!, 0.1) // 5.1 front left
+        assertEquals(-24.5, oneChannel(6, lit = 4)!!, 0.1) // 5.1 back left
+        assertEquals(-24.5, oneChannel(8, lit = 7)!!, 0.1) // 7.1 side right
+        assertEquals(-24.5, oneChannel(4, lit = 2)!!, 0.1) // quad back left
+        assertEquals(-24.5, oneChannel(7, lit = 6)!!, 0.1) // 6.1 back centre
+        assertNull(oneChannel(6, lit = 3)) // 5.1 LFE
+        assertNull(oneChannel(8, lit = 3)) // 7.1 LFE
+    }
+
     @Test fun `peak is the largest sample`() {
         val meter = LoudnessMeter(48_000, 2)
         sine(meter, 48_000, -6.0, 1.0)

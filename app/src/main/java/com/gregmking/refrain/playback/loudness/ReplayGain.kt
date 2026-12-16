@@ -28,10 +28,20 @@ data class ReplayGain(
     val isEmpty get() = trackGain == null && albumGain == null
 
     /**
+     * The song's loudness as its track tags give it, for working out an album's. With no peak
+     * known it's taken to be at the ceiling, so the album isn't raised on its account.
+     */
+    val trackLoudness: Loudness?
+        get() = trackGain?.let { gain ->
+            Loudness(REFERENCE_LUFS - gain, trackPeak?.takeIf { it > 0 }?.let { 20 * log10(it) } ?: Loudness.PEAK_CEILING_DB)
+        }
+
+    /**
      * The gain to Refrain's target, using the album's values for [album] when the file has them,
      * and kept below what the peak allows, the same as a measured gain. With no peak known (Opus
      * R128 tags carry none) a song is never raised, since nothing says how far it could go.
-     * The track's own peak serves for album gain too: it's this track that mustn't clip.
+     * Album gain is held under the album's peak, so every track of the album gets the same gain;
+     * the track's own peak stands in when the album's is missing.
      */
     fun gainDb(album: Boolean): Double? {
         val (gain, peak) = if (album && albumGain != null) albumGain to (albumPeak ?: trackPeak) else (trackGain ?: albumGain) to trackPeak
@@ -66,7 +76,9 @@ data class ReplayGain(
 
         /** "-6.48 dB", "+1.2dB", "0.988" → the number; nonsense → null. */
         private fun number(value: String): Double? =
-            Regex("^[+-]?\\d+(?:[.,]\\d+)?").find(value.trim())?.value?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it.isFinite() }
+            leadingNumber.find(value.trim())?.value?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it.isFinite() }
+
+        private val leadingNumber = Regex("^[+-]?\\d+(?:[.,]\\d+)?")
 
         /** Opus's gains bring a song to -23 LUFS; ReplayGain's to -18, 5 dB louder. */
         private fun r128(q78: Int) = q78 / 256.0 + (REFERENCE_LUFS - R128_REFERENCE_LUFS)
