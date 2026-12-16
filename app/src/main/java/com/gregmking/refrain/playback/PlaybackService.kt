@@ -111,9 +111,9 @@ class PlaybackService : MediaLibraryService() {
     private val measureDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     /**
-     * Files whose tags couldn't be read ("t:") or that couldn't be measured ("m:") this session,
-     * by id and size: silent or very short songs, unreadable files, a decoder that stalled. Not
-     * tried again until the app restarts, rather than decoded again at every song change.
+     * Files whose tags couldn't be read this session, by id and size. Not tried again until the
+     * app restarts, rather than at every song change. (Songs that couldn't be measured are kept
+     * by [LoudnessStore], which leaves them out of an album's loudness.)
      */
     private val unreadable = ConcurrentHashMap.newKeySet<String>()
     private val widgetDispatcher = Dispatchers.IO.limitedParallelism(1)
@@ -478,20 +478,21 @@ class PlaybackService : MediaLibraryService() {
                 val size = item.mediaMetadata.extras?.getLong(PlaybackExtras.FILE_SIZE)?.takeIf { it > 0 }
                     ?: analyzer.fileSize(uri) ?: continue
                 val key = "${item.mediaId}@$size"
-                if (loudness.needsTags(item.mediaId, size) && "t:$key" !in unreadable) {
+                if (loudness.needsTags(item.mediaId, size) && key !in unreadable) {
                     val rg = replayGain.read(uri)
                     if (rg == null) {
-                        unreadable += "t:$key"
+                        unreadable += key
                     } else {
                         loudness.putTags(item.mediaId, size, rg)
                         if (!rg.isEmpty) Log.i("Loudness", "Song ${item.mediaId}: ReplayGain $rg")
                     }
                 }
-                if (loudness.hasTagGain(item.mediaId) || !loudness.needs(item.mediaId, size) || "m:$key" in unreadable) continue
+                if (loudness.hasTagGain(item.mediaId) || !loudness.needs(item.mediaId, size)) continue
                 val started = SystemClock.elapsedRealtime()
                 val measured = analyzer.measure(uri)
                 if (measured == null) {
-                    unreadable += "m:$key"
+                    // Silent or very short, unreadable, or a decoder that stalled.
+                    loudness.putUnmeasurable(item.mediaId, size)
                     continue
                 }
                 loudness.put(item.mediaId, size, measured)

@@ -84,4 +84,49 @@ class AlbumGainTest {
         assertEquals(Loudness(-22.0, -12.0).gainDb, db(store.gain("1", 100, 7)), 1e-4)
         assertEquals(1f, store.gain("2", 200, 7))
     }
+
+    @Test fun `an album tagged with track gains only gets one gain from them`() {
+        // ReplayGain 2 gains are to -18 LUFS: +2 dB means -20 LUFS, -6 dB means -12 LUFS.
+        store.putTags("1", 100, ReplayGain(trackGain = 2.0, trackPeak = 0.25))
+        store.putTags("2", 200, ReplayGain(trackGain = -6.0, trackPeak = 0.79))
+        store.setAlbumInOrder(7, listOf(AlbumTrack("1", 100, 1_000), AlbumTrack("2", 200, 1_000)))
+        val album = Loudness.combined(listOf(Loudness(-20.0, 20 * log10(0.25)) to 1L, Loudness(-12.0, 20 * log10(0.79)) to 1L))!!
+        assertEquals(album.gainDb, db(store.gain("1", 100, 7)), 1e-4)
+        assertEquals(album.gainDb, db(store.gain("2", 200, 7)), 1e-4)
+        // Outside the album each keeps its own tag gain.
+        assertEquals(ReplayGain(2.0, 0.25).gainDb(album = false)!!, db(store.gain("1", 100, 8)), 1e-4)
+    }
+
+    @Test fun `tagged and measured songs of one album combine`() {
+        store.putTags("1", 100, ReplayGain(trackGain = 2.0, trackPeak = 0.25))
+        store.put("2", 200, Loudness(-12.0, -2.0))
+        store.setAlbumInOrder(7, listOf(AlbumTrack("1", 100, 1_000), AlbumTrack("2", 200, 1_000)))
+        val album = Loudness.combined(listOf(Loudness(-20.0, 20 * log10(0.25)) to 1L, Loudness(-12.0, -2.0) to 1L))!!
+        assertEquals(album.gainDb, db(store.gain("1", 100, 7)), 1e-4)
+        assertEquals(album.gainDb, db(store.gain("2", 200, 7)), 1e-4)
+    }
+
+    @Test fun `a song that can't be measured is left out and still gets the album's gain`() {
+        store.put("1", 100, Loudness(-14.0, -3.0))
+        store.setAlbumInOrder(7, listOf(AlbumTrack("1", 100, 1_000), AlbumTrack("2", 200, 1_000)))
+        assertEquals(1f, store.gain("2", 200, 7))
+        store.putUnmeasurable("2", 200)
+        assertEquals(false, store.needs("2", 200))
+        assertEquals(true, store.needs("2", 201)) // the file changed: worth another try
+        assertEquals(Loudness(-14.0, -3.0).gainDb, db(store.gain("2", 200, 7)), 1e-4)
+    }
+
+    @Test fun `a song tagged with only the album's gain keeps it and is left out of the rest`() {
+        store.putTags("1", 100, ReplayGain(albumGain = -3.0, albumPeak = 0.9))
+        store.put("2", 200, Loudness(-14.0, -3.0))
+        store.setAlbumInOrder(7, listOf(AlbumTrack("1", 100, 1_000), AlbumTrack("2", 200, 1_000)))
+        assertEquals(ReplayGain(albumGain = -3.0, albumPeak = 0.9).gainDb(album = true)!!, db(store.gain("1", 100, 7)), 1e-4)
+        assertEquals(Loudness(-14.0, -3.0).gainDb, db(store.gain("2", 200, 7)), 1e-4)
+    }
+
+    @Test fun `track tags with no peak never raise the album`() {
+        store.putTags("1", 100, ReplayGain(trackGain = 8.0))
+        store.setAlbumInOrder(7, listOf(AlbumTrack("1", 100, 1_000)))
+        assertEquals(0.0, db(store.gain("1", 100, 7)), 1e-4)
+    }
 }

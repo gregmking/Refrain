@@ -65,6 +65,9 @@ class LoudnessStore @Inject constructor(@ApplicationContext context: Context) {
     private val tagsFile = File(context.filesDir, "replaygain.tsv")
     private val tags = ConcurrentHashMap<String, Pair<Long, ReplayGain>>()
 
+    /** Songs that couldn't be measured this session (silent, unreadable), by id, with their size. */
+    private val unmeasurable = ConcurrentHashMap<String, Long>()
+
     @Volatile var enabled = false
 
     /**
@@ -126,8 +129,9 @@ class LoudnessStore @Inject constructor(@ApplicationContext context: Context) {
 
     /**
      * Sets the album playing in order (null for none) and its songs in the queue. Their album
-     * gain is worked out from their measurements once all of them are measured; until then, and
-     * for an album some of whose songs have ReplayGain tags instead, each song uses its own.
+     * gain is worked out once every song's loudness is known, from its ReplayGain track tags or
+     * its measurement; until then each song uses its own. Songs with ReplayGain album tags use
+     * those instead.
      */
     @Synchronized
     fun setAlbumInOrder(id: Long?, tracks: List<AlbumTrack>) {
@@ -136,24 +140,50 @@ class LoudnessStore @Inject constructor(@ApplicationContext context: Context) {
         album = id?.let { PlayingAlbum(it, tracks, albumLoudness(tracks)) }
     }
 
+    /**
+     * The album's songs together, or null while any song's loudness isn't known yet. A song
+     * that can't be measured, or whose tags give only the album's gain, is left out of it.
+     */
     private fun albumLoudness(tracks: List<AlbumTrack>): Loudness? {
-        if (tracks.isEmpty()) return null
-        return Loudness.combined(tracks.map { t -> (measured(t.mediaId, t.fileSize) ?: return null) to t.durationMs })
+        val parts = ArrayList<Pair<Loudness, Long?>>(tracks.size)
+        for (t in tracks) {
+            val rg = current(tags, t.mediaId, t.fileSize)
+            val known = rg?.trackLoudness ?: current(songs, t.mediaId, t.fileSize)
+            when {
+                known != null -> parts += known to t.durationMs
+                rg?.albumGain != null || unmeasurable[t.mediaId]?.let { t.fileSize == null || it == t.fileSize } == true -> continue
+                else -> return null
+            }
+        }
+        return Loudness.combined(parts)
     }
 
-    private fun measured(mediaId: String, fileSize: Long?) =
-        songs[mediaId]?.takeIf { fileSize == null || it.first == fileSize }?.second
+    /** Works the album's loudness out again if [mediaId], one of its songs, was what it waited on. */
+    private fun albumSongChanged(mediaId: String) {
+        val a = album ?: return
+        if (a.loudness != null || a.tracks.none { it.mediaId == mediaId }) return
+        val together = albumLoudness(a.tracks) ?: return
+        album = PlayingAlbum(a.id, a.tracks, together)
+        Log.i(TAG, "Album ${a.id}: %.1f LUFS, peak %.1f dBFS, gain %+.1f dB".format(together.lufs, together.peakDb, together.gainDb))
+    }
+
+    /** [map]'s entry for a song, if it was made from a file of this size (any size if unknown). */
+    private fun <T> current(map: Map<String, Pair<Long, T>>, mediaId: String, fileSize: Long?): T? =
+        map[mediaId]?.takeIf { fileSize == null || it.first == fileSize }?.second
 
     /**
      * The linear gain that normalizes a song: from its ReplayGain tags, else from measuring it,
-     * else 1 if neither is known yet. A song of the album playing in order gets album gain: the
-     * tags' album gain, or the album's measurements together.
+     * else 1 if neither is known yet. A song of the album playing in order gets album gain: its
+     * ReplayGain album gain, or else the album's songs together once they're all known.
      */
     fun gain(mediaId: String?, fileSize: Long?, albumId: Long?): Float {
         mediaId ?: return 1f
+        val rg = current(tags, mediaId, fileSize)
         val playing = album?.takeIf { albumId != null && it.id == albumId }
-        val db = tags[mediaId]?.takeIf { fileSize == null || it.first == fileSize }?.second?.gainDb(album = playing != null)
-            ?: measured(mediaId, fileSize)?.let { (playing?.loudness ?: it).gainDb }
+        val db = rg?.takeIf { playing != null && it.albumGain != null }?.gainDb(album = true)
+            ?: playing?.loudness?.gainDb
+            ?: rg?.gainDb(album = false)
+            ?: current(songs, mediaId, fileSize)?.gainDb
             ?: return 1f
         val gain = 10.0.pow(db / 20).toFloat()
         return if (gain.isFinite() && gain > 0f) gain else 1f
@@ -174,10 +204,21 @@ class LoudnessStore @Inject constructor(@ApplicationContext context: Context) {
         } catch (e: Exception) {
             Log.w(TAG, "Couldn't save a song's ReplayGain", e)
         }
+        albumSongChanged(mediaId)
     }
 
-    /** Whether a song's measurement is missing or was taken from a file of a different size. */
-    fun needs(mediaId: String, fileSize: Long) = songs[mediaId]?.first != fileSize
+    /**
+     * Whether a song's measurement is missing or was taken from a file of a different size, and
+     * it hasn't already failed to be measured this session.
+     */
+    fun needs(mediaId: String, fileSize: Long) = songs[mediaId]?.first != fileSize && unmeasurable[mediaId] != fileSize
+
+    /** Records that a song couldn't be measured, so it isn't decoded again until the app restarts. */
+    @Synchronized
+    fun putUnmeasurable(mediaId: String, fileSize: Long) {
+        unmeasurable[mediaId] = fileSize
+        albumSongChanged(mediaId)
+    }
 
     @Synchronized
     fun put(mediaId: String, fileSize: Long, loudness: Loudness) {
@@ -187,12 +228,7 @@ class LoudnessStore @Inject constructor(@ApplicationContext context: Context) {
         } catch (e: Exception) {
             Log.w(TAG, "Couldn't save a loudness measurement", e)
         }
-        val a = album ?: return
-        if (a.loudness == null && a.tracks.any { it.mediaId == mediaId }) {
-            val together = albumLoudness(a.tracks) ?: return
-            album = PlayingAlbum(a.id, a.tracks, together)
-            Log.i(TAG, "Album ${a.id}: %.1f LUFS, peak %.1f dBFS, gain %+.1f dB".format(together.lufs, together.peakDb, together.gainDb))
-        }
+        albumSongChanged(mediaId)
     }
 
     internal companion object {

@@ -85,6 +85,7 @@ class LoudnessMeterTest {
         assertEquals(-24.5, oneChannel(6, lit = 4)!!, 0.1) // 5.1 back left
         assertEquals(-24.5, oneChannel(8, lit = 7)!!, 0.1) // 7.1 side right
         assertEquals(-24.5, oneChannel(4, lit = 2)!!, 0.1) // quad back left
+        assertEquals(-24.5, oneChannel(7, lit = 6)!!, 0.1) // 6.1 back centre
         assertNull(oneChannel(6, lit = 3)) // 5.1 LFE
         assertNull(oneChannel(8, lit = 3)) // 7.1 LFE
     }

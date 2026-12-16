@@ -28,6 +28,15 @@ data class ReplayGain(
     val isEmpty get() = trackGain == null && albumGain == null
 
     /**
+     * The song's loudness as its track tags give it, for working out an album's. With no peak
+     * known it's taken to be at the ceiling, so the album isn't raised on its account.
+     */
+    val trackLoudness: Loudness?
+        get() = trackGain?.let { gain ->
+            Loudness(REFERENCE_LUFS - gain, trackPeak?.takeIf { it > 0 }?.let { 20 * log10(it) } ?: Loudness.PEAK_CEILING_DB)
+        }
+
+    /**
      * The gain to Refrain's target, using the album's values for [album] when the file has them,
      * and kept below what the peak allows, the same as a measured gain. With no peak known (Opus
      * R128 tags carry none) a song is never raised, since nothing says how far it could go.

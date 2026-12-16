@@ -111,15 +111,14 @@ class LoudnessMeter(sampleRate: Int, private val channels: Int) {
         private const val SURROUND = 1.41
 
         /**
-         * BS.1770 weights, in the order Android's decoders give channels: the left and right
-         * surrounds (back or side) count 1.41x and the LFE channel not at all, as in ffmpeg's
-         * ebur128 filter. Front channels and a back centre count 1x.
+         * BS.1770 weights, in the order Android's decoders give channels: every back and side
+         * channel counts 1.41x and the LFE channel not at all, as in ffmpeg's ebur128 filter.
          */
         internal fun channelWeights(channels: Int): DoubleArray = when (channels) {
             4 -> doubleArrayOf(1.0, 1.0, SURROUND, SURROUND) // quad: FL FR BL BR
             5 -> doubleArrayOf(1.0, 1.0, 1.0, SURROUND, SURROUND) // 5.0: FL FR FC BL BR
             6 -> doubleArrayOf(1.0, 1.0, 1.0, 0.0, SURROUND, SURROUND) // 5.1: FL FR FC LFE BL BR
-            7 -> doubleArrayOf(1.0, 1.0, 1.0, 0.0, SURROUND, SURROUND, 1.0) // 6.1: 5.1 + BC
+            7 -> doubleArrayOf(1.0, 1.0, 1.0, 0.0, SURROUND, SURROUND, SURROUND) // 6.1: 5.1 + BC
             8 -> doubleArrayOf(1.0, 1.0, 1.0, 0.0, SURROUND, SURROUND, SURROUND, SURROUND) // 7.1: 5.1 + SL SR
             else -> DoubleArray(channels) { 1.0 }
         }
