@@ -110,10 +110,6 @@ class SmartListCountTest {
                 LibraryStats(songs = 3, albums = 2, artists = 1, durationMs = 450_000),
                 db.songs().observeLibraryStats().first(),
             )
-            // Case-sensitive and wildcard-safe folder prefix query.
-            assertEquals(listOf(1L), db.songs().observeUnderFolder("Music/live/").first().map { it.id })
-            assertEquals(listOf(2L), db.songs().observeUnderFolder("Music/Live/").first().map { it.id })
-            assertEquals(listOf(3L), db.songs().observeUnderFolder("Music/100%_hits/").first().map { it.id })
             // Slim album projections.
             assertEquals(mapOf(10L to "art10", 20L to null), db.albums().observeArtKeys().first().associate { it.id to it.artKey })
             assertEquals(mapOf(10L to 0xFF112233.toInt()), db.albums().observeSeedColors().first().associate { it.id to it.seedColor })

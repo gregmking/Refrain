@@ -62,7 +62,7 @@ class Crossfader(
         set(value) {
             field = value
             if (value == 0L) cancel()
-            updateLoop()
+            rewait()
         }
 
     internal var state = State.Idle
@@ -79,10 +79,12 @@ class Crossfader(
     private val listener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             if (state != State.Idle) cancel()
+            rewait()
         }
 
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK && state != State.Idle) cancel()
+            rewait()
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -94,6 +96,7 @@ class Crossfader(
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
             // Once fading, the incoming song is already the current one: queue edits don't touch it.
             if (state == State.Ready && !nextIsUnchanged()) cancel()
+            rewait() // the song's length may have become known, or changed
         }
     }
 
@@ -123,11 +126,37 @@ class Crossfader(
         } else if (loop?.isActive != true) {
             loop = scope.launch {
                 while (isActive) {
-                    delay(if (state == State.Fading) FRAME_MS else TICK_MS)
+                    delay(nextTickMs())
                     tick()
                 }
             }
         }
+    }
+
+    /**
+     * Every frame while fading, and every [TICK_MS] near the end of a song. Earlier in the song
+     * there's nothing to do until the next one needs loading, so the loop sleeps until shortly
+     * before then (a seek, a new song, a new length or a new fade length works the wait out again:
+     * see [rewait]).
+     */
+    @VisibleForTesting
+    internal fun nextTickMs(): Long = when (state) {
+        State.Fading -> FRAME_MS
+        State.Ready -> TICK_MS
+        // A length not known yet (TIME_UNSET) would overflow the subtraction: keep checking until it is.
+        State.Idle -> if (main.duration == C.TIME_UNSET) TICK_MS
+            else (remaining() - fadeMs - PREPARE_AHEAD_MS).coerceIn(TICK_MS, MAX_WAIT_MS)
+    }
+
+    /**
+     * The position, the song's length or the fade length changed: a wait under way may now end
+     * too late, so start it again.
+     */
+    private fun rewait() {
+        if (state != State.Idle) return updateLoop()
+        loop?.cancel()
+        loop = null
+        updateLoop()
     }
 
     /**
@@ -231,6 +260,7 @@ class Crossfader(
 
     private companion object {
         const val TICK_MS = 200L
+        const val MAX_WAIT_MS = 10_000L
         const val FRAME_MS = 20L
         const val PREPARE_AHEAD_MS = 3_000L
         const val MIN_FADE_MS = 500L

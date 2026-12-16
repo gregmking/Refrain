@@ -89,6 +89,18 @@ class CrossfaderTest {
     }
 
     @Test
+    fun clockLoop_sleepsUntilShortlyBeforeTheNextSongLoads() {
+        at(1_000)
+        // 10 s song, 2 s fade, loaded 3 s ahead: nothing to do until 5 s in.
+        assertTrue(crossfader.nextTickMs() in 3_500L..4_000L)
+        at(6_000)
+        assertEquals(200L, crossfader.nextTickMs())
+        // A song whose length isn't known yet is checked often, not waited out.
+        val unknown = player().apply { setMediaItem(item("4")) }
+        assertEquals(200L, Crossfader(unknown, TestScope(), ::player, allowed = { true }, handOver = { _, _ -> }).nextTickMs())
+    }
+
+    @Test
     fun nearTheEnd_loadsTheNextSong_silent() {
         at(6_000) // 4 s left: within fade (2 s) + loading time (3 s)
         crossfader.tick()

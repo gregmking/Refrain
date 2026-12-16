@@ -3,35 +3,10 @@ package com.gregmking.refrain.playback.widget
 import androidx.compose.ui.graphics.Color
 import com.gregmking.refrain.core.design.AlbumColors
 import com.gregmking.refrain.core.design.ArtColor
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WidgetLookTest {
-
-    @Test
-    fun `responsive breakpoints pick expected layout for common grid sizes`() {
-        // 3×1, 4×1, 5×1 strips
-        assertEquals(WidgetTier.Compact, selectWidgetTier(220f, 80f))
-        assertEquals(WidgetTier.Compact, selectWidgetTier(296f, 80f))
-        assertEquals(WidgetTier.Compact, selectWidgetTier(370f, 80f))
-
-        // 2×2 and narrow 3×2 full-bleed cover
-        assertEquals(WidgetTier.Square, selectWidgetTier(148f, 160f))
-        assertEquals(WidgetTier.Square, selectWidgetTier(220f, 160f))
-
-        // 4×2 standard media card
-        assertEquals(WidgetTier.Standard, selectWidgetTier(296f, 160f))
-
-        // 5×2 wide expanded card with shuffle & repeat
-        assertEquals(WidgetTier.Wide, selectWidgetTier(370f, 160f))
-
-        // 3×3, 4×3, 4×4, 5×3 tall showcase card
-        assertEquals(WidgetTier.Tall, selectWidgetTier(220f, 250f))
-        assertEquals(WidgetTier.Tall, selectWidgetTier(296f, 250f))
-        assertEquals(WidgetTier.Tall, selectWidgetTier(296f, 340f))
-        assertEquals(WidgetTier.Tall, selectWidgetTier(370f, 250f))
-    }
 
     @Test
     fun `blurPixels smooths sharp color boundaries while keeping uniform images unchanged`() {

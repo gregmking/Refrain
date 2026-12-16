@@ -17,7 +17,7 @@ class SavedQueue(val songIds: List<Long>, val shuffleOrder: IntArray?)
  * main thread.
  */
 @Singleton
-class QueueStore @Inject constructor(@param:ApplicationContext context: Context) {
+class QueueStore @Inject constructor(@ApplicationContext context: Context) {
     private val file = File(context.filesDir, "queue.txt")
 
     fun save(queue: SavedQueue) {

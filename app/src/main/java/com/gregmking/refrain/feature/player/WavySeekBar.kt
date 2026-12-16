@@ -49,10 +49,11 @@ import kotlin.math.sin
 /**
  * Seek bar: a wavy played part that flattens when paused, a tall thin
  * handle, then a flat track. Drag or tap to seek; [onSeek] fires once, on release.
+ * [progress] is read while drawing, so playback ticks redraw the bar without recomposing it.
  */
 @Composable
 fun WavySeekBar(
-    progress: Float,
+    progress: () -> Float,
     playing: Boolean,
     onSeek: (Float) -> Unit,
     valueText: String,
@@ -72,7 +73,7 @@ fun WavySeekBar(
     }
     // The handle widens while held.
     val handleWidth by animateDpAsState(if (dragging != null) 8.dp else 4.dp, Motion.component(), label = "handle")
-    val shown = (dragging ?: progress).coerceIn(0f, 1f)
+    fun shown() = (dragging ?: progress()).coerceIn(0f, 1f)
     // Amplitude and phase are read only while drawing, so the moving wave redraws the bar
     // without recomposing it. The phase only runs while there's a wave to see: paused, the wave
     // flattens and then nothing ticks.
@@ -106,7 +107,7 @@ fun WavySeekBar(
             .semantics {
                 contentDescription = label
                 stateDescription = valueText
-                progressBarRangeInfo = ProgressBarRangeInfo(shown, 0f..1f)
+                progressBarRangeInfo = ProgressBarRangeInfo(shown(), 0f..1f)
                 setProgress { seek(it.coerceIn(0f, 1f)); true }
             }
             .pointerInput(Unit) {
@@ -144,7 +145,7 @@ fun WavySeekBar(
         val gap = 6.dp.toPx()
         val handleW = handleWidth.toPx()
         val cy = size.height / 2
-        val x = shown * size.width
+        val x = shown() * size.width
 
         // Played part: a sine wave travelling right while playing.
         val startX = stroke / 2
