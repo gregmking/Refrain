@@ -1,0 +1,1 @@
+Artist images now use the artist's newest album cover (by latest release year, then most recently added) across the Artists tab, artist headers, search results, and Android Auto. Existing libraries update automatically on launch.
