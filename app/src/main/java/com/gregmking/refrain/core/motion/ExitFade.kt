@@ -1,6 +1,5 @@
 package com.gregmking.refrain.core.motion
 
-import android.annotation.SuppressLint
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloat
@@ -13,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import androidx.navigationevent.NavigationEventTransitionState
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 
 /**
  * Fades out the page you leave, and lets touches through it once it has faded.
@@ -22,9 +23,9 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
  * does its exit fade itself, and once fully faded it clips to nothing, which also takes it
  * out of touch handling, so no page transition ever holds up scrolling or taps.
  *
- * Use this instead of a fadeOut in NavDisplay's transition specs.
+ * Use this instead of a fadeOut in NavDisplay's transition specs. [predictiveFade] is used for a
+ * page leaving under a back swipe, [fade] otherwise.
  */
-@SuppressLint("RestrictedApi") // Transition.isSeeking, below
 @Composable
 fun <T : Any> rememberExitFadeNavEntryDecorator(
     fade: FiniteAnimationSpec<Float>,
@@ -32,11 +33,17 @@ fun <T : Any> rememberExitFadeNavEntryDecorator(
 ): NavEntryDecorator<T> = remember(fade, predictiveFade) {
     NavEntryDecorator { entry ->
         val transition = LocalNavAnimatedContentScope.current.transition
+        val gesture = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher?.transitionState
+        // Chosen once each time the page starts to leave or come back, as NavDisplay chooses its
+        // own transition then, and kept until it settles: a swipe's fade must not change spec
+        // when the finger lifts and NavDisplay plays out the rest. The back gesture state is
+        // NavDisplay's own, read once here on purpose rather than observed.
+        @Suppress("StateFlowValueCalledInComposition")
+        val spec = remember(transition.targetState) {
+            if (gesture?.value is NavigationEventTransitionState.InProgress) predictiveFade else fade
+        }
         val alpha by transition.animateFloat(
-            // A predictive back gesture seeks the transition, so its fade follows the finger.
-            // isSeeking is library-internal but has no public equivalent; the library ships
-            // inside the app, so it can only break at build time, on an update.
-            transitionSpec = { if (transition.isSeeking) predictiveFade else fade },
+            transitionSpec = { spec },
             label = "exit-fade",
         ) { if (it == EnterExitState.PostExit) 0f else 1f }
         Box(

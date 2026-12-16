@@ -5,7 +5,7 @@ package com.gregmking.refrain.feature.player
 import android.app.Activity
 import android.content.ContentUris
 import android.provider.MediaStore
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -65,6 +65,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -148,8 +149,10 @@ import com.gregmking.refrain.feature.lyrics.LyricsViewModel
 import com.gregmking.refrain.navigation.WIDE_WINDOW
 import com.gregmking.refrain.playback.PlayContext
 import com.gregmking.refrain.playback.PlaybackExtras
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * Now Playing: the whole, uncropped album cover framed as a crisp rounded card over a slowly
@@ -206,8 +209,24 @@ fun NowPlayingScreen(
     // Lyrics: looked up only while the lyrics view is open, so nothing about what's playing
     // leaves the phone unless the user asks to see them.
     var showLyrics by rememberSaveable { mutableStateOf(false) }
-    // Back leaves the lyrics for the cover first, rather than closing Now Playing.
-    BackHandler(enabled = showLyrics) { showLyrics = false }
+    // 1 with the lyrics showing, 0 with the cover, and between while one gives way to the other.
+    val lyricsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val lyricsAnim = remember { Animatable(if (showLyrics) 1f else 0f) }
+    LaunchedEffect(showLyrics) { lyricsAnim.animateTo(if (showLyrics) 1f else 0f, lyricsSpec) }
+    val lyricsShown by lyricsAnim.asState()
+    val lyricsScope = rememberCoroutineScope()
+    // Back leaves the lyrics for the cover first, rather than closing Now Playing. A back swipe
+    // plays that change as it goes, so the cover shows where it leads, and a cancelled swipe
+    // brings the lyrics back.
+    PredictiveBackHandler(enabled = showLyrics) { events ->
+        try {
+            events.collect { lyricsAnim.snapTo(1f - Motion.predictiveBackEasing.transform(it.progress)) }
+            showLyrics = false
+        } catch (e: CancellationException) {
+            lyricsScope.launch { lyricsAnim.animateTo(1f, lyricsSpec) }
+            throw e
+        }
+    }
     val lyricsVm: LyricsViewModel = hiltViewModel()
     val lyrics by lyricsVm.state.collectAsStateWithLifecycle()
     LaunchedEffect(showLyrics, songId, metadata.title, metadata.artist) {
@@ -228,9 +247,6 @@ fun NowPlayingScreen(
         }
     }
     var showQueue by rememberSaveable { mutableStateOf(false) }
-    val lyricsShown by animateFloatAsState(
-        if (showLyrics) 1f else 0f, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "lyrics",
-    )
     // Subtle cover breathing: resting slightly smaller and closer to the backdrop while paused,
     // springing back to full presence when playback resumes.
     val isPlaying = !playPause.showPlay

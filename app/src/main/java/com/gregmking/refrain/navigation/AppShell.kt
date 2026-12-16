@@ -7,7 +7,6 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -458,13 +457,15 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
             popTransitionSpec = {
                 fadeIn(effects) togetherWith scaleOut(effects, targetScale = 0.96f)
             },
+            // Android's predictive back design guidance for full-screen pages; see Motion.PredictiveBack.
             predictivePopTransitionSpec = { _ ->
-                fadeIn(tween(PREDICTIVE_MS)) togetherWith
-                    scaleOut(tween(PREDICTIVE_MS), targetScale = 0.9f)
+                val back = Motion.PredictiveBack
+                (fadeIn(back.fadeIn()) + scaleIn(back.scale(), initialScale = back.ENTER_SCALE)) togetherWith
+                    scaleOut(back.scale(), targetScale = back.EXIT_SCALE)
             },
             // The leaving page's fade lives here, so it can let touches through once faded.
             entryDecorators = listOf(
-                rememberExitFadeNavEntryDecorator(fastEffects, tween(PREDICTIVE_MS)),
+                rememberExitFadeNavEntryDecorator(fastEffects, Motion.PredictiveBack.fadeOut()),
                 rememberSaveableStateHolderNavEntryDecorator(),
                 rememberViewModelStoreNavEntryDecorator(),
             ),
@@ -512,7 +513,9 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
         PredictiveBackHandler(enabled = nowPlaying) { events ->
             try {
                 events.collect {
-                    backProgress.snapTo(it.progress)
+                    // Eased, as Android's predictive back guidance asks, for the look; the
+                    // threshold haptic goes by how far the finger actually is.
+                    backProgress.snapTo(Motion.predictiveBackEasing.transform(it.progress))
                     collapseLatch.update(it.progress > COLLAPSE_AT)
                 }
                 nowPlaying = false
@@ -602,8 +605,6 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     }
     }
 }
-
-private const val PREDICTIVE_MS = 300
 
 /** From this width a window counts as wide (Material's "medium" size and up). */
 val WIDE_WINDOW = 600.dp
