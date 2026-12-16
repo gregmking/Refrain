@@ -5,6 +5,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
+import androidx.media3.test.utils.FakeClock
 import androidx.media3.test.utils.FakeMediaSourceFactory
 import androidx.media3.test.utils.TestExoPlayerBuilder
 import androidx.media3.test.utils.robolectric.TestPlayerRunHelper
@@ -36,8 +37,13 @@ class CrossfaderTest {
     private lateinit var first: ExoPlayer
     private lateinit var crossfader: Crossfader
 
+    // One clock for every player, as on a phone: while the test waits for the next song to load,
+    // the playing song can't run on ahead on a clock of its own (and end, calling the fade off)
+    // however the runner schedules the players' threads.
+    private val clock = FakeClock(/* isAutoAdvancing= */ true)
+
     private fun player(): ExoPlayer =
-        TestExoPlayerBuilder(context).setMediaSourceFactory(FakeMediaSourceFactory()).build().also { made += it }
+        TestExoPlayerBuilder(context).setClock(clock).setMediaSourceFactory(FakeMediaSourceFactory()).build().also { made += it }
 
     private fun item(id: String) = MediaItem.Builder().setMediaId(id).setUri("fake://$id").build()
 
