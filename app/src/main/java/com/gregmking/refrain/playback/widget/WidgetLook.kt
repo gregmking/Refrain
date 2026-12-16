@@ -66,10 +66,10 @@ internal object WidgetLooks {
     private val cache = LruCache<String, WidgetLook>(2)
 
     fun load(path: String, dark: Boolean): WidgetLook? {
-        val key = "$path|$dark"
-        cache.get(key)?.let { return it }
         val file = File(path)
         if (!file.exists()) return null
+        val key = "$path|${file.lastModified()}|$dark"
+        cache.get(key)?.let { return it }
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, bounds)

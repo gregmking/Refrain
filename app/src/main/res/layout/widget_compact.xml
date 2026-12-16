@@ -17,6 +17,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="8dp"
@@ -90,27 +91,35 @@
                 android:textSize="12.5sp" />
         </LinearLayout>
 
-        <ImageButton
-            android:id="@+id/widget_play_pause"
-            android:layout_width="46dp"
-            android:layout_height="42dp"
-            android:background="@drawable/widget_play_bg"
-            android:contentDescription="@string/play"
-            android:padding="9dp"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_play_arrow_fill"
-            android:tint="@color/widget_play_fg" />
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:layoutDirection="ltr"
+            android:orientation="horizontal">
 
-        <ImageButton
-            android:id="@+id/widget_next"
-            android:layout_width="40dp"
-            android:layout_height="42dp"
-            android:layout_marginStart="6dp"
-            android:background="@drawable/widget_skip_bg"
-            android:contentDescription="@string/next"
-            android:padding="9dp"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_skip_next_fill"
-            android:tint="@color/widget_icon" />
+            <ImageButton
+                android:id="@+id/widget_play_pause"
+                android:layout_width="46dp"
+                android:layout_height="42dp"
+                android:background="@drawable/widget_play_bg"
+                android:contentDescription="@string/play"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_play_arrow_fill"
+                android:tint="@color/widget_play_fg" />
+
+            <ImageButton
+                android:id="@+id/widget_next"
+                android:layout_width="40dp"
+                android:layout_height="42dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/widget_skip_bg"
+                android:contentDescription="@string/next"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_skip_next_fill"
+                android:tint="@color/widget_icon" />
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>

@@ -208,7 +208,7 @@ fun PlaylistScreen(
             )
             if (editable) {
                 ReorderableItem(reorder, key = t.position) { lifted ->
-                    val lift by animateDpAsState(if (lifted) 8.dp else 0.dp, Motion.component(), label = "lift")
+                    val lift by animateDpAsState(if (lifted) 8.dp else 0.dp, Motion.fade(), label = "lift")
                     val dragScale by animateFloatAsState(if (lifted) 1.02f else 1f, Motion.component(), label = "drag-scale")
                     val topCorner by animateDpAsState(
                         if (lifted || i == 0) 24.dp else 6.dp,
@@ -220,7 +220,9 @@ fun PlaylistScreen(
                         Motion.component(),
                         label = "bottom-corner",
                     )
-                    val shape = RoundedCornerShape(topCorner, topCorner, bottomCorner, bottomCorner)
+                    val topRadius = topCorner.coerceAtLeast(0.dp)
+                    val bottomRadius = bottomCorner.coerceAtLeast(0.dp)
+                    val shape = RoundedCornerShape(topRadius, topRadius, bottomRadius, bottomRadius)
                     val moveUp = stringResource(R.string.move_up)
                     val moveDown = stringResource(R.string.move_down)
                     TrackRow(

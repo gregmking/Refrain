@@ -276,7 +276,7 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
             label(if (upNext.isEmpty()) R.string.nothing_up_next else R.string.up_next)
             itemsIndexed(upNext, key = { _, entry -> entry.key }) { i, entry ->
                 ReorderableItem(reorder, key = entry.key) { dragging ->
-                    val lift by animateDpAsState(if (dragging) 8.dp else 0.dp, Motion.component(), label = "lift")
+                    val lift by animateDpAsState(if (dragging) 8.dp else 0.dp, Motion.fade(), label = "lift")
                     val dragScale by animateFloatAsState(if (dragging) 1.02f else 1f, Motion.component(), label = "drag-scale")
                     val topCorner by animateDpAsState(
                         if (dragging || i == 0) 24.dp else 6.dp,
@@ -288,7 +288,9 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
                         Motion.component(),
                         label = "bottom-corner",
                     )
-                    val shape = RoundedCornerShape(topCorner, topCorner, bottomCorner, bottomCorner)
+                    val topRadius = topCorner.coerceAtLeast(0.dp)
+                    val bottomRadius = bottomCorner.coerceAtLeast(0.dp)
+                    val shape = RoundedCornerShape(topRadius, topRadius, bottomRadius, bottomRadius)
                     val swipe = rememberSwipeToDismissBoxState()
                     val willDismiss = swipe.targetValue != SwipeToDismissBoxValue.Settled
                     val dismissLatch = remember(haptics) { ThresholdLatch { haptics.threshold() } }

@@ -206,10 +206,16 @@ class RefrainWidget : AppWidgetProvider() {
                 WidgetTier.Tall -> R.layout.widget_tall
             }
             return RemoteViews(context.packageName, layoutId).apply {
+                val hasSong = !state.title.isNullOrBlank()
                 val title = state.title?.takeIf { it.isNotBlank() } ?: context.getString(R.string.widget_empty_title)
-                val subtitle = state.artist?.takeIf { it.isNotBlank() } ?: context.getString(R.string.widget_empty_subtitle)
+                val subtitle = if (hasSong) state.artist?.takeIf { it.isNotBlank() } else context.getString(R.string.widget_empty_subtitle)
                 setTextViewText(R.id.widget_title, title)
-                setTextViewText(R.id.widget_subtitle, subtitle)
+                if (subtitle != null) {
+                    setTextViewText(R.id.widget_subtitle, subtitle)
+                    setViewVisibility(R.id.widget_subtitle, View.VISIBLE)
+                } else {
+                    setViewVisibility(R.id.widget_subtitle, View.GONE)
+                }
 
                 val palette = look?.palette
                 val isSquare = tier == WidgetTier.Square
@@ -400,7 +406,8 @@ class RefrainWidget : AppWidgetProvider() {
                 setColorStateList(
                     viewId,
                     "setBackgroundTintList",
-                    ColorStateList.valueOf(if (active) palette.modeOnBg else Color.TRANSPARENT),
+                    // widget_mode_off_bg uses an @android:id/mask-only ripple: keep mask opaque so tap ripples show.
+                    ColorStateList.valueOf(if (active) palette.modeOnBg else Color.WHITE),
                 )
                 setColorStateList(
                     viewId,
@@ -412,7 +419,7 @@ class RefrainWidget : AppWidgetProvider() {
                     setColorStateList(viewId, "setBackgroundTintList", R.color.widget_mode_on_bg)
                     setColorStateList(viewId, "setImageTintList", R.color.widget_liked)
                 } else {
-                    setColorStateList(viewId, "setBackgroundTintList", ColorStateList.valueOf(Color.TRANSPARENT))
+                    setColorStateList(viewId, "setBackgroundTintList", ColorStateList.valueOf(Color.WHITE))
                     setColorStateList(viewId, "setImageTintList", R.color.widget_secondary_text)
                 }
             }

@@ -65,7 +65,8 @@ fun VolumeSlider(modifier: Modifier = Modifier) {
 
     val haptics = rememberHaptics()
     var dragging by remember { mutableStateOf<Float?>(null) }
-    val animatedVolume by animateFloatAsState(volume.toFloat(), Motion.component(), label = "volume")
+    // Critically damped so pressing hardware Volume Down to mute never bounces off zero.
+    val animatedVolume by animateFloatAsState(volume.toFloat(), Motion.fade(), label = "volume")
     val volumeIcon = when {
         volume <= min -> AppIcons.VolumeOff
         (volume - min).toFloat() / (max - min) >= 0.5f -> AppIcons.VolumeUp
@@ -91,7 +92,7 @@ fun VolumeSlider(modifier: Modifier = Modifier) {
         val label = stringResource(R.string.volume)
         val c = MaterialTheme.colorScheme
         Slider(
-            value = dragging ?: animatedVolume,
+            value = (dragging ?: animatedVolume).coerceIn(min.toFloat(), max.toFloat()),
             onValueChange = { value ->
                 dragging = value
                 val step = value.roundToInt()

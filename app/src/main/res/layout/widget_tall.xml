@@ -118,9 +118,11 @@
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/widget_transport"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
+            android:layoutDirection="ltr"
             android:orientation="horizontal">
 
             <ImageButton

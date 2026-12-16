@@ -107,6 +107,7 @@ class PlaybackService : MediaLibraryService() {
     /** Measures upcoming songs while normalization is on; one song at a time, in the background. */
     private var measuring: Job? = null
     private val measureDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val widgetDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     /** Whether the current song's listen is in the history yet; a repeat starts a new one. */
     private var playCounted = false
@@ -681,7 +682,7 @@ class PlaybackService : MediaLibraryService() {
     /** Pushes the current track, play state and liked state to any pinned home-screen widgets. */
     private fun updateWidget(playing: Boolean = player.isPlaying) {
         val state = currentWidgetState(playing)
-        scope.launch(Dispatchers.IO) { RefrainWidget.updateAll(this@PlaybackService, state) }
+        scope.launch(widgetDispatcher) { RefrainWidget.updateAll(this@PlaybackService, state) }
     }
 
     private fun currentWidgetState(playing: Boolean): WidgetState {
