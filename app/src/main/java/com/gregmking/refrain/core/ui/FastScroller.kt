@@ -1,5 +1,6 @@
 package com.gregmking.refrain.core.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
@@ -8,6 +9,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -142,7 +144,18 @@ fun FastScroller(
                 modifier = Modifier.size(64.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text(shownLabel, style = MaterialTheme.typography.headlineMedium)
+                    val fade = Motion.fade<Float>()
+                    val pop = Motion.component<Float>()
+                    AnimatedContent(
+                        targetState = shownLabel,
+                        transitionSpec = {
+                            (fadeIn(fade) + scaleIn(pop, initialScale = 0.78f))
+                                .togetherWith(fadeOut(fade) + scaleOut(fade, targetScale = 0.78f))
+                        },
+                        label = "fast-scroll-letter",
+                    ) { letter ->
+                        Text(letter, style = MaterialTheme.typography.headlineMedium)
+                    }
                 }
             }
         }

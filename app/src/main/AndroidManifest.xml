@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Pixel primitive haptic compositions (magnetic detach, like); honors USAGE_TOUCH system setting. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Equalizer apps, including the system's, so Now Playing and Settings can offer them. -->
     <queries>

@@ -3,7 +3,6 @@ package com.gregmking.refrain.feature.player
 import android.os.Bundle
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,11 +28,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -47,7 +42,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.findRootCoordinates
@@ -76,11 +70,12 @@ import androidx.media3.session.SessionCommand
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.motion.Motion
-import com.gregmking.refrain.core.motion.ThresholdLatch
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.LocalLikedIds
+import com.gregmking.refrain.core.ui.MagneticSwipeRow
 import com.gregmking.refrain.core.ui.MediaRow
-import com.gregmking.refrain.core.ui.SegmentGap
+import com.gregmking.refrain.core.ui.rememberMagneticStackState
+import com.gregmking.refrain.core.ui.rememberStackRowShape
 import com.gregmking.refrain.feature.playlists.PlaylistNameDialog
 import com.gregmking.refrain.playback.Commands
 import com.gregmking.refrain.playback.QueueArgs
@@ -182,12 +177,14 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
     }
 
     val listState = rememberLazyListState()
+    val stack = rememberMagneticStackState()
     val reorder = rememberReorderableLazyListState(listState) { from, to ->
         val a = upNext.indexOfFirst { it.key == from.key }
         val b = upNext.indexOfFirst { it.key == to.key }
         if (a >= 0 && b >= 0 && a != b) {
             haptics.scrubTick()
             upNext = upNext.toMutableList().apply { add(b, removeAt(a)) }
+            stack.reorderingIndex = b
         }
     }
 
@@ -278,59 +275,17 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
                 ReorderableItem(reorder, key = entry.key) { dragging ->
                     val lift by animateDpAsState(if (dragging) 8.dp else 0.dp, Motion.fade(), label = "lift")
                     val dragScale by animateFloatAsState(if (dragging) 1.02f else 1f, Motion.component(), label = "drag-scale")
-                    val topCorner by animateDpAsState(
-                        if (dragging || i == 0) 24.dp else 6.dp,
-                        Motion.component(),
-                        label = "top-corner",
-                    )
-                    val bottomCorner by animateDpAsState(
-                        if (dragging || i == upNext.lastIndex) 24.dp else 6.dp,
-                        Motion.component(),
-                        label = "bottom-corner",
-                    )
-                    val topRadius = topCorner.coerceAtLeast(0.dp)
-                    val bottomRadius = bottomCorner.coerceAtLeast(0.dp)
-                    val shape = RoundedCornerShape(topRadius, topRadius, bottomRadius, bottomRadius)
-                    val swipe = rememberSwipeToDismissBoxState()
-                    val willDismiss = swipe.targetValue != SwipeToDismissBoxValue.Settled
-                    val dismissLatch = remember(haptics) { ThresholdLatch { haptics.threshold() } }
-                    LaunchedEffect(willDismiss) { dismissLatch.update(willDismiss) }
-                    val dismissIconScale by animateFloatAsState(
-                        if (willDismiss) 1.15f else 0.82f,
-                        Motion.component(),
-                        label = "dismiss-icon",
-                    )
+                    val shape = rememberStackRowShape(stack, i, upNext.size)
                     val moveUp = stringResource(R.string.move_up)
                     val moveDown = stringResource(R.string.move_down)
                     val removeLabel = stringResource(R.string.remove_from_queue)
-                    SwipeToDismissBox(
-                        state = swipe,
+                    MagneticSwipeRow(
+                        stack = stack,
+                        index = i,
+                        shape = shape,
+                        dismissIcon = AppIcons.RemoveFromQueue,
                         onDismiss = { remove(entry) },
-                        backgroundContent = {
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .padding(bottom = SegmentGap)
-                                    .clip(shape)
-                                    .background(MaterialTheme.colorScheme.errorContainer)
-                                    .padding(horizontal = 24.dp),
-                                contentAlignment = if (swipe.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
-                                    Alignment.CenterEnd
-                                } else {
-                                    Alignment.CenterStart
-                                },
-                            ) {
-                                Icon(
-                                    painterResource(AppIcons.RemoveFromQueue),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.graphicsLayer {
-                                        scaleX = dismissIconScale
-                                        scaleY = dismissIconScale
-                                    },
-                                )
-                            }
-                        },
+                        enabled = !dragging,
                         modifier = Modifier.semantics {
                             customActions = listOfNotNull(
                                 CustomAccessibilityAction(moveUp) { move(i, i - 1); true }.takeIf { i > 0 },
@@ -353,14 +308,19 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
                                     scaleX = dragScale
                                     scaleY = dragScale
                                 }
-                                .shadow(lift, shape),
+                                .shadow(lift.coerceAtLeast(0.dp), shape),
                             action = {
                                 Box(
                                     Modifier
                                         .size(48.dp) // the minimum touch target
                                         .draggableHandle(
-                                            onDragStarted = { dragFrom = position(entry); haptics.threshold() },
+                                            onDragStarted = {
+                                                dragFrom = position(entry)
+                                                stack.reorderingIndex = dragFrom
+                                                haptics.threshold()
+                                            },
                                             onDragStopped = {
+                                                stack.reorderingIndex = -1
                                                 move(dragFrom, position(entry))
                                                 dragFrom = -1
                                                 haptics.release()

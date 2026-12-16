@@ -1,17 +1,69 @@
 package com.gregmking.refrain.core.haptics
 
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 
 /**
  * The app's haptic vocabulary. Screens call these by meaning, never raw constants,
  * so the mapping lives in exactly one place.
- * All of these respect the system "Touch feedback" setting.
+ *
+ * Standard interactions use Compose [HapticFeedbackType]. Three signature moments
+ * ([detach], [reattach], [like]) use Pixel-grade [VibrationEffect.Composition] primitives
+ * with [VibrationAttributes.USAGE_TOUCH] (which honors Android 13+'s system "Touch feedback"
+ * setting natively) and fall back cleanly to standard haptics when unsupported (never firing both).
  */
-class Haptics(private val feedback: HapticFeedback) {
+class Haptics(
+    private val feedback: HapticFeedback,
+    private val vibrator: Vibrator? = null,
+) {
+    private val detachEffect: VibrationEffect? = vibrator
+        ?.takeIf {
+            it.hasVibrator() && it.areAllPrimitivesSupported(
+                VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+                VibrationEffect.Composition.PRIMITIVE_CLICK,
+            )
+        }
+        ?.let {
+            VibrationEffect.startComposition()
+                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.40f)
+                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.80f, 10)
+                .compose()
+        }
+
+    private val reattachEffect: VibrationEffect? = vibrator
+        ?.takeIf {
+            it.hasVibrator() && it.areAllPrimitivesSupported(
+                VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+            )
+        }
+        ?.let {
+            VibrationEffect.startComposition()
+                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.45f)
+                .compose()
+        }
+
+    private val likeEffect: VibrationEffect? = vibrator
+        ?.takeIf {
+            it.hasVibrator() && it.areAllPrimitivesSupported(
+                VibrationEffect.Composition.PRIMITIVE_QUICK_RISE,
+                VibrationEffect.Composition.PRIMITIVE_TICK,
+            )
+        }
+        ?.let {
+            VibrationEffect.startComposition()
+                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.35f)
+                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.65f, 15)
+                .compose()
+        }
+
     /** A button press: play/pause, skip, Play and Shuffle. */
     fun press() = feedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
 
@@ -32,15 +84,50 @@ class Haptics(private val feedback: HapticFeedback) {
     /** A drag crossed the point where releasing will commit it. */
     fun threshold() = feedback.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
 
+    /** Magnetic detach: a swiped card broke free from its neighbours. */
+    fun detach() {
+        if (!playSignature(detachEffect)) threshold()
+    }
+
+    /** Magnetic re-attach: a detached card pulled back into its stack. */
+    fun reattach() {
+        if (!playSignature(reattachEffect)) tick()
+    }
+
+    /** Liking a song: a short rising pop synced with the heart fill. */
+    fun like() {
+        if (!playSignature(likeEffect)) toggle(true)
+    }
+
     /** Something finished successfully (permission granted, scan complete). */
     fun confirm() = feedback.performHapticFeedback(HapticFeedbackType.Confirm)
 
     /** The action can't happen (no next song). */
     fun reject() = feedback.performHapticFeedback(HapticFeedbackType.Reject)
+
+    /** Plays [effect] if supported; returns false to trigger the standard fallback. */
+    private fun playSignature(effect: VibrationEffect?): Boolean {
+        val v = vibrator ?: return false
+        if (effect == null) return false
+        return runCatching {
+            v.vibrate(effect, TOUCH_ATTRIBUTES)
+            true
+        }.getOrDefault(false)
+    }
+
+    private companion object {
+        val TOUCH_ATTRIBUTES: VibrationAttributes = VibrationAttributes.Builder()
+            .setUsage(VibrationAttributes.USAGE_TOUCH)
+            .build()
+    }
 }
 
 @Composable
 fun rememberHaptics(): Haptics {
     val feedback = LocalHapticFeedback.current
-    return remember(feedback) { Haptics(feedback) }
+    val context = LocalContext.current.applicationContext
+    return remember(feedback, context) {
+        val vibrator = context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+        Haptics(feedback = feedback, vibrator = vibrator)
+    }
 }

@@ -1,5 +1,9 @@
 package com.gregmking.refrain.core.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,11 +21,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -31,7 +37,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.gregmking.refrain.R
+import com.gregmking.refrain.core.design.isDark
 import com.gregmking.refrain.core.design.listItem
+import com.gregmking.refrain.core.motion.Motion
 import java.io.File
 
 /**
@@ -71,9 +79,20 @@ fun MediaRow(
         nowPlayingLabel.takeIf { current },
         likedLabel.takeIf { liked },
     ).joinToString(", ")
+    val c = MaterialTheme.colorScheme
+    val rowColor by animateColorAsState(
+        if (current) lerp(c.listItem, c.primaryContainer, if (c.isDark) 0.24f else 0.30f) else c.listItem,
+        Motion.fade(),
+        label = "row-bg",
+    )
+    val resolvedTitleColor by animateColorAsState(
+        if (current) c.primary else titleColor,
+        Motion.fade(),
+        label = "row-title",
+    )
     Surface(
         shape = shape,
-        color = MaterialTheme.colorScheme.listItem,
+        color = rowColor,
         modifier = modifier
             .fillMaxWidth()
             .padding(bottom = SegmentGap),
@@ -95,12 +114,18 @@ fun MediaRow(
         ) {
             leading?.invoke()
             if (showArt) {
-                val shape = if (circleArt) CircleShape else RoundedCornerShape(if (artSize < 52.dp) 10.dp else 12.dp)
+                val artShape = if (circleArt) CircleShape else RoundedCornerShape(if (artSize < 52.dp) 10.dp else 12.dp)
                 Box(contentAlignment = Alignment.Center) {
-                    CoverArt(art, shape, artSize)
-                    if (current) {
-                        Box(Modifier.size(artSize).clip(shape).background(Color.Black.copy(alpha = 0.45f)))
-                        NowPlayingBars(playing, Color.White, size = artSize * 0.4f)
+                    CoverArt(art, artShape, artSize)
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = current,
+                        enter = fadeIn(Motion.fade()),
+                        exit = fadeOut(Motion.fade()),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(artSize).clip(artShape).background(Color.Black.copy(alpha = 0.45f)))
+                            NowPlayingBars(playing, Color.White, size = artSize * 0.4f)
+                        }
                     }
                 }
             }
@@ -108,7 +133,7 @@ fun MediaRow(
                 Text(
                     title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (current) MaterialTheme.colorScheme.primary else titleColor,
+                    color = resolvedTitleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

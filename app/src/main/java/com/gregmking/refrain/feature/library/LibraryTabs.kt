@@ -1,6 +1,8 @@
 package com.gregmking.refrain.feature.library
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -26,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -269,7 +272,7 @@ fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSearch: () -> Unit,
     }
 }
 
-/** Album grid tile. */
+/** Album grid tile with a subtle spring press scale. */
 @Composable
 private fun AlbumTile(
     art: File?,
@@ -279,10 +282,26 @@ private fun AlbumTile(
     onLongClick: () -> Unit,
     onClick: () -> Unit,
 ) {
-    Surface(color = androidx.compose.ui.graphics.Color.Transparent, shape = RoundedCornerShape(20.dp), modifier = modifier) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, Motion.component(), label = "tile-scale")
+    Surface(
+        color = androidx.compose.ui.graphics.Color.Transparent,
+        shape = RoundedCornerShape(20.dp),
+        modifier = modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        },
+    ) {
         Column(
             Modifier
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = stringResource(R.string.more_options))
+                .combinedClickable(
+                    interactionSource = source,
+                    indication = LocalIndication.current,
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                    onLongClickLabel = stringResource(R.string.more_options),
+                )
                 .padding(bottom = 20.dp),
         ) {
             BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f)) {

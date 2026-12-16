@@ -7,12 +7,18 @@ import android.content.ContentUris
 import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -57,7 +63,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -214,6 +219,11 @@ fun NowPlayingScreen(
     val lyricsShown by animateFloatAsState(
         if (showLyrics) 1f else 0f, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "lyrics",
     )
+    // Subtle cover breathing: resting slightly smaller and closer to the backdrop while paused,
+    // springing back to full presence when playback resumes.
+    val isPlaying = !playPause.showPlay
+    val coverScale by animateFloatAsState(if (isPlaying) 1f else 0.94f, Motion.surface(), label = "cover-scale")
+    val coverShadow by animateFloatAsState(if (isPlaying) 1f else 0.45f, Motion.fade(), label = "cover-shadow")
 
     // With lyrics showing, the whole page sits under the page-colored scrim, so the status bar
     // icons follow the page.
@@ -375,13 +385,31 @@ fun NowPlayingScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(Modifier.weight(1f)) {
-                // Single-line marquee keeps the controls height constant across every song, so the
-                // cover never resizes or jumps when moving between short and long titles. A soft
-                // trailing-edge fade prevents long titles from hard-clipping beside the like button.
-                key(songId) {
+            // Single-line marquee keeps the controls height constant across every song, so the
+            // cover never resizes or jumps when moving between short and long titles. AnimatedContent
+            // keyed on songId both resets marquee and syncs typography smoothly with the cover fade.
+            val titleFade = Motion.fade<Float>()
+            val titleSlide = Motion.color<IntOffset>()
+            val heading = TrackHeading(
+                songId = songId,
+                title = metadata.title?.toString().orEmpty(),
+                artist = metadata.artist?.toString().orEmpty(),
+                artistId = metadata.artistId,
+            )
+            AnimatedContent(
+                targetState = heading,
+                contentKey = { it.songId },
+                transitionSpec = {
+                    (fadeIn(titleFade) + slideInVertically(titleSlide) { it / 8 })
+                        .togetherWith(fadeOut(titleFade))
+                        .using(SizeTransform(clip = false))
+                },
+                label = "track-heading",
+                modifier = Modifier.weight(1f),
+            ) { shown ->
+                Column(Modifier.fillMaxWidth()) {
                     Text(
-                        metadata.title?.toString().orEmpty(),
+                        shown.title,
                         style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp),
                         maxLines = 1,
                         softWrap = false,
@@ -412,15 +440,14 @@ fun NowPlayingScreen(
                                 repeatDelayMillis = MARQUEE_DELAY_MS,
                             ),
                     )
+                    Text(
+                        shown.artist,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp),
+                        color = c.primary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = if (shown.artistId != null) Modifier.clickable(role = Role.Button) { onArtist(shown.artistId) } else Modifier,
+                    )
                 }
-                val artistId = metadata.artistId
-                Text(
-                    metadata.artist?.toString().orEmpty(),
-                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp),
-                    color = c.primary,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = if (artistId != null) Modifier.clickable(role = Role.Button) { onArtist(artistId) } else Modifier,
-                )
             }
             // A file opened from another app isn't in the library: nothing to like.
             if (songId?.toLongOrNull() != null) LikeButton(songId.toLongOrNull(), tint = c.onSurfaceVariant)
@@ -541,7 +568,17 @@ fun NowPlayingScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().padding(24.dp), contentAlignment = Alignment.Center) {
-                artPane(minOf(maxWidth, maxHeight), RoundedCornerShape(28.dp), 0.dp, true, Modifier)
+                artPane(
+                    minOf(maxWidth, maxHeight),
+                    RoundedCornerShape(28.dp),
+                    0.dp,
+                    true,
+                    Modifier.graphicsLayer {
+                        val s = 1f - (1f - coverScale) * (1f - lyricsShown)
+                        scaleX = s
+                        scaleY = s
+                    },
+                )
             }
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
                 val wideScroll = rememberScrollState()
@@ -631,9 +668,13 @@ fun NowPlayingScreen(
                             artPane(
                                 side,
                                 RoundedCornerShape(CARD_CORNER),
-                                CARD_ELEVATION * (1f - lyricsShown),
+                                CARD_ELEVATION * (1f - lyricsShown) * coverShadow,
                                 false,
-                                Modifier.graphicsLayer { alpha = 1f - lyricsShown },
+                                Modifier.graphicsLayer {
+                                    alpha = 1f - lyricsShown
+                                    scaleX = coverScale
+                                    scaleY = coverScale
+                                },
                             )
                         }
                         if (lyricsShown > 0f) {
@@ -670,6 +711,9 @@ fun NowPlayingScreen(
     }
     }
 }
+
+/** Snapshot of the title & artist block so AnimatedContent crossfades cleanly on track changes. */
+private data class TrackHeading(val songId: String?, val title: String, val artist: String, val artistId: Long?)
 
 /** How strongly the page color covers the backdrop while lyrics show, and blur in wide mode. */
 private const val LYRICS_SCRIM = 0.84f

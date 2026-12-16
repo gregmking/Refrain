@@ -118,6 +118,15 @@ class PlaylistViewModel @AssistedInject constructor(
     /** Saves a drag: [positions] are the shown tracks' stored positions, in their new order. */
     fun setOrder(positions: List<Int>) = viewModelScope.launch { userData.reorderPlaylist(id, positions) }
 
+    /** Removes the track at [position]; [then] receives the removed song id for [undoRemove]. */
+    fun remove(position: Int, then: (Long) -> Unit) = viewModelScope.launch {
+        userData.removeFromPlaylist(id, position)?.let(then)
+    }
+
+    fun undoRemove(position: Int, songId: Long) = viewModelScope.launch {
+        userData.insertIntoPlaylist(id, position, songId)
+    }
+
     private fun <T> Flow<T>.state(initial: T) = stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
 
     @AssistedFactory interface Factory { fun create(id: Long): PlaylistViewModel }
