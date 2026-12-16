@@ -186,6 +186,35 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun from9_repicksArtistArtFromTheNewestAlbum() {
+        createFromSchema(9) { db ->
+            db.execSQL(
+                "INSERT INTO song (id, uri, folderKey, relativePath, fileName, dateModified, dateAdded, size, title, sortTitle, " +
+                    "artist, album, durationMs, albumId, artistId) VALUES " +
+                    "(7, 'content://media/7', 'Music', 'Music/', 'a.flac', 0, 100, 0, 'Old song', 'old song', 'Artist', 'Debut', 0, 1, 4), " +
+                    "(8, 'content://media/8', 'Music', 'Music/', 'b.flac', 0, 200, 0, 'New song', 'new song', 'Artist', 'Latest', 0, 2, 4)",
+            )
+            db.execSQL(
+                "INSERT INTO album (id, title, sortTitle, artistId, artistName, year, songCount, durationMs, artKey) VALUES " +
+                    "(1, 'Debut', 'debut', 4, 'Artist', 2005, 1, 0, 'debut'), (2, 'Latest', 'latest', 4, 'Artist', 2021, 1, 0, 'latest')",
+            )
+            // Picked by the old rule: the earliest album.
+            db.execSQL("INSERT INTO artist (id, name, sortName, albumCount, songCount, artKey) VALUES (4, 'Artist', 'artist', 2, 2, 'debut')")
+        }
+
+        val room = Room.databaseBuilder(context, RefrainDatabase::class.java, name)
+            .addMigrations(*RefrainDatabase.MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val db = room.openHelper.writableDatabase // migrates and validates
+            db.query("SELECT artKey FROM artist WHERE id = 4").use { c -> c.moveToFirst(); assertEquals("latest", c.getString(0)) }
+        } finally {
+            room.close()
+        }
+    }
+
     /** The database exactly as [version] created it, from its exported schema, then [fill]. */
     private fun createFromSchema(version: Int, fill: (SQLiteDatabase) -> Unit) {
         val schema = JSONObject(File("schemas/${RefrainDatabase::class.java.name}/$version.json").readText())

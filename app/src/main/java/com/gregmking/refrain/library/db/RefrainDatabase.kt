@@ -17,7 +17,7 @@ import com.gregmking.refrain.library.model.TagNormalizer
     // and artists are a cache of the device's music, so a migration may just recreate those
     // tables and let the next scan refill them, but it must keep the folders table and the
     // tables in UserData.kt: those are the user's choices.
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class RefrainDatabase : RoomDatabase() {
@@ -93,7 +93,17 @@ abstract class RefrainDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+        /**
+         * 10: artist art is the newest album's cover instead of the earliest's. No schema change;
+         * re-picks the stored art now, since the next scan only does it if the library changed.
+         */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(REFRESH_ARTIST_ART)
+            }
+        }
+
+        val MIGRATIONS = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
     }
 
     abstract fun folders(): FolderDao
