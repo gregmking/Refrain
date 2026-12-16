@@ -152,14 +152,25 @@ interface ArtistDao {
     @Query("DELETE FROM artist") suspend fun deleteAll()
     @Upsert suspend fun upsertAll(artists: List<ArtistEntity>)
 
-    /** Artist art = cover of their earliest album that has one. */
-    @Query(
-        """UPDATE artist SET artKey = (
-             SELECT a.artKey FROM album a WHERE a.artistId = artist.id AND a.artKey IS NOT NULL
-             ORDER BY a.year IS NULL, a.year, a.sortTitle LIMIT 1)""",
-    )
+    /** See [REFRESH_ARTIST_ART]. */
+    @Query(REFRESH_ARTIST_ART)
     suspend fun refreshArt()
 }
+
+/**
+ * Artist art = cover of their newest album that has one: the latest release year, then the album
+ * added to the phone most recently, then by title. Albums without a year come last, so an artist
+ * with no years at all gets the cover they added last. The scanner runs this after every change
+ * to the library and whenever album art arrives, so a newer album's cover takes over as soon as
+ * it's extracted. Also run once by MIGRATION_9_10 to update art picked by the old rule.
+ */
+internal const val REFRESH_ARTIST_ART =
+    """UPDATE artist SET artKey = (
+         SELECT a.artKey FROM album a WHERE a.artistId = artist.id AND a.artKey IS NOT NULL
+         ORDER BY a.year IS NULL, a.year DESC,
+                  (SELECT MAX(s.dateAdded) FROM song s WHERE s.albumId = a.id) DESC,
+                  a.sortTitle
+         LIMIT 1)"""
 
 @Dao
 interface SearchDao {
