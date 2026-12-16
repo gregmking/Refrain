@@ -12,7 +12,7 @@ import kotlin.math.tan
  * -70 LUFS and a relative gate 10 LU below. Feed it interleaved float samples in [-1, 1].
  */
 class LoudnessMeter(sampleRate: Int, private val channels: Int) {
-    private val weights = DoubleArray(channels) { channelWeight(it, channels) }
+    private val weights = channelWeights(channels)
     private val shelf = Array(channels) { Biquad.highShelf(sampleRate) }
     private val highPass = Array(channels) { Biquad.highPass(sampleRate) }
 
@@ -108,12 +108,20 @@ class LoudnessMeter(sampleRate: Int, private val channels: Int) {
         fun lufs(energy: Double) = -0.691 + 10 * log10(energy)
         private fun energy(lufs: Double) = 10.0.pow((lufs + 0.691) / 10)
 
-        /** BS.1770 weights: surround channels count 1.41x, the LFE channel not at all (5.1 order L R C LFE Ls Rs). */
-        private fun channelWeight(index: Int, channels: Int): Double = when {
-            channels < 5 -> 1.0
-            channels == 6 && index == 3 -> 0.0
-            index >= 4 -> 1.41
-            else -> 1.0
+        private const val SURROUND = 1.41
+
+        /**
+         * BS.1770 weights, in the order Android's decoders give channels: the left and right
+         * surrounds (back or side) count 1.41x and the LFE channel not at all, as in ffmpeg's
+         * ebur128 filter. Front channels and a back centre count 1x.
+         */
+        internal fun channelWeights(channels: Int): DoubleArray = when (channels) {
+            4 -> doubleArrayOf(1.0, 1.0, SURROUND, SURROUND) // quad: FL FR BL BR
+            5 -> doubleArrayOf(1.0, 1.0, 1.0, SURROUND, SURROUND) // 5.0: FL FR FC BL BR
+            6 -> doubleArrayOf(1.0, 1.0, 1.0, 0.0, SURROUND, SURROUND) // 5.1: FL FR FC LFE BL BR
+            7 -> doubleArrayOf(1.0, 1.0, 1.0, 0.0, SURROUND, SURROUND, 1.0) // 6.1: 5.1 + BC
+            8 -> doubleArrayOf(1.0, 1.0, 1.0, 0.0, SURROUND, SURROUND, SURROUND, SURROUND) // 7.1: 5.1 + SL SR
+            else -> DoubleArray(channels) { 1.0 }
         }
 
         /** dBFS of a linear peak. */

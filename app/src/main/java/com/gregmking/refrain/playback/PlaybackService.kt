@@ -56,6 +56,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlin.random.Random
 
@@ -107,6 +108,13 @@ class PlaybackService : MediaLibraryService() {
     /** Measures upcoming songs while normalization is on; one song at a time, in the background. */
     private var measuring: Job? = null
     private val measureDispatcher = Dispatchers.IO.limitedParallelism(1)
+
+    /**
+     * Files whose tags couldn't be read ("t:") or that couldn't be measured ("m:") this session,
+     * by id and size: silent or very short songs, unreadable files, a decoder that stalled. Not
+     * tried again until the app restarts, rather than decoded again at every song change.
+     */
+    private val unreadable = ConcurrentHashMap.newKeySet<String>()
     private val widgetDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     /** Whether the current song's listen is in the history yet; a repeat starts a new one. */
@@ -449,15 +457,23 @@ class PlaybackService : MediaLibraryService() {
                 // The same size the player looks gains up by (see NormalizationProcessor).
                 val size = item.mediaMetadata.extras?.getLong(PlaybackExtras.FILE_SIZE)?.takeIf { it > 0 }
                     ?: analyzer.fileSize(uri) ?: continue
-                if (loudness.needsTags(item.mediaId, size)) {
-                    replayGain.read(uri)?.let { rg ->
+                val key = "${item.mediaId}@$size"
+                if (loudness.needsTags(item.mediaId, size) && "t:$key" !in unreadable) {
+                    val rg = replayGain.read(uri)
+                    if (rg == null) {
+                        unreadable += "t:$key"
+                    } else {
                         loudness.putTags(item.mediaId, size, rg)
                         if (!rg.isEmpty) Log.i("Loudness", "Song ${item.mediaId}: ReplayGain $rg")
                     }
                 }
-                if (loudness.hasTagGain(item.mediaId) || !loudness.needs(item.mediaId, size)) continue
+                if (loudness.hasTagGain(item.mediaId) || !loudness.needs(item.mediaId, size) || "m:$key" in unreadable) continue
                 val started = SystemClock.elapsedRealtime()
-                val measured = analyzer.measure(uri) ?: continue
+                val measured = analyzer.measure(uri)
+                if (measured == null) {
+                    unreadable += "m:$key"
+                    continue
+                }
                 loudness.put(item.mediaId, size, measured)
                 Log.i(
                     "Loudness",
