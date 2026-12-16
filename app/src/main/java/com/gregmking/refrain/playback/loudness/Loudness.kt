@@ -9,6 +9,7 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.log10
 import kotlin.math.pow
 
 /** A song's measured loudness and peak, and the one fixed gain that evens it out. */
@@ -25,8 +26,29 @@ data class Loudness(val lufs: Double, val peakDb: Double) {
 
         /** Leaves 1 dB for the peaks between samples that a sample peak doesn't see. */
         const val PEAK_CEILING_DB = -1.0
+
+        /**
+         * Several songs heard one after another, as one: their energy averaged by duration (each
+         * song's loudness standing in for its gated energy, the usual way album gain is made from
+         * track measurements) and the loudest peak. Equal weights if any duration is unknown.
+         */
+        fun combined(parts: List<Pair<Loudness, Long?>>): Loudness? {
+            if (parts.isEmpty()) return null
+            val weighted = parts.all { (_, ms) -> ms != null && ms > 0 }
+            var energy = 0.0
+            var weight = 0.0
+            for ((l, ms) in parts) {
+                val w = if (weighted) ms!!.toDouble() else 1.0
+                energy += w * 10.0.pow(l.lufs / 10)
+                weight += w
+            }
+            return Loudness(10 * log10(energy / weight), parts.maxOf { it.first.peakDb })
+        }
     }
 }
+
+/** A song of the album playing in order: its id, file size (null if unknown) and length. */
+data class AlbumTrack(val mediaId: String, val fileSize: Long?, val durationMs: Long?)
 
 /**
  * Each song's loudness, kept in small files so every song is looked at once, plus whether
@@ -50,7 +72,12 @@ class LoudnessStore @Inject constructor(@ApplicationContext context: Context) {
      * loud and quiet tracks. Anything else (shuffle, a playlist, songs queued from elsewhere)
      * uses track gain.
      */
-    @Volatile var albumInOrder: Long? = null
+    val albumInOrder: Long? get() = album?.id
+
+    /** [albumInOrder], its songs, and their loudness together once every one is measured. */
+    private class PlayingAlbum(val id: Long, val tracks: List<AlbumTrack>, val loudness: Loudness?)
+
+    @Volatile private var album: PlayingAlbum? = null
 
     @Volatile private var loaded = false
 
@@ -84,6 +111,8 @@ class LoudnessStore @Inject constructor(@ApplicationContext context: Context) {
             } catch (e: Exception) {
                 Log.w(TAG, "Couldn't read the ReplayGain file", e)
             }
+            // An album set before the measurements were in (a queue restored at start).
+            album?.let { a -> if (a.loudness == null) album = PlayingAlbum(a.id, a.tracks, albumLoudness(a.tracks)) }
         }
     }
 
@@ -96,14 +125,35 @@ class LoudnessStore @Inject constructor(@ApplicationContext context: Context) {
     }
 
     /**
-     * The linear gain that normalizes a song: from its ReplayGain tags (album gain if [albumId]
-     * is the album playing in order), else from measuring it, else 1 if neither is known yet.
+     * Sets the album playing in order (null for none) and its songs in the queue. Their album
+     * gain is worked out from their measurements once all of them are measured; until then, and
+     * for an album some of whose songs have ReplayGain tags instead, each song uses its own.
+     */
+    @Synchronized
+    fun setAlbumInOrder(id: Long?, tracks: List<AlbumTrack>) {
+        val now = album
+        if (id == now?.id && tracks == now?.tracks) return
+        album = id?.let { PlayingAlbum(it, tracks, albumLoudness(tracks)) }
+    }
+
+    private fun albumLoudness(tracks: List<AlbumTrack>): Loudness? {
+        if (tracks.isEmpty()) return null
+        return Loudness.combined(tracks.map { t -> (measured(t.mediaId, t.fileSize) ?: return null) to t.durationMs })
+    }
+
+    private fun measured(mediaId: String, fileSize: Long?) =
+        songs[mediaId]?.takeIf { fileSize == null || it.first == fileSize }?.second
+
+    /**
+     * The linear gain that normalizes a song: from its ReplayGain tags, else from measuring it,
+     * else 1 if neither is known yet. A song of the album playing in order gets album gain: the
+     * tags' album gain, or the album's measurements together.
      */
     fun gain(mediaId: String?, fileSize: Long?, albumId: Long?): Float {
         mediaId ?: return 1f
-        val db = tags[mediaId]?.takeIf { fileSize == null || it.first == fileSize }?.second
-            ?.gainDb(album = albumId != null && albumId == albumInOrder)
-            ?: songs[mediaId]?.takeIf { fileSize == null || it.first == fileSize }?.second?.gainDb
+        val playing = album?.takeIf { albumId != null && it.id == albumId }
+        val db = tags[mediaId]?.takeIf { fileSize == null || it.first == fileSize }?.second?.gainDb(album = playing != null)
+            ?: measured(mediaId, fileSize)?.let { (playing?.loudness ?: it).gainDb }
             ?: return 1f
         val gain = 10.0.pow(db / 20).toFloat()
         return if (gain.isFinite() && gain > 0f) gain else 1f
@@ -136,6 +186,12 @@ class LoudnessStore @Inject constructor(@ApplicationContext context: Context) {
             file.appendText("$mediaId\t$fileSize\t${loudness.lufs}\t${loudness.peakDb}\n")
         } catch (e: Exception) {
             Log.w(TAG, "Couldn't save a loudness measurement", e)
+        }
+        val a = album ?: return
+        if (a.loudness == null && a.tracks.any { it.mediaId == mediaId }) {
+            val together = albumLoudness(a.tracks) ?: return
+            album = PlayingAlbum(a.id, a.tracks, together)
+            Log.i(TAG, "Album ${a.id}: %.1f LUFS, peak %.1f dBFS, gain %+.1f dB".format(together.lufs, together.peakDb, together.gainDb))
         }
     }
 

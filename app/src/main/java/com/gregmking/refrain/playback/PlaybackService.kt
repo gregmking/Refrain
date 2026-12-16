@@ -36,6 +36,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.gregmking.refrain.MainActivity
 import com.gregmking.refrain.R
 import com.gregmking.refrain.library.UserDataRepository
+import com.gregmking.refrain.playback.loudness.AlbumTrack
 import com.gregmking.refrain.playback.loudness.LoudnessAnalyzer
 import com.gregmking.refrain.playback.loudness.LoudnessStore
 import com.gregmking.refrain.playback.loudness.NormalizationProcessor
@@ -425,12 +426,23 @@ class PlaybackService : MediaLibraryService() {
         return true
     }
 
-    /** An album playing unshuffled gets album gain; see [LoudnessStore.albumInOrder]. */
-    private fun updateAlbumInOrder() {
-        val extras = player.playlistMetadata.extras
-        loudness.albumInOrder = extras?.takeIf {
+    /**
+     * An album playing unshuffled gets album gain; see [LoudnessStore.albumInOrder]. Returns
+     * whether that album changed, so its songs can be measured.
+     */
+    private fun updateAlbumInOrder(): Boolean {
+        val before = loudness.albumInOrder
+        val id = player.playlistMetadata.extras?.takeIf {
             !player.shuffleModeEnabled && it.getString(PlaybackExtras.CONTEXT_KIND) == PlayContext.KIND_ALBUM
         }?.getLong(PlaybackExtras.CONTEXT_ID)
+        val tracks = if (id == null) emptyList() else (0 until player.mediaItemCount).mapNotNull { i ->
+            val item = player.getMediaItemAt(i)
+            val extras = item.mediaMetadata.extras
+            if (extras?.getLong(PlaybackExtras.ALBUM_ID) != id) return@mapNotNull null
+            AlbumTrack(item.mediaId, extras.getLong(PlaybackExtras.FILE_SIZE).takeIf { it > 0 }, item.mediaMetadata.durationMs)
+        }.distinctBy { it.mediaId }
+        loudness.setAlbumInOrder(id, tracks)
+        return id != before
     }
 
     /**
@@ -450,6 +462,14 @@ class PlaybackService : MediaLibraryService() {
         while (index != C.INDEX_UNSET && order.size < minOf(timeline.windowCount, MEASURE_AHEAD + 1)) {
             order += timeline.getWindow(index, window).mediaItem
             index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+        }
+        // Album gain needs every song of the album, wherever playing it started.
+        loudness.albumInOrder?.let { album ->
+            val queued = order.mapTo(HashSet()) { it.mediaId }
+            for (i in 0 until timeline.windowCount) {
+                val item = timeline.getWindow(i, window).mediaItem
+                if (item.mediaMetadata.extras?.getLong(PlaybackExtras.ALBUM_ID) == album && queued.add(item.mediaId)) order += item
+            }
         }
         measuring = scope.launch(measureDispatcher) {
             for (item in order) {
@@ -556,10 +576,12 @@ class PlaybackService : MediaLibraryService() {
             scope.launch { settings.setRepeatMode(repeatMode) }
         }
 
-        override fun onPlaylistMetadataChanged(mediaMetadata: MediaMetadata) = updateAlbumInOrder()
+        override fun onPlaylistMetadataChanged(mediaMetadata: MediaMetadata) {
+            if (updateAlbumInOrder()) measureUpcoming()
+        }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
-            updateAlbumInOrder()
+            if (updateAlbumInOrder()) measureUpcoming()
             if (shuffleModeEnabled) shuffleOrRestoreOrder()
             updateMediaButtons()
             updateWidget()
@@ -569,6 +591,7 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
             if (reason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) return
+            updateAlbumInOrder()
             measureUpcoming()
             saveQueueSoon()
             if (pendingShuffle && !timeline.isEmpty) {
