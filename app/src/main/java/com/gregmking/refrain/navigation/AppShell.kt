@@ -151,6 +151,12 @@ fun AppShell(
     val granted by shell.library.hasPermission.collectAsStateWithLifecycle()
     // null until settings load, so a set-up library never flashes the welcome screen.
     val onboarded by shell.library.onboarded.collectAsStateWithLifecycle(initialValue = null)
+    val haptics = rememberHaptics()
+    val wasOnboarding = remember { booleanArrayOf(false) }
+    LaunchedEffect(onboarded) {
+        if (wasOnboarding[0] && onboarded == true) haptics.confirm()
+        if (onboarded != null) wasOnboarding[0] = onboarded == false
+    }
     LifecycleResumeEffect(Unit) {
         shell.library.refreshPermission()
         onPauseOrDispose { }

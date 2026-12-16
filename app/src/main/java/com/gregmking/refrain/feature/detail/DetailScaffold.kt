@@ -24,6 +24,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +48,7 @@ import kotlinx.coroutines.delay
  * Back button (and an optional ⋮ opposite) over a scrolling page; bottom padding clears the nav
  * bar (and the mini player).
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DetailScaffold(
     onBack: () -> Unit,
@@ -68,20 +70,20 @@ fun DetailScaffold(
             .windowInsetsPadding(WindowInsets.statusBars),
     ) {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp)) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
                 Icon(painterResource(AppIcons.ArrowBack), contentDescription = stringResource(R.string.back))
             }
             Spacer(Modifier.weight(1f))
             if (moreMenu != null) {
                 Box {
                     var open by remember { mutableStateOf(false) }
-                    IconButton(onClick = { open = true }) {
+                    IconButton(onClick = { open = true }, shapes = IconButtonDefaults.shapes()) {
                         Icon(painterResource(AppIcons.MoreVert), contentDescription = stringResource(R.string.more_options))
                     }
                     DropdownMenu(expanded = open, onDismissRequest = { open = false }) { moreMenu { open = false } }
                 }
             } else if (onMore != null) {
-                IconButton(onClick = onMore) {
+                IconButton(onClick = onMore, shapes = IconButtonDefaults.shapes()) {
                     Icon(painterResource(AppIcons.MoreVert), contentDescription = stringResource(R.string.more_options))
                 }
             }

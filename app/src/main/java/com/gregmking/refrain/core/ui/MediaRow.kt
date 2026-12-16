@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -61,6 +62,8 @@ fun MediaRow(
     playing: Boolean = false,
     /** Liked songs show a small filled heart beside the trailing slot. */
     liked: Boolean = false,
+    /** Overrides the default segmented corner shape (e.g. morphing a dragged row into a full card). */
+    shape: Shape = segmentShape(index, count),
 ) {
     val nowPlayingLabel = stringResource(if (playing) R.string.now_playing else R.string.now_playing_paused)
     val likedLabel = stringResource(R.string.liked)
@@ -69,7 +72,7 @@ fun MediaRow(
         likedLabel.takeIf { liked },
     ).joinToString(", ")
     Surface(
-        shape = segmentShape(index, count),
+        shape = shape,
         color = MaterialTheme.colorScheme.listItem,
         modifier = modifier
             .fillMaxWidth()

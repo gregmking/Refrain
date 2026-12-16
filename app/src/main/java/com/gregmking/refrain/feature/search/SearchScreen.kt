@@ -1,5 +1,10 @@
 package com.gregmking.refrain.feature.search
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,8 +31,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gregmking.refrain.R
+import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.motion.rememberResponsiveFling
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.CoverArt
@@ -63,6 +71,7 @@ import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalMediaActions
 
 /** Search: field in a tonal bar, then Albums, Artists, Genres, Playlists and Songs as you type. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SearchScreen(
     onBack: () -> Unit,
@@ -94,7 +103,7 @@ fun SearchScreen(
                     .padding(start = 8.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) { Icon(painterResource(AppIcons.ArrowBack), contentDescription = stringResource(R.string.back)) }
+                IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) { Icon(painterResource(AppIcons.ArrowBack), contentDescription = stringResource(R.string.back)) }
                 Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
                     if (vm.field.text.isEmpty()) {
                         Text(stringResource(R.string.search_hint), style = MaterialTheme.typography.bodyLarge.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -110,8 +119,15 @@ fun SearchScreen(
                         modifier = Modifier.fillMaxWidth().focusRequester(focus),
                     )
                 }
-                if (vm.field.text.isNotEmpty()) {
-                    IconButton(onClick = { vm.field.clearText(); focus.requestFocus(); keyboard?.show() }) {
+                AnimatedVisibility(
+                    visible = vm.field.text.isNotEmpty(),
+                    enter = scaleIn(Motion.component(), initialScale = 0.7f) + fadeIn(Motion.fade()),
+                    exit = scaleOut(Motion.component(), targetScale = 0.7f) + fadeOut(Motion.fade()),
+                ) {
+                    IconButton(
+                        onClick = { vm.field.clearText(); focus.requestFocus(); keyboard?.show() },
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
                         Icon(painterResource(AppIcons.Close), contentDescription = stringResource(R.string.clear))
                     }
                 }

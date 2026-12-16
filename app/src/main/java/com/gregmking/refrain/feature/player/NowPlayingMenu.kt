@@ -16,10 +16,12 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonColors
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -58,6 +60,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Now Playing's ⋮: song info and sharing for the current song, the sleep timer and, where one is installed, the equalizer. A dot shows while the timer runs. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun NowPlayingMenu(song: ActionTarget.Song?, colors: IconButtonColors, modifier: Modifier = Modifier) {
     val songId = song?.id
@@ -74,7 +77,7 @@ internal fun NowPlayingMenu(song: ActionTarget.Song?, colors: IconButtonColors, 
     val haptics = rememberHaptics()
 
     Box(modifier) {
-        FilledIconButton(onClick = { open = true }, colors = colors) {
+        FilledIconButton(onClick = { open = true }, shapes = IconButtonDefaults.shapes(), colors = colors) {
             // The dot takes the icon's color: over a cover or blurred card backdrop, the theme's
             // primary can blend into the background and all but vanish.
             BadgedBox(badge = { if (timer.on) Badge(containerColor = colors.contentColor) }) {
@@ -105,7 +108,7 @@ internal fun NowPlayingMenu(song: ActionTarget.Song?, colors: IconButtonColors, 
                     Column {
                         Text(stringResource(R.string.sleep_timer))
                         sleepStatus(timer)?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                            Text(it, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 },
@@ -164,7 +167,7 @@ private fun SleepTimerSheet(timer: SleepTimer, onSet: (Int) -> Unit, onDismiss: 
             )
             Text(
                 sleepStatus(timer) ?: stringResource(R.string.sleep_timer_summary),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                 color = if (timer.on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 12.dp),
             )

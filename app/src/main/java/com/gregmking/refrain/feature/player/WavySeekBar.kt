@@ -2,7 +2,6 @@ package com.gregmking.refrain.feature.player
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -29,6 +28,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -77,7 +77,7 @@ fun WavySeekBar(
     // without recomposing it. The phase only runs while there's a wave to see: paused, the wave
     // flattens and then nothing ticks.
     val waving = playing && dragging == null
-    val amplitude = animateFloatAsState(if (waving) 1f else 0f, tween(400), label = "amplitude")
+    val amplitude = animateFloatAsState(if (waving) 1f else 0f, Motion.color(), label = "amplitude")
     val phase = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(waving) {
         // With Remove animations on, the wave stands still.
@@ -147,20 +147,25 @@ fun WavySeekBar(
         val x = shown * size.width
 
         // Played part: a sine wave travelling right while playing.
+        val startX = stroke / 2
         val end = x - gap - handleW / 2
-        if (end > stroke / 2) {
-            val wavelength = 24.dp.toPx()
+        if (end > startX) {
             val amp = 3.dp.toPx() * amplitude.value
-            val phase = phase.floatValue
-            path.reset()
-            var px = stroke / 2
-            path.moveTo(px, cy)
-            while (px < end) {
-                px = (px + 2f).coerceAtMost(end)
-                val y = cy + amp * sin(2 * PI * (px / wavelength - phase)).toFloat()
-                path.lineTo(px, y)
+            if (amp < 0.01f) {
+                drawLine(active, Offset(startX, cy), Offset(end, cy), stroke, StrokeCap.Round)
+            } else {
+                val wavelength = 24.dp.toPx()
+                val phase = phase.floatValue
+                fun waveY(xPos: Float) = cy + amp * sin(2 * PI * (xPos / wavelength - phase)).toFloat()
+                path.reset()
+                var px = startX
+                path.moveTo(px, waveY(px))
+                while (px < end) {
+                    px = (px + 2f).coerceAtMost(end)
+                    path.lineTo(px, waveY(px))
+                }
+                drawPath(path, active, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
-            drawPath(path, active, style = Stroke(stroke, cap = StrokeCap.Round))
         }
         // Handle.
         val handleH = 28.dp.toPx()

@@ -535,6 +535,7 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onRepeatModeChanged(repeatMode: Int) {
             updateMediaButtons()
+            updateWidget()
             scope.launch { settings.setRepeatMode(repeatMode) }
         }
 
@@ -544,6 +545,7 @@ class PlaybackService : MediaLibraryService() {
             updateAlbumInOrder()
             if (shuffleModeEnabled) shuffleOrRestoreOrder()
             updateMediaButtons()
+            updateWidget()
             save()
             saveQueueSoon()
         }
@@ -689,10 +691,13 @@ class PlaybackService : MediaLibraryService() {
         return WidgetState(
             title = meta?.title?.toString(),
             artist = meta?.artist?.toString(),
+            album = meta?.albumTitle?.toString(),
             artPath = meta?.artworkUri?.takeIf { it.scheme == "file" }?.path,
             playing = playing && item != null,
             liked = songId != null && songId in likedIds,
             canLike = songId != null,
+            shuffle = player.shuffleModeEnabled,
+            repeatMode = player.repeatMode,
         )
     }
 

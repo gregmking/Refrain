@@ -2,6 +2,7 @@ package com.gregmking.refrain.feature.player
 
 import android.os.Bundle
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -72,11 +75,12 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
+import com.gregmking.refrain.core.motion.Motion
+import com.gregmking.refrain.core.motion.ThresholdLatch
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.MediaRow
 import com.gregmking.refrain.core.ui.SegmentGap
-import com.gregmking.refrain.core.ui.segmentShape
 import com.gregmking.refrain.feature.playlists.PlaylistNameDialog
 import com.gregmking.refrain.playback.Commands
 import com.gregmking.refrain.playback.QueueArgs
@@ -181,7 +185,10 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
     val reorder = rememberReorderableLazyListState(listState) { from, to ->
         val a = upNext.indexOfFirst { it.key == from.key }
         val b = upNext.indexOfFirst { it.key == to.key }
-        if (a >= 0 && b >= 0) upNext = upNext.toMutableList().apply { add(b, removeAt(a)) }
+        if (a >= 0 && b >= 0 && a != b) {
+            haptics.scrubTick()
+            upNext = upNext.toMutableList().apply { add(b, removeAt(a)) }
+        }
     }
 
     val compactHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 540.dp
@@ -269,9 +276,28 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
             label(if (upNext.isEmpty()) R.string.nothing_up_next else R.string.up_next)
             itemsIndexed(upNext, key = { _, entry -> entry.key }) { i, entry ->
                 ReorderableItem(reorder, key = entry.key) { dragging ->
-                    val lift by animateDpAsState(if (dragging) 6.dp else 0.dp, label = "lift")
-                    val shape = segmentShape(i, upNext.size)
+                    val lift by animateDpAsState(if (dragging) 8.dp else 0.dp, Motion.component(), label = "lift")
+                    val dragScale by animateFloatAsState(if (dragging) 1.02f else 1f, Motion.component(), label = "drag-scale")
+                    val topCorner by animateDpAsState(
+                        if (dragging || i == 0) 24.dp else 6.dp,
+                        Motion.component(),
+                        label = "top-corner",
+                    )
+                    val bottomCorner by animateDpAsState(
+                        if (dragging || i == upNext.lastIndex) 24.dp else 6.dp,
+                        Motion.component(),
+                        label = "bottom-corner",
+                    )
+                    val shape = RoundedCornerShape(topCorner, topCorner, bottomCorner, bottomCorner)
                     val swipe = rememberSwipeToDismissBoxState()
+                    val willDismiss = swipe.targetValue != SwipeToDismissBoxValue.Settled
+                    val dismissLatch = remember(haptics) { ThresholdLatch { haptics.threshold() } }
+                    LaunchedEffect(willDismiss) { dismissLatch.update(willDismiss) }
+                    val dismissIconScale by animateFloatAsState(
+                        if (willDismiss) 1.15f else 0.82f,
+                        Motion.component(),
+                        label = "dismiss-icon",
+                    )
                     val moveUp = stringResource(R.string.move_up)
                     val moveDown = stringResource(R.string.move_down)
                     val removeLabel = stringResource(R.string.remove_from_queue)
@@ -296,6 +322,10 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
                                     painterResource(AppIcons.RemoveFromQueue),
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.graphicsLayer {
+                                        scaleX = dismissIconScale
+                                        scaleY = dismissIconScale
+                                    },
                                 )
                             }
                         },
@@ -315,7 +345,13 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
                             onClick = { ifStillThere(entry) { player.seekTo(it, 0); player.play() } },
                             art = entry.item.mediaMetadata.artFile,
                             liked = entry.item.mediaId.toLongOrNull()?.let { it in likedIds } == true,
-                            modifier = Modifier.shadow(lift, shape),
+                            shape = shape,
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    scaleX = dragScale
+                                    scaleY = dragScale
+                                }
+                                .shadow(lift, shape),
                             action = {
                                 Box(
                                     Modifier
