@@ -99,7 +99,14 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -319,6 +326,8 @@ fun NowPlayingScreen(
                 }
             },
             colors = IconButtonDefaults.filledIconButtonColors(containerColor = container, contentColor = content),
+            onAlbum = onAlbum,
+            onArtist = onArtist,
             modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 12.dp),
         )
         FilledIconButton(
@@ -396,7 +405,11 @@ fun NowPlayingScreen(
                 title = metadata.title?.toString().orEmpty(),
                 artist = metadata.artist?.toString().orEmpty(),
                 artistId = metadata.artistId,
+                album = metadata.albumTitle?.toString().orEmpty(),
+                albumId = metadata.albumId,
             )
+            val openArtist by rememberUpdatedState(onArtist)
+            val openAlbum by rememberUpdatedState(onAlbum)
             AnimatedContent(
                 targetState = heading,
                 contentKey = { it.songId },
@@ -441,12 +454,15 @@ fun NowPlayingScreen(
                                 repeatDelayMillis = MARQUEE_DELAY_MS,
                             ),
                     )
+                    val separator = c.onSurfaceVariant
+                    val pressed = c.primary.copy(alpha = 0.12f)
                     Text(
-                        shown.artist,
+                        remember(shown, separator, pressed) {
+                            byline(shown, separator, pressed, onArtist = { openArtist(it) }, onAlbum = { openAlbum(it) })
+                        },
                         style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp),
                         color = c.primary,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = if (shown.artistId != null) Modifier.clickable(role = Role.Button) { onArtist(shown.artistId) } else Modifier,
                     )
                 }
             }
@@ -714,7 +730,34 @@ fun NowPlayingScreen(
 }
 
 /** Snapshot of the title & artist block so AnimatedContent crossfades cleanly on track changes. */
-private data class TrackHeading(val songId: String?, val title: String, val artist: String, val artistId: Long?)
+private data class TrackHeading(
+    val songId: String?,
+    val title: String,
+    val artist: String,
+    val artistId: Long?,
+    val album: String,
+    val albumId: Long?,
+)
+
+/**
+ * "Artist · Album" under the title, each a link to its page when it's in the library. One line
+ * that's cut short at its end, so a long line loses the album's name before the artist's.
+ */
+private fun byline(
+    heading: TrackHeading,
+    separator: Color,
+    pressed: Color,
+    onArtist: (Long) -> Unit,
+    onAlbum: (Long) -> Unit,
+): AnnotatedString = buildAnnotatedString {
+    val styles = TextLinkStyles(pressedStyle = SpanStyle(background = pressed))
+    fun part(text: String, id: Long?, open: (Long) -> Unit) {
+        if (id == null) append(text) else withLink(LinkAnnotation.Clickable(text, styles) { open(id) }) { append(text) }
+    }
+    if (heading.artist.isNotEmpty()) part(heading.artist, heading.artistId, onArtist)
+    if (heading.artist.isNotEmpty() && heading.album.isNotEmpty()) withStyle(SpanStyle(color = separator)) { append(" · ") }
+    if (heading.album.isNotEmpty()) part(heading.album, heading.albumId, onAlbum)
+}
 
 /** How strongly the page color covers the backdrop while lyrics show, and blur in wide mode. */
 private const val LYRICS_SCRIM = 0.84f

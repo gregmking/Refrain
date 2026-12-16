@@ -67,10 +67,19 @@ import com.gregmking.refrain.playback.SleepTimer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Now Playing's ⋮: song info and sharing for the current song, the sleep timer and, where one is installed, the equalizer. A dot shows while the timer runs. */
+/**
+ * Now Playing's ⋮: the current song's album and artist, its info and sharing, the sleep timer
+ * and, where one is installed, the equalizer. A dot shows while the timer runs.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun NowPlayingMenu(song: ActionTarget.Song?, colors: IconButtonColors, modifier: Modifier = Modifier) {
+internal fun NowPlayingMenu(
+    song: ActionTarget.Song?,
+    colors: IconButtonColors,
+    onAlbum: (Long) -> Unit,
+    onArtist: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val songId = song?.id
     val addToPlaylist = LocalAddToPlaylist.current
     val vm: PlayerViewModel = hiltViewModel()
@@ -93,7 +102,17 @@ internal fun NowPlayingMenu(song: ActionTarget.Song?, colors: IconButtonColors, 
             }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            if (songId != null) {
+            if (song != null) {
+                if (song.albumId != 0L) DropdownMenuItem(
+                    text = { Text(stringResource(R.string.go_to_album)) },
+                    leadingIcon = { Icon(painterResource(AppIcons.Album), contentDescription = null) },
+                    onClick = { open = false; onAlbum(song.albumId) },
+                )
+                if (song.artistId != 0L) DropdownMenuItem(
+                    text = { Text(stringResource(R.string.go_to_artist)) },
+                    leadingIcon = { Icon(painterResource(AppIcons.Person), contentDescription = null) },
+                    onClick = { open = false; onArtist(song.artistId) },
+                )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.song_info)) },
                     leadingIcon = { Icon(painterResource(AppIcons.Info), contentDescription = null) },
@@ -102,7 +121,7 @@ internal fun NowPlayingMenu(song: ActionTarget.Song?, colors: IconButtonColors, 
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.share)) },
                     leadingIcon = { Icon(painterResource(AppIcons.Share), contentDescription = null) },
-                    onClick = { open = false; songTools.share(context, songId) },
+                    onClick = { open = false; songTools.share(context, song.id) },
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.add_to_playlist)) },
