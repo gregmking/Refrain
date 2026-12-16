@@ -1,4 +1,4 @@
-@file:OptIn(UnstableApi::class)
+@file:OptIn(UnstableApi::class, ExperimentalMaterial3ExpressiveApi::class)
 
 package com.gregmking.refrain.feature.player
 
@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.Icon
@@ -278,6 +279,7 @@ fun NowPlayingScreen(
             checked = showLyrics,
             onCheckedChange = { haptics.toggle(it); showLyrics = it },
             enabled = songId?.toLongOrNull() != null, // no lyrics lookup for a file from another app
+            shapes = IconButtonDefaults.toggleableShapes(),
             colors = IconButtonDefaults.filledIconToggleButtonColors(
                 containerColor = container,
                 contentColor = content,
@@ -290,6 +292,7 @@ fun NowPlayingScreen(
         }
         FilledIconButton(
             onClick = { showQueue = true },
+            shapes = IconButtonDefaults.shapes(),
             colors = IconButtonDefaults.filledIconButtonColors(containerColor = container, contentColor = content),
             modifier = Modifier.align(Alignment.TopEnd).padding(end = 124.dp, top = 12.dp),
         ) {
@@ -309,6 +312,7 @@ fun NowPlayingScreen(
         )
         FilledIconButton(
             onClick = onCollapse,
+            shapes = IconButtonDefaults.shapes(),
             colors = IconButtonDefaults.filledIconButtonColors(containerColor = container, contentColor = content),
             modifier = Modifier.padding(start = 12.dp, top = 12.dp),
         ) {
@@ -497,7 +501,14 @@ fun NowPlayingScreen(
                     },
                 ),
                 on = mode != Player.REPEAT_MODE_OFF, enabled = repeat.isEnabled,
-            ) { haptics.toggle(mode == Player.REPEAT_MODE_OFF); repeat.onClick() }
+            ) {
+                when (mode) {
+                    Player.REPEAT_MODE_OFF -> haptics.toggle(true)
+                    Player.REPEAT_MODE_ALL -> haptics.tick()
+                    else -> haptics.toggle(false)
+                }
+                repeat.onClick()
+            }
         }
         }
         }
@@ -701,15 +712,28 @@ private val CARD_SATURATION = ColorFilter.colorMatrix(ColorMatrix().apply { setT
 @Composable
 private fun ModeButton(icon: Int, label: String, on: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
-    val corner by animateDpAsState(if (on) 16.dp else 24.dp, Motion.component(), label = "mode-corner")
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val corner by animateDpAsState(
+        when {
+            pressed -> 12.dp
+            on -> 16.dp
+            else -> 24.dp
+        },
+        Motion.component(),
+        label = "mode-corner",
+    )
     val onContainer = c.primary.copy(alpha = if (c.isDark) 0.24f else 0.18f)
     val onContent = if (c.isDark) c.primary else c.onSurface
+    val containerColor by animateColorAsState(if (on) onContainer else Color.Transparent, Motion.fade(), label = "mode-bg")
+    val contentColor by animateColorAsState(if (on) onContent else c.onSurfaceVariant, Motion.fade(), label = "mode-fg")
     Surface(
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(corner),
-        color = if (on) onContainer else Color.Transparent,
-        contentColor = if (on) onContent else c.onSurfaceVariant,
+        color = containerColor,
+        contentColor = contentColor,
+        interactionSource = source,
         modifier = Modifier.size(MODE_BUTTON),
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -854,9 +878,15 @@ private fun SeekSection(
             onTouch = onScrubbing,
             valueText = stringResource(R.string.position_of_duration, trackLength(position), trackLength(duration)),
         )
+        val elapsedColor by animateColorAsState(
+            if (scrub != null) MaterialTheme.colorScheme.primary else timeColor,
+            Motion.fade(),
+            label = "elapsed-color",
+        )
+        val timeStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, fontFeatureSettings = "tnum")
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(trackLength(position), style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = timeColor)
-            Text(trackLength(duration), style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = timeColor)
+            Text(trackLength(position), style = timeStyle, color = elapsedColor)
+            Text(trackLength(duration), style = timeStyle, color = timeColor)
         }
     }
 }

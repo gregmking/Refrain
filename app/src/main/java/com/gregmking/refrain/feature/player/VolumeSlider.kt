@@ -5,6 +5,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -30,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
+import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.ui.AppIcons
 import kotlin.math.roundToInt
 
@@ -57,17 +65,34 @@ fun VolumeSlider(modifier: Modifier = Modifier) {
 
     val haptics = rememberHaptics()
     var dragging by remember { mutableStateOf<Float?>(null) }
+    // Critically damped so pressing hardware Volume Down to mute never bounces off zero.
+    val animatedVolume by animateFloatAsState(volume.toFloat(), Motion.fade(), label = "volume")
+    val volumeIcon = when {
+        volume <= min -> AppIcons.VolumeOff
+        (volume - min).toFloat() / (max - min) >= 0.5f -> AppIcons.VolumeUp
+        else -> AppIcons.VolumeDown
+    }
+    val pop = Motion.component<Float>()
+    val fade = Motion.fade<Float>()
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Icon(
-            painterResource(if (volume <= min) AppIcons.VolumeOff else AppIcons.VolumeDown),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp),
-        )
+        AnimatedContent(
+            targetState = volumeIcon,
+            transitionSpec = {
+                (fadeIn(fade) + scaleIn(pop, initialScale = 0.7f)) togetherWith (fadeOut(fade) + scaleOut(pop, targetScale = 0.7f))
+            },
+            label = "volume-icon",
+        ) { icon ->
+            Icon(
+                painterResource(icon),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
+        }
         val label = stringResource(R.string.volume)
         val c = MaterialTheme.colorScheme
         Slider(
-            value = dragging ?: volume.toFloat(),
+            value = (dragging ?: animatedVolume).coerceIn(min.toFloat(), max.toFloat()),
             onValueChange = { value ->
                 dragging = value
                 val step = value.roundToInt()

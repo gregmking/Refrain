@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.gregmking.refrain.R
 
 /** The search pill + settings button that sits at the top of every library tab. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LibraryTopBar(
     onSearch: () -> Unit,
@@ -58,6 +60,7 @@ fun LibraryTopBar(
         }
         IconButton(
             onClick = onSettings,
+            shapes = IconButtonDefaults.shapes(),
             colors = IconButtonDefaults.iconButtonColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,

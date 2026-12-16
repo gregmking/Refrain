@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +58,7 @@ import java.io.File
  * The fourth tab: the smart lists (Liked songs, Recently added, Recently played), then the
  * user's own playlists, with New for making or importing one.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PlaylistsTab(
     library: LibraryViewModel,
@@ -165,7 +168,11 @@ fun PlaylistsTab(
                 )
                 Box {
                     var open by remember { mutableStateOf(false) }
-                    FilledTonalButton(onClick = { open = true }, contentPadding = PaddingValues(start = 12.dp, end = 16.dp)) {
+                    FilledTonalButton(
+                        onClick = { open = true },
+                        shapes = ButtonDefaults.shapes(),
+                        contentPadding = PaddingValues(start = 12.dp, end = 16.dp),
+                    ) {
                         Icon(painterResource(AppIcons.Add), contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.size(6.dp))
                         Text(stringResource(R.string.new_short))

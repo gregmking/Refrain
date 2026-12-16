@@ -1,6 +1,9 @@
 package com.gregmking.refrain.feature.library
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -29,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
+import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.CoverArt
 import com.gregmking.refrain.core.ui.LocalLikedIds
@@ -137,15 +142,23 @@ fun AlbumsTab(
                 sort,
                 vm::setAlbumSort,
             )
-            // Connected tiles/list toggle. The selected one rounds fully.
+            // Connected tiles/list toggle: selected rounds fully; pressed segment widens slightly while its neighbour yields.
             Row(Modifier.padding(start = 8.dp)) {
+                val sources = remember { List(2) { MutableInteractionSource() } }
+                val pressed0 by sources[0].collectIsPressedAsState()
+                val pressed1 by sources[1].collectIsPressedAsState()
+                val widths = listOf(
+                    animateDpAsState(48.dp + when { pressed0 -> 4.dp; pressed1 -> -4.dp; else -> 0.dp }, Motion.component(), label = "grid-w").value,
+                    animateDpAsState(48.dp + when { pressed1 -> 4.dp; pressed0 -> -4.dp; else -> 0.dp }, Motion.component(), label = "list-w").value,
+                )
                 listOf(true to AppIcons.GridView, false to AppIcons.ViewList).forEachIndexed { i, (isGrid, icon) ->
                     ToggleButton(
                         checked = grid == isGrid,
                         onCheckedChange = { if (grid != isGrid) { haptics.tick(); vm.setAlbumsAsGrid(isGrid) } },
                         shapes = if (i == 0) ButtonGroupDefaults.connectedLeadingButtonShapes() else ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                        interactionSource = sources[i],
                         contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.padding(start = if (i == 0) 0.dp else 2.dp).size(48.dp, 36.dp),
+                        modifier = Modifier.padding(start = if (i == 0) 0.dp else 2.dp).size(widths[i], 36.dp),
                     ) {
                         Icon(painterResource(icon), contentDescription = stringResource(if (isGrid) R.string.view_tiles else R.string.view_list), modifier = Modifier.size(20.dp))
                     }

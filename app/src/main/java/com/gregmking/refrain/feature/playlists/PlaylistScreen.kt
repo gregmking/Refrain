@@ -7,6 +7,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +32,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -43,6 +47,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
+import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.LocalNowPlaying
@@ -103,7 +108,10 @@ fun PlaylistScreen(
     val reorder = rememberReorderableLazyListState(listState) { from, to ->
         val a = tracks.indexOfFirst { it.position == from.key }
         val b = tracks.indexOfFirst { it.position == to.key }
-        if (a >= 0 && b >= 0) tracks = tracks.toMutableList().apply { add(b, removeAt(a)) }
+        if (a >= 0 && b >= 0 && a != b) {
+            haptics.scrubTick()
+            tracks = tracks.toMutableList().apply { add(b, removeAt(a)) }
+        }
     }
 
     val snackbars = LocalSnackbars.current
@@ -200,16 +208,35 @@ fun PlaylistScreen(
             )
             if (editable) {
                 ReorderableItem(reorder, key = t.position) { lifted ->
-                    val lift by animateDpAsState(if (lifted) 6.dp else 0.dp, label = "lift")
+                    val lift by animateDpAsState(if (lifted) 8.dp else 0.dp, Motion.fade(), label = "lift")
+                    val dragScale by animateFloatAsState(if (lifted) 1.02f else 1f, Motion.component(), label = "drag-scale")
+                    val topCorner by animateDpAsState(
+                        if (lifted || i == 0) 24.dp else 6.dp,
+                        Motion.component(),
+                        label = "top-corner",
+                    )
+                    val bottomCorner by animateDpAsState(
+                        if (lifted || i == tracks.lastIndex) 24.dp else 6.dp,
+                        Motion.component(),
+                        label = "bottom-corner",
+                    )
+                    val topRadius = topCorner.coerceAtLeast(0.dp)
+                    val bottomRadius = bottomCorner.coerceAtLeast(0.dp)
+                    val shape = RoundedCornerShape(topRadius, topRadius, bottomRadius, bottomRadius)
                     val moveUp = stringResource(R.string.move_up)
                     val moveDown = stringResource(R.string.move_down)
                     TrackRow(
                         t, i, tracks.size, art, now.isCurrent(s.id), now.playing, showLiked && s.id in likedIds,
                         onClick = { vm.playSong(s.id) },
                         onLongClick = { actions(target) },
+                        shape = shape,
                         modifier = Modifier
                             .padding(horizontal = 12.dp)
-                            .shadow(lift, segmentShape(i, tracks.size))
+                            .graphicsLayer {
+                                scaleX = dragScale
+                                scaleY = dragScale
+                            }
+                            .shadow(lift, shape)
                             .semantics {
                                 customActions = listOfNotNull(
                                     CustomAccessibilityAction(moveUp) { move(i, i - 1); true }.takeIf { i > 0 },
@@ -275,6 +302,7 @@ private fun TrackRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier,
+    shape: Shape = segmentShape(index, count),
     handle: (@Composable () -> Unit)? = null,
 ) {
     MediaRow(
@@ -288,6 +316,7 @@ private fun TrackRow(
         current = current,
         playing = playing,
         liked = liked,
+        shape = shape,
         action = handle,
         modifier = modifier,
     )

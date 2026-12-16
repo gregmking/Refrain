@@ -12,6 +12,10 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -39,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.design.isDark
+import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.ui.AppIcons
 
 /** Where audio is going ("Pixel Buds Pro 2", "This phone"). Tap opens Android's output switcher. */
@@ -61,6 +66,9 @@ fun OutputChip(modifier: Modifier = Modifier) {
         onPauseOrDispose { }
     }
     val c = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val corner by animateDpAsState(if (pressed) 12.dp else 20.dp, Motion.component(), label = "output-corner")
     Surface(
         onClick = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -71,10 +79,11 @@ fun OutputChip(modifier: Modifier = Modifier) {
                 runCatching { context.startActivity(Intent(Settings.Panel.ACTION_VOLUME)) }
             }
         },
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(corner),
         color = c.onSurface.copy(alpha = if (c.isDark) 0.12f else 0.10f),
         contentColor = c.onSurface.copy(alpha = 0.84f),
-        modifier = modifier.height(40.dp),
+        interactionSource = source,
+        modifier = modifier.height(40.dp).animateContentSize(Motion.component()),
     ) {
         Row(
             Modifier.padding(PaddingValues(start = 12.dp, end = 16.dp)),

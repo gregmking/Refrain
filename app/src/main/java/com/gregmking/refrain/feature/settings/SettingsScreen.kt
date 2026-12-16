@@ -9,6 +9,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RawRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +42,7 @@ import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -76,6 +85,7 @@ import com.gregmking.refrain.R
 import com.gregmking.refrain.core.design.ThemeMode
 import com.gregmking.refrain.core.design.listItem
 import com.gregmking.refrain.core.haptics.rememberHaptics
+import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.motion.rememberResponsiveFling
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.SegmentGap
@@ -188,10 +198,18 @@ fun SettingsScreen(
                         Icon(painterResource(AppIcons.Contrast), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text(stringResource(R.string.theme), style = MaterialTheme.typography.titleMedium)
                     }
-                    // Connected button group: the chosen option morphs to a full pill.
+                    // Connected button group: the chosen option morphs to a full pill and pressed segment widens slightly.
                     Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
                         val modes = listOf(ThemeMode.Light to R.string.theme_light, ThemeMode.Dark to R.string.theme_dark, ThemeMode.System to R.string.theme_system)
+                        val sources = remember { List(modes.size) { MutableInteractionSource() } }
+                        val pressed = sources.map { it.collectIsPressedAsState().value }
+                        val anyPressed = pressed.any { it }
                         modes.forEachIndexed { i, (mode, label) ->
+                            val weight by animateFloatAsState(
+                                1f + when { pressed[i] -> 0.08f; anyPressed -> -0.04f; else -> 0f },
+                                Motion.component(),
+                                label = "theme-w-$i",
+                            )
                             ToggleButton(
                                 checked = theme == mode,
                                 onCheckedChange = { if (theme != mode) { haptics.tick(); vm.setThemeMode(mode) } },
@@ -200,9 +218,10 @@ fun SettingsScreen(
                                     modes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                                 },
+                                interactionSource = sources[i],
                                 // Unselected options sit on a tonal track so the group reads as one control.
                                 colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                                modifier = Modifier.weight(weight).heightIn(min = 44.dp),
                             ) {
                                 // Shrinks just enough to stay on one line at large text sizes.
                                 Text(stringResource(label), maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = LocalTextStyle.current.fontSize))
@@ -355,6 +374,7 @@ fun LicensesScreen(onBack: () -> Unit) {
         License.entries.forEachIndexed { i, license ->
             item(key = license.name) {
                 val expanded = open == license
+                val rotation by animateFloatAsState(if (expanded) 180f else 0f, Motion.component(), label = "license-chevron")
                 SettingRow(
                     icon = null, title = license.title, subtitle = null,
                     index = i, count = License.entries.size,
@@ -364,11 +384,17 @@ fun LicensesScreen(onBack: () -> Unit) {
                             painterResource(AppIcons.KeyboardArrowDown),
                             contentDescription = stringResource(if (expanded) R.string.hide else R.string.show),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.rotate(if (expanded) 180f else 0f),
+                            modifier = Modifier.rotate(rotation),
                         )
                     },
                 )
-                if (expanded) LicenseText(license)
+                AnimatedVisibility(
+                    visible = expanded,
+                    enter = expandVertically(Motion.surface()) + fadeIn(Motion.fade()),
+                    exit = shrinkVertically(Motion.surface()) + fadeOut(Motion.fade()),
+                ) {
+                    LicenseText(license)
+                }
             }
         }
     }
@@ -407,6 +433,7 @@ private fun lastSynced(at: Long): String {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SubScreen(title: String, onBack: () -> Unit, content: LazyListScope.() -> Unit) {
     Box(
@@ -417,7 +444,7 @@ private fun SubScreen(title: String, onBack: () -> Unit, content: LazyListScope.
     ) {
         // Keep rows to a comfortable reading width on landscape phones and tablets.
         Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
-            IconButton(onClick = onBack, modifier = Modifier.padding(start = 12.dp, top = 4.dp)) {
+            IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes(), modifier = Modifier.padding(start = 12.dp, top = 4.dp)) {
                 Icon(painterResource(AppIcons.ArrowBack), contentDescription = stringResource(R.string.back))
             }
             LazyColumn(
@@ -451,6 +478,7 @@ private fun LazyListScope.group(@StringRes label: Int) = item {
 @Composable
 private fun CrossfadeRow(saved: Int, index: Int, count: Int, onChange: (Int) -> Unit) {
     var seconds by remember(saved) { mutableIntStateOf(saved) }
+    val haptics = rememberHaptics()
     Surface(
         shape = segmentShape(index, count),
         color = MaterialTheme.colorScheme.listItem,
@@ -479,8 +507,14 @@ private fun CrossfadeRow(saved: Int, index: Int, count: Int, onChange: (Int) -> 
             val value = if (seconds == 0) stringResource(R.string.off) else pluralStringResource(R.plurals.seconds_long, seconds, seconds)
             Slider(
                 value = seconds.toFloat(),
-                onValueChange = { seconds = it.roundToInt() },
-                onValueChangeFinished = { onChange(seconds) },
+                onValueChange = {
+                    val step = it.roundToInt()
+                    if (step != seconds) {
+                        haptics.tick()
+                        seconds = step
+                    }
+                },
+                onValueChangeFinished = { haptics.release(); onChange(seconds) },
                 valueRange = 0f..MAX_CROSSFADE_SECONDS.toFloat(),
                 steps = MAX_CROSSFADE_SECONDS - 1,
                 // Read as "Crossfade, 6 seconds", not a bare percentage.
