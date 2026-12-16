@@ -284,13 +284,14 @@ private fun AlbumTile(
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, Motion.component(), label = "tile-scale")
+    val scale = animateFloatAsState(if (pressed) 0.97f else 1f, Motion.component(), label = "tile-scale")
     Surface(
         color = androidx.compose.ui.graphics.Color.Transparent,
         shape = RoundedCornerShape(20.dp),
         modifier = modifier.graphicsLayer {
-            scaleX = scale
-            scaleY = scale
+            val s = scale.value
+            scaleX = s
+            scaleY = s
         },
     ) {
         Column(

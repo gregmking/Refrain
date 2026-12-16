@@ -24,45 +24,51 @@ class Haptics(
     private val feedback: HapticFeedback,
     private val vibrator: Vibrator? = null,
 ) {
-    private val detachEffect: VibrationEffect? = vibrator
-        ?.takeIf {
-            it.hasVibrator() && it.areAllPrimitivesSupported(
-                VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
-                VibrationEffect.Composition.PRIMITIVE_CLICK,
-            )
-        }
-        ?.let {
-            VibrationEffect.startComposition()
-                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.40f)
-                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.80f, 10)
-                .compose()
-        }
+    private val detachEffect: VibrationEffect? = runCatching {
+        vibrator
+            ?.takeIf {
+                it.hasVibrator() && it.areAllPrimitivesSupported(
+                    VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+                    VibrationEffect.Composition.PRIMITIVE_CLICK,
+                )
+            }
+            ?.let {
+                VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.40f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.80f, 10)
+                    .compose()
+            }
+    }.getOrNull()
 
-    private val reattachEffect: VibrationEffect? = vibrator
-        ?.takeIf {
-            it.hasVibrator() && it.areAllPrimitivesSupported(
-                VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
-            )
-        }
-        ?.let {
-            VibrationEffect.startComposition()
-                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.45f)
-                .compose()
-        }
+    private val reattachEffect: VibrationEffect? = runCatching {
+        vibrator
+            ?.takeIf {
+                it.hasVibrator() && it.areAllPrimitivesSupported(
+                    VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+                )
+            }
+            ?.let {
+                VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.45f)
+                    .compose()
+            }
+    }.getOrNull()
 
-    private val likeEffect: VibrationEffect? = vibrator
-        ?.takeIf {
-            it.hasVibrator() && it.areAllPrimitivesSupported(
-                VibrationEffect.Composition.PRIMITIVE_QUICK_RISE,
-                VibrationEffect.Composition.PRIMITIVE_TICK,
-            )
-        }
-        ?.let {
-            VibrationEffect.startComposition()
-                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.35f)
-                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.65f, 15)
-                .compose()
-        }
+    private val likeEffect: VibrationEffect? = runCatching {
+        vibrator
+            ?.takeIf {
+                it.hasVibrator() && it.areAllPrimitivesSupported(
+                    VibrationEffect.Composition.PRIMITIVE_QUICK_RISE,
+                    VibrationEffect.Composition.PRIMITIVE_TICK,
+                )
+            }
+            ?.let {
+                VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.35f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.65f, 15)
+                    .compose()
+            }
+    }.getOrNull()
 
     /** A button press: play/pause, skip, Play and Shuffle. */
     fun press() = feedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
@@ -125,9 +131,10 @@ class Haptics(
 @Composable
 fun rememberHaptics(): Haptics {
     val feedback = LocalHapticFeedback.current
-    val context = LocalContext.current.applicationContext
+    val localContext = LocalContext.current
+    val context = localContext.applicationContext ?: localContext
     return remember(feedback, context) {
-        val vibrator = context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+        val vibrator = runCatching { context.getSystemService(VibratorManager::class.java)?.defaultVibrator }.getOrNull()
         Haptics(feedback = feedback, vibrator = vibrator)
     }
 }

@@ -1,11 +1,7 @@
 package com.gregmking.refrain.feature.playlists
 
-import kotlinx.coroutines.launch
-import com.gregmking.refrain.feature.actions.LocalSnackbars
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -28,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,6 +33,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -62,10 +60,12 @@ import com.gregmking.refrain.core.ui.runningTime
 import com.gregmking.refrain.core.ui.segmentShape
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalMediaActions
+import com.gregmking.refrain.feature.actions.LocalSnackbars
 import com.gregmking.refrain.feature.actions.PlaylistSlot
 import com.gregmking.refrain.feature.detail.DetailScaffold
 import com.gregmking.refrain.library.SmartList
 import com.gregmking.refrain.library.db.PlaylistTrack
+import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -100,10 +100,17 @@ fun PlaylistScreen(
     // Drags reorder this copy; the new order is saved when the finger lifts.
     var tracks by remember { mutableStateOf(loaded.orEmpty()) }
     var dragging by remember { mutableStateOf(false) }
-    LaunchedEffect(loaded) { if (!dragging) tracks = loaded.orEmpty() }
+    // Blocks a second swipe or drag until Room emits the compacted positions from an in-flight removal.
+    var removing by remember { mutableStateOf(false) }
+    LaunchedEffect(loaded) {
+        if (!dragging) {
+            tracks = loaded.orEmpty()
+            removing = false
+        }
+    }
     fun save() = vm.setOrder(tracks.map { it.position })
     fun move(from: Int, to: Int) {
-        if (from == to || to !in tracks.indices) return
+        if (removing || from == to || to !in tracks.indices) return
         tracks = tracks.toMutableList().apply { add(to, removeAt(from)) }
         save()
     }
@@ -124,8 +131,15 @@ fun PlaylistScreen(
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     fun removeTrack(track: PlaylistTrack) {
+        if (dragging || removing) return
+        removing = true
         tracks = tracks.filterNot { it.position == track.position }
         vm.remove(track.position) { songId ->
+            if (songId == null) {
+                removing = false
+                tracks = loaded.orEmpty()
+                return@remove
+            }
             scope.launch {
                 snackbars.currentSnackbarData?.dismiss()
                 val result = snackbars.showSnackbar(
@@ -240,7 +254,7 @@ fun PlaylistScreen(
                         shape = shape,
                         dismissIcon = AppIcons.RemoveFromQueue,
                         onDismiss = { removeTrack(t) },
-                        enabled = !lifted,
+                        enabled = !lifted && !removing,
                         modifier = Modifier
                             .padding(horizontal = 12.dp)
                             .semantics {
@@ -270,6 +284,7 @@ fun PlaylistScreen(
                                         // count as a long press on the row, which opens the actions sheet.
                                         .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() } }
                                         .draggableHandle(
+                                            enabled = !removing,
                                             onDragStarted = {
                                                 dragging = true
                                                 stack.reorderingIndex = tracks.indexOfFirst { it.position == t.position }

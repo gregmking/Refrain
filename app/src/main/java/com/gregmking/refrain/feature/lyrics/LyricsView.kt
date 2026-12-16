@@ -131,7 +131,7 @@ private fun SyncedLyrics(
                 val alpha by animateFloatAsState(
                     if (isCurrent) 1f else DIM, MaterialTheme.motionScheme.fastEffectsSpec(), label = "lyric-line",
                 )
-                val scale by animateFloatAsState(
+                val scale = animateFloatAsState(
                     if (isCurrent) 1f else INACTIVE_SCALE, Motion.component(), label = "lyric-scale",
                 )
                 // Tint the text color directly rather than setting graphicsLayer alpha inside the
@@ -143,8 +143,9 @@ private fun SyncedLyrics(
                     modifier = Modifier
                         .fillMaxWidth()
                         .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
+                            val s = scale.value
+                            scaleX = s
+                            scaleY = s
                             transformOrigin = TransformOrigin(if (rtl) 1f else 0f, 0.5f)
                         }
                         .clip(RoundedCornerShape(12.dp))

@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -25,7 +26,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
@@ -62,6 +64,13 @@ internal object MagneticSwipePhysics {
     fun targetTranslation(rawPx: Float, detached: Boolean): Float =
         if (detached) rawPx else rawPx * PULL_RESISTANCE
 
+    /** Reconstructs `(rawPx, detached)` from an in-flight settle offset so a mid-spring re-grab never jumps. */
+    fun resumeSwipe(offsetPx: Float, detachPx: Float): Pair<Float, Boolean> {
+        val detached = abs(offsetPx) >= detachPx * PULL_RESISTANCE
+        val raw = if (detached) offsetPx else offsetPx / PULL_RESISTANCE
+        return raw to detached
+    }
+
     fun neighborOffset(activeIndex: Int, activeTranslationPx: Float, detached: Boolean, rowIndex: Int): Float =
         if (!detached && activeIndex >= 0 && abs(rowIndex - activeIndex) == 1) {
             activeTranslationPx * NEIGHBOR_COUPLING
@@ -94,8 +103,14 @@ class MagneticStackState {
     fun isBottomExposed(index: Int, lastIndex: Int): Boolean =
         index >= lastIndex || isDetached(index) || isDetached(index + 1)
 
-    fun neighborTranslationFor(index: Int): Float =
-        MagneticSwipePhysics.neighborOffset(swipingIndex, swipingTranslationPx, swipingDetached, index)
+    fun neighborTranslationFor(index: Int): Float {
+        if (swipingDetached) return 0f
+        val active = swipingIndex
+        // Short-circuit before reading swipingTranslationPx so non-adjacent rows do not
+        // invalidate during a swipe.
+        if (active < 0 || abs(index - active) != 1) return 0f
+        return MagneticSwipePhysics.neighborOffset(active, swipingTranslationPx, detached = false, rowIndex = index)
+    }
 
     internal fun clearSwipe(index: Int) {
         if (swipingIndex == index) {
@@ -157,6 +172,7 @@ fun MagneticSwipeRow(
     val flingPx = with(density) { MagneticSwipePhysics.FLING_VELOCITY.toPx() }
     val currentIndex by rememberUpdatedState(index)
     val currentDismiss by rememberUpdatedState(onDismiss)
+    val currentEnabled by rememberUpdatedState(enabled)
 
     var widthPx by remember { mutableFloatStateOf(1f) }
     var rawPx by remember { mutableFloatStateOf(0f) }
@@ -170,8 +186,8 @@ fun MagneticSwipeRow(
 
     // Neighbour coupling: when an adjacent row is being pulled while attached, tug along slightly,
     // then spring back with subtle overshoot the instant the neighbour detaches or releases.
-    val neighborTarget = stack.neighborTranslationFor(index)
-    val neighborOffset by animateFloatAsState(
+    val neighborTarget by remember(stack, index) { derivedStateOf { stack.neighborTranslationFor(index) } }
+    val neighborOffset = animateFloatAsState(
         targetValue = neighborTarget,
         animationSpec = springSpec,
         label = "neighbor-pull",
@@ -181,12 +197,11 @@ fun MagneticSwipeRow(
         onDispose { stack.clearSwipe(index) }
     }
 
-    val liveTranslation = if (active) {
+    fun currentLiveTranslation(): Float = if (active) {
         MagneticSwipePhysics.targetTranslation(rawPx, detached) + snapSpring.value
     } else {
         settleOffset.value
     }
-    val totalTranslation = liveTranslation + neighborOffset
 
     val dragState = rememberDraggableState { delta ->
         if (dismissing) return@rememberDraggableState
@@ -209,12 +224,13 @@ fun MagneticSwipeRow(
         stack.swipingDetached = nowDetached
     }
 
-    val iconScale by animateFloatAsState(
+    val iconScale = animateFloatAsState(
         targetValue = if (detached || dismissing) 1.15f else 0.78f,
         animationSpec = springSpec,
         label = "magnetic-icon",
     )
-    val bgAlpha = (abs(liveTranslation) / (detachPx * 0.45f)).coerceIn(0f, 1f)
+    val showBackground by remember { derivedStateOf { abs(currentLiveTranslation()) > 1f } }
+    val swipingLeft by remember { derivedStateOf { currentLiveTranslation() < 0f } }
 
     Box(
         modifier
@@ -225,23 +241,26 @@ fun MagneticSwipeRow(
                 orientation = Orientation.Horizontal,
                 enabled = enabled && !dismissing && stack.reorderingIndex < 0,
                 onDragStarted = {
+                    val startOffset = settleOffset.value
+                    val (initialRaw, initiallyDetached) = MagneticSwipePhysics.resumeSwipe(startOffset, detachPx)
+                    rawPx = initialRaw
+                    detached = initiallyDetached
+                    active = true
                     scope.launch(start = CoroutineStart.UNDISPATCHED) {
                         settleOffset.stop()
                         snapSpring.snapTo(0f)
                     }
-                    rawPx = 0f
-                    detached = false
-                    active = true
                     stack.swipingIndex = currentIndex
-                    stack.swipingTranslationPx = 0f
-                    stack.swipingDetached = false
+                    stack.swipingTranslationPx = startOffset
+                    stack.swipingDetached = initiallyDetached
                 },
                 onDragStopped = { velocity ->
                     val currentShown = MagneticSwipePhysics.targetTranslation(rawPx, detached) + snapSpring.value
                     val dir = sign(if (rawPx != 0f) rawPx else velocity)
                     val flungOut = dir != 0f && abs(velocity) > flingPx && sign(velocity) == dir
                     val flungBack = dir != 0f && abs(velocity) > flingPx && sign(velocity) != dir
-                    val shouldDismiss = (detached && !flungBack) || flungOut
+                    val canDismiss = currentEnabled && stack.reorderingIndex < 0
+                    val shouldDismiss = canDismiss && ((detached && !flungBack) || flungOut)
                     active = false
                     scope.launch(start = CoroutineStart.UNDISPATCHED) {
                         snapSpring.stop()
@@ -257,6 +276,15 @@ fun MagneticSwipeRow(
                             settleOffset.animateTo(dir * widthPx, dismissSpec, initialVelocity = velocity)
                             stack.clearSwipe(currentIndex)
                             currentDismiss()
+                            // If this row was legitimately removed, disposal cancels this coroutine on
+                            // the next frame; if dismissal was rejected or the key was reused for a
+                            // shifted item, recover cleanly instead of staying stranded off-screen.
+                            withFrameNanos {}
+                            withFrameNanos {}
+                            dismissing = false
+                            detached = false
+                            rawPx = 0f
+                            settleOffset.snapTo(0f)
                         } else {
                             detached = false
                             rawPx = 0f
@@ -267,24 +295,26 @@ fun MagneticSwipeRow(
                 },
             ),
     ) {
-        if (abs(liveTranslation) > 1f) {
+        if (showBackground) {
             Box(
                 Modifier
                     .matchParentSize()
                     .padding(bottom = SegmentGap)
-                    .graphicsLayer { alpha = bgAlpha }
+                    .graphicsLayer { alpha = (abs(currentLiveTranslation()) / (detachPx * 0.45f)).coerceIn(0f, 1f) }
                     .clip(shape)
                     .background(MaterialTheme.colorScheme.errorContainer)
                     .padding(horizontal = 24.dp),
-                contentAlignment = if (liveTranslation < 0f) Alignment.CenterEnd else Alignment.CenterStart,
+                // translationX moves in physical screen coordinates, so match the physical exposed side in both LTR and RTL.
+                contentAlignment = if (swipingLeft) AbsoluteAlignment.CenterRight else AbsoluteAlignment.CenterLeft,
             ) {
                 Icon(
                     painterResource(dismissIcon),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.graphicsLayer {
-                        scaleX = iconScale
-                        scaleY = iconScale
+                        val s = iconScale.value
+                        scaleX = s
+                        scaleY = s
                     },
                 )
             }
@@ -292,7 +322,7 @@ fun MagneticSwipeRow(
         Box(
             Modifier
                 .fillMaxWidth()
-                .graphicsLayer { translationX = totalTranslation },
+                .graphicsLayer { translationX = currentLiveTranslation() + neighborOffset.value },
         ) {
             content()
         }

@@ -4,6 +4,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -172,7 +174,11 @@ private fun SleepTimerSheet(timer: SleepTimer, onSet: (Int) -> Unit, onDismiss: 
         SleepArgs.END_OF_SONG to stringResource(R.string.end_of_song),
     )
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+        Column(
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+        ) {
             Text(
                 stringResource(R.string.sleep_timer),
                 style = MaterialTheme.typography.titleLarge,
@@ -229,7 +235,7 @@ private fun SheetRow(
             Modifier
                 .fillMaxWidth()
                 .clickable(role = Role.Button, onClick = onClick)
-                .semantics { this.selected = selected }
+                .then(if (selected) Modifier.semantics { this.selected = true } else Modifier)
                 .heightIn(min = 54.dp)
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,

@@ -1,6 +1,7 @@
 package com.gregmking.refrain.feature.detail
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -132,8 +133,10 @@ fun AlbumScreen(
                             val pop = Motion.component<Float>()
                             AnimatedContent(
                                 targetState = now.isCurrent(s.id),
+                                contentAlignment = Alignment.Center,
                                 transitionSpec = {
-                                    (fadeIn(fade) + scaleIn(pop, initialScale = 0.7f)) togetherWith fadeOut(fade)
+                                    ((fadeIn(fade) + scaleIn(pop, initialScale = 0.7f)) togetherWith fadeOut(fade))
+                                        .using(SizeTransform(clip = false))
                                 },
                                 label = "track-indicator",
                             ) { active ->

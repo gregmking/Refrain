@@ -75,4 +75,24 @@ class MagneticSwipeTest {
         assertTrue(stack.isTopExposed(2))
         assertFalse(stack.isBottomExposed(2, last))
     }
+
+    @Test
+    fun `resuming a mid-settle swipe preserves exact visual translation without jumping`() {
+        val detach = 180f
+
+        // Fresh grab at rest.
+        val (raw0, det0) = MagneticSwipePhysics.resumeSwipe(0f, detach)
+        assertFalse(det0)
+        assertEquals(0f, MagneticSwipePhysics.targetTranslation(raw0, det0), 0.01f)
+
+        // Mid-settle re-grab below detach threshold stays attached at exact offset.
+        val (rawAttached, detAttached) = MagneticSwipePhysics.resumeSwipe(40f, detach)
+        assertFalse(detAttached)
+        assertEquals(40f, MagneticSwipePhysics.targetTranslation(rawAttached, detAttached), 0.01f)
+
+        // Mid-settle re-grab leftwards beyond attached range stays detached at exact offset.
+        val (rawDetached, detDetached) = MagneticSwipePhysics.resumeSwipe(-120f, detach)
+        assertTrue(detDetached)
+        assertEquals(-120f, MagneticSwipePhysics.targetTranslation(rawDetached, detDetached), 0.01f)
+    }
 }

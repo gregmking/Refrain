@@ -2,6 +2,7 @@ package com.gregmking.refrain.core.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -148,9 +149,11 @@ fun FastScroller(
                     val pop = Motion.component<Float>()
                     AnimatedContent(
                         targetState = shownLabel,
+                        contentAlignment = Alignment.Center,
                         transitionSpec = {
                             (fadeIn(fade) + scaleIn(pop, initialScale = 0.78f))
                                 .togetherWith(fadeOut(fade) + scaleOut(fade, targetScale = 0.78f))
+                                .using(SizeTransform(clip = false))
                         },
                         label = "fast-scroll-letter",
                     ) { letter ->
