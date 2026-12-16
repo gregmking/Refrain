@@ -96,6 +96,7 @@ class Crossfader(
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
             // Once fading, the incoming song is already the current one: queue edits don't touch it.
             if (state == State.Ready && !nextIsUnchanged()) cancel()
+            rewait() // the song's length may have become known, or changed
         }
     }
 
@@ -135,15 +136,22 @@ class Crossfader(
     /**
      * Every frame while fading, and every [TICK_MS] near the end of a song. Earlier in the song
      * there's nothing to do until the next one needs loading, so the loop sleeps until shortly
-     * before then (a seek, a new song or a new fade length works the wait out again: see [rewait]).
+     * before then (a seek, a new song, a new length or a new fade length works the wait out again:
+     * see [rewait]).
      */
-    private fun nextTickMs(): Long = when (state) {
+    @VisibleForTesting
+    internal fun nextTickMs(): Long = when (state) {
         State.Fading -> FRAME_MS
         State.Ready -> TICK_MS
-        State.Idle -> (remaining() - fadeMs - PREPARE_AHEAD_MS).coerceIn(TICK_MS, MAX_WAIT_MS)
+        // A length not known yet (TIME_UNSET) would overflow the subtraction: keep checking until it is.
+        State.Idle -> if (main.duration == C.TIME_UNSET) TICK_MS
+            else (remaining() - fadeMs - PREPARE_AHEAD_MS).coerceIn(TICK_MS, MAX_WAIT_MS)
     }
 
-    /** The position or fade length changed: a wait under way may now end too late, so start it again. */
+    /**
+     * The position, the song's length or the fade length changed: a wait under way may now end
+     * too late, so start it again.
+     */
     private fun rewait() {
         if (state != State.Idle) return updateLoop()
         loop?.cancel()

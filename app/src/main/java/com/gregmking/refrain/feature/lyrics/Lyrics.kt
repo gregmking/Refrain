@@ -19,6 +19,7 @@ object Lrc {
     private val stamp = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]""")
     private val offsetTag = Regex("""^\[offset:\s*([+-]?\d+)\s*]""", RegexOption.IGNORE_CASE)
     private val wordStamp = Regex("""<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>""")
+    private val repeatedSpaces = Regex(" {2,}")
 
     /** No real file shifts its lyrics by more than this; a bigger offset is a typo. */
     private const val MAX_OFFSET_MS = 10 * 60_000L
@@ -50,7 +51,7 @@ object Lrc {
                 rest = rest.substring(match.range.last + 1).trimStart()
             }
             if (times.isEmpty()) continue
-            val words = rest.replace(wordStamp, "").replace(Regex(" {2,}"), " ").trim()
+            val words = rest.replace(wordStamp, "").replace(repeatedSpaces, " ").trim()
             // A positive offset means the lyrics come earlier, per the LRC convention.
             times.forEach { lines += LyricLine((it - offset).coerceAtLeast(0), words) }
         }

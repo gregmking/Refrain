@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -59,7 +60,8 @@ fun AlbumScreen(
 ) {
     val album by vm.album.collectAsStateWithLifecycle()
     val songs by vm.songs.collectAsStateWithLifecycle()
-    val discs = songs.groupBy { it.discNo ?: 1 }.toSortedMap()
+    // Once per song list: the page also recomposes on every song change, play/pause and like.
+    val discs = remember(songs) { songs.groupBy { it.discNo ?: 1 }.toSortedMap() }
     val multiDisc = discs.size > 1
     val actions = LocalMediaActions.current
     val now = LocalNowPlaying.current

@@ -15,7 +15,10 @@ private fun flex(weight: Int) = Font(
     variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
 )
 
-/** Google Sans Flex, bundled (OFL 1.1). One variable file serves every weight. */
+/**
+ * Google Sans Flex, bundled (OFL 1.1). One variable file serves every weight. It's trimmed to the
+ * axes used here: update it with tools/trim_font.py, not by copying in the upstream file.
+ */
 val GoogleSansFlex = FontFamily(flex(400), flex(500), flex(600), flex(700))
 
 private val base = Typography()
