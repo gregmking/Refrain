@@ -36,8 +36,9 @@ fun <T : Any> rememberExitFadeNavEntryDecorator(
         val gesture = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher?.transitionState
         // Chosen once each time the page starts to leave or come back, as NavDisplay chooses its
         // own transition then, and kept until it settles: a swipe's fade must not change spec
-        // when the finger lifts and NavDisplay plays out the rest. The back gesture state is
-        // NavDisplay's own, read once here on purpose rather than observed.
+        // when the finger lifts and NavDisplay plays out the rest. The gesture state is the
+        // dispatcher's, which NavDisplay's own back handler reports to; only NavDisplay moves
+        // pages during a swipe. Read once here on purpose, rather than observed.
         @Suppress("StateFlowValueCalledInComposition")
         val spec = remember(transition.targetState) {
             if (gesture?.value is NavigationEventTransitionState.InProgress) predictiveFade else fade

@@ -515,7 +515,7 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
                 events.collect {
                     // Eased, as Android's predictive back guidance asks, for the look; the
                     // threshold haptic goes by how far the finger actually is.
-                    backProgress.snapTo(Motion.predictiveBackEasing.transform(it.progress))
+                    backProgress.snapTo(Motion.PredictiveBack.transform(it.progress))
                     collapseLatch.update(it.progress > COLLAPSE_AT)
                 }
                 nowPlaying = false

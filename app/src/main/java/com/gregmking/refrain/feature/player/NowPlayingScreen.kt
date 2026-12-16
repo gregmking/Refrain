@@ -219,8 +219,10 @@ fun NowPlayingScreen(
     // plays that change as it goes, so the cover shows where it leads, and a cancelled swipe
     // brings the lyrics back.
     PredictiveBackHandler(enabled = showLyrics) { events ->
+        // From where the lyrics are, should the swipe start while they're still coming in.
+        val from = lyricsAnim.value
         try {
-            events.collect { lyricsAnim.snapTo(1f - Motion.predictiveBackEasing.transform(it.progress)) }
+            events.collect { lyricsAnim.snapTo(from * (1f - Motion.PredictiveBack.transform(it.progress))) }
             showLyrics = false
         } catch (e: CancellationException) {
             lyricsScope.launch { lyricsAnim.animateTo(1f, lyricsSpec) }
