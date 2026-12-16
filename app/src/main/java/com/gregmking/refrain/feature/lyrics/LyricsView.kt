@@ -40,7 +40,9 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -48,10 +50,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
+import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.ui.AppIcons
 
 /**
@@ -111,6 +115,7 @@ private fun SyncedLyrics(
             SystemClock.uptimeMillis() - touchedAt > HAND_SCROLL_PAUSE_MS -> list.animateScrollToItem(target)
         }
     }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     BoxWithConstraints(modifier) {
         LazyColumn(
             state = list,
@@ -122,17 +127,27 @@ private fun SyncedLyrics(
             modifier = Modifier.fillMaxSize().fadingEdges(clearTop),
         ) {
             itemsIndexed(lines) { i, line ->
+                val isCurrent = i == active
                 val alpha by animateFloatAsState(
-                    if (i == active) 1f else DIM, MaterialTheme.motionScheme.fastEffectsSpec(), label = "lyric-line",
+                    if (isCurrent) 1f else DIM, MaterialTheme.motionScheme.fastEffectsSpec(), label = "lyric-line",
                 )
-                // Tint the text color directly rather than putting a per-row graphicsLayer alpha
-                // inside the offscreen DstIn LazyColumn, which avoids HWUI nested-layer drops.
+                val scale = animateFloatAsState(
+                    if (isCurrent) 1f else INACTIVE_SCALE, Motion.component(), label = "lyric-scale",
+                )
+                // Tint the text color directly rather than setting graphicsLayer alpha inside the
+                // offscreen DstIn LazyColumn (transform-only graphicsLayer avoids nested offscreen layers).
                 Text(
                     line.text.ifEmpty { "♪" },
                     style = lineStyle(),
                     color = LocalContentColor.current.copy(alpha = alpha),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .graphicsLayer {
+                            val s = scale.value
+                            scaleX = s
+                            scaleY = s
+                            transformOrigin = TransformOrigin(if (rtl) 1f else 0f, 0.5f)
+                        }
                         .clip(RoundedCornerShape(12.dp))
                         .clickable { haptics.press(); onSeek(line.timeMs) }
                         .padding(vertical = 8.dp),
@@ -223,3 +238,4 @@ private fun lineStyle() = MaterialTheme.typography.headlineSmall.copy(
 private const val LEAD_MS = 150L
 private const val HAND_SCROLL_PAUSE_MS = 3_000L
 private const val DIM = 0.38f
+private const val INACTIVE_SCALE = 0.95f

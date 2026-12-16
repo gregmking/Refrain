@@ -327,7 +327,7 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
         when (action) {
             MediaAction.ToggleLike -> (target as? ActionTarget.Song)?.let { song ->
                 val like = song.id !in likedIds
-                haptics.toggle(like)
+                if (like) haptics.like() else haptics.toggle(false)
                 playerVm.setLiked(song.id, like)
                 scope.launch {
                     snackbars.currentSnackbarData?.dismiss()

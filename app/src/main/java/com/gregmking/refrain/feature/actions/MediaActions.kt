@@ -3,19 +3,23 @@ package com.gregmking.refrain.feature.actions
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -32,6 +36,8 @@ import com.gregmking.refrain.R
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.CoverArt
 import com.gregmking.refrain.core.ui.LocalLikedIds
+import com.gregmking.refrain.core.ui.SegmentGap
+import com.gregmking.refrain.core.ui.segmentShape
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -107,10 +113,46 @@ fun MediaActionsSheet(
             onAction(action)
         }
     }
+    val primaryActions = buildList {
+        if (target is ActionTarget.Song) {
+            add(
+                SheetAction(
+                    icon = if (liked) AppIcons.FavoriteFilled else AppIcons.Favorite,
+                    label = if (liked) R.string.unlike else R.string.like,
+                    action = MediaAction.ToggleLike,
+                    accent = liked,
+                ),
+            )
+        }
+        add(SheetAction(AppIcons.PlayNext, R.string.play_next, MediaAction.PlayNext))
+        add(SheetAction(AppIcons.AddToQueue, R.string.add_to_queue, MediaAction.AddToQueue))
+        add(SheetAction(AppIcons.AddToPlaylist, R.string.add_to_playlist, MediaAction.AddToPlaylist))
+        if (target is ActionTarget.Song && target.playlist != null) {
+            add(SheetAction(AppIcons.RemoveFromQueue, R.string.remove_from_playlist, MediaAction.RemoveFromPlaylist))
+        }
+    }
+    val secondaryActions = buildList {
+        when (target) {
+            is ActionTarget.Song -> {
+                if (target.albumId != hereAlbumId) add(SheetAction(AppIcons.Album, R.string.go_to_album, MediaAction.GoToAlbum))
+                if (target.artistId != hereArtistId) add(SheetAction(AppIcons.Person, R.string.go_to_artist, MediaAction.GoToArtist))
+                add(SheetAction(AppIcons.Info, R.string.song_info, MediaAction.SongInfo))
+                add(SheetAction(AppIcons.Share, R.string.share, MediaAction.Share))
+                add(SheetAction(AppIcons.Delete, R.string.delete, MediaAction.Delete, destructive = true))
+            }
+            is ActionTarget.Album ->
+                if (target.artistId != hereArtistId) add(SheetAction(AppIcons.Person, R.string.go_to_artist, MediaAction.GoToArtist))
+            is ActionTarget.Artist -> Unit
+        }
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
-        Column(Modifier.padding(bottom = 8.dp)) {
+        Column(
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+        ) {
             Row(
-                Modifier.padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
+                Modifier.padding(start = 8.dp, end = 8.dp, bottom = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -128,47 +170,52 @@ fun MediaActionsSheet(
                     }
                 }
             }
-            HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
-            if (target is ActionTarget.Song) {
-                ActionRow(
-                    if (liked) AppIcons.FavoriteFilled else AppIcons.Favorite,
-                    if (liked) R.string.unlike else R.string.like,
-                ) { pick(MediaAction.ToggleLike) }
-            }
-            ActionRow(AppIcons.PlayNext, R.string.play_next) { pick(MediaAction.PlayNext) }
-            ActionRow(AppIcons.AddToQueue, R.string.add_to_queue) { pick(MediaAction.AddToQueue) }
-            ActionRow(AppIcons.AddToPlaylist, R.string.add_to_playlist) { pick(MediaAction.AddToPlaylist) }
-            if (target is ActionTarget.Song && target.playlist != null) {
-                ActionRow(AppIcons.RemoveFromQueue, R.string.remove_from_playlist) { pick(MediaAction.RemoveFromPlaylist) }
-            }
-            when (target) {
-                is ActionTarget.Song -> {
-                    if (target.albumId != hereAlbumId) ActionRow(AppIcons.Album, R.string.go_to_album) { pick(MediaAction.GoToAlbum) }
-                    if (target.artistId != hereArtistId) ActionRow(AppIcons.Person, R.string.go_to_artist) { pick(MediaAction.GoToArtist) }
-                    ActionRow(AppIcons.Info, R.string.song_info) { pick(MediaAction.SongInfo) }
-                    ActionRow(AppIcons.Share, R.string.share) { pick(MediaAction.Share) }
-                    ActionRow(AppIcons.Delete, R.string.delete) { pick(MediaAction.Delete) }
-                }
-                is ActionTarget.Album ->
-                    if (target.artistId != hereArtistId) ActionRow(AppIcons.Person, R.string.go_to_artist) { pick(MediaAction.GoToArtist) }
-                is ActionTarget.Artist -> Unit
+            ActionGroup(primaryActions, ::pick)
+            if (secondaryActions.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                ActionGroup(secondaryActions, ::pick)
             }
         }
     }
 }
 
+private data class SheetAction(
+    @param:DrawableRes val icon: Int,
+    @param:StringRes val label: Int,
+    val action: MediaAction,
+    val accent: Boolean = false,
+    val destructive: Boolean = false,
+)
+
 @Composable
-private fun ActionRow(@DrawableRes icon: Int, @StringRes label: Int, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 24.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
+private fun ActionGroup(actions: List<SheetAction>, onPick: (MediaAction) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    actions.forEachIndexed { i, item ->
+        val iconTint = when {
+            item.destructive -> c.error
+            item.accent -> c.primary
+            else -> c.onSurfaceVariant
+        }
+        val textColor = if (item.destructive) c.error else c.onSurface
+        Surface(
+            shape = segmentShape(i, actions.size, outer = 20.dp),
+            color = c.surfaceContainerHigh,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = if (i < actions.lastIndex) SegmentGap else 0.dp),
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button) { onPick(item.action) }
+                    .heightIn(min = 54.dp)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Icon(painterResource(item.icon), contentDescription = null, tint = iconTint)
+                Text(stringResource(item.label), style = MaterialTheme.typography.bodyLarge, color = textColor)
+            }
+        }
     }
 }

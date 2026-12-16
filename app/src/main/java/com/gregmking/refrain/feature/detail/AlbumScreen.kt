@@ -1,5 +1,11 @@
 package com.gregmking.refrain.feature.detail
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.design.AlbumTheme
 import com.gregmking.refrain.core.design.page
+import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.ui.CoverArt
 import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.LocalNowPlaying
@@ -121,15 +128,27 @@ fun AlbumScreen(
                     liked = s.id in likedIds,
                     leading = {
                         Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
-                            // The current song's number gives way to the now-playing bars.
-                            if (now.isCurrent(s.id)) {
-                                NowPlayingBars(now.playing, MaterialTheme.colorScheme.primary, size = 16.dp)
-                            } else {
-                                Text(
-                                    (s.trackNo ?: (i + 1)).toString(),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                            // The current song's number smoothly gives way to the now-playing bars.
+                            val fade = Motion.fade<Float>()
+                            val pop = Motion.component<Float>()
+                            AnimatedContent(
+                                targetState = now.isCurrent(s.id),
+                                contentAlignment = Alignment.Center,
+                                transitionSpec = {
+                                    ((fadeIn(fade) + scaleIn(pop, initialScale = 0.7f)) togetherWith fadeOut(fade))
+                                        .using(SizeTransform(clip = false))
+                                },
+                                label = "track-indicator",
+                            ) { active ->
+                                if (active) {
+                                    NowPlayingBars(now.playing, MaterialTheme.colorScheme.primary, size = 16.dp)
+                                } else {
+                                    Text(
+                                        (s.trackNo ?: (i + 1)).toString(),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     },

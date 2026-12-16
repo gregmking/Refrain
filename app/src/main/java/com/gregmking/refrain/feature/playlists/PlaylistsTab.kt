@@ -22,8 +22,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -229,17 +231,28 @@ fun PlaylistsTab(
     }
 }
 
-/** A smart list's icon on a tonal tile, the size of a cover. */
+/**
+ * A smart list or browse icon on an expressive M3E tonal shape, the size of a cover.
+ * Real album art stays a clean rounded square; non-album icon tiles carry subtle M3E geometry.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun IconTile(@DrawableRes icon: Int, size: Dp) {
+    val shape = when (icon) {
+        AppIcons.FavoriteFilled -> MaterialShapes.Cookie9Sided.toShape()
+        AppIcons.NewReleases -> MaterialShapes.Clover4Leaf.toShape()
+        AppIcons.History -> MaterialShapes.Cookie12Sided.toShape()
+        AppIcons.Genre -> MaterialShapes.Cookie6Sided.toShape()
+        else -> MaterialShapes.Square.toShape()
+    }
     Box(
         Modifier
             .size(size)
-            .clip(RoundedCornerShape(size / 5))
+            .clip(shape)
             .background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(size * 0.45f))
+        Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(size * 0.44f))
     }
 }
 

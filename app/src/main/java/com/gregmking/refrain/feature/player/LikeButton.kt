@@ -45,7 +45,13 @@ internal fun LikeButton(songId: Long?, tint: Color, modifier: Modifier = Modifie
     val pop = Motion.component<Float>()
     val fade = Motion.fade<Float>()
     IconButton(
-        onClick = { if (songId != null) { haptics.toggle(!liked); vm.setLiked(songId, !liked) } },
+        onClick = {
+            if (songId != null) {
+                val nowLiked = !liked
+                if (nowLiked) haptics.like() else haptics.toggle(false)
+                vm.setLiked(songId, nowLiked)
+            }
+        },
         enabled = songId != null,
         shapes = IconButtonDefaults.shapes(),
         modifier = modifier.semantics {

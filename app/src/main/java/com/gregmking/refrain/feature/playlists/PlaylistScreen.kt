@@ -1,11 +1,7 @@
 package com.gregmking.refrain.feature.playlists
 
-import kotlinx.coroutines.launch
-import com.gregmking.refrain.feature.actions.LocalSnackbars
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -17,16 +13,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,6 +33,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -51,17 +50,22 @@ import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.LocalNowPlaying
+import com.gregmking.refrain.core.ui.MagneticSwipeRow
 import com.gregmking.refrain.core.ui.MediaRow
 import com.gregmking.refrain.core.ui.PlayShuffleButtons
 import com.gregmking.refrain.core.ui.count
+import com.gregmking.refrain.core.ui.rememberMagneticStackState
+import com.gregmking.refrain.core.ui.rememberStackRowShape
 import com.gregmking.refrain.core.ui.runningTime
 import com.gregmking.refrain.core.ui.segmentShape
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalMediaActions
+import com.gregmking.refrain.feature.actions.LocalSnackbars
 import com.gregmking.refrain.feature.actions.PlaylistSlot
 import com.gregmking.refrain.feature.detail.DetailScaffold
 import com.gregmking.refrain.library.SmartList
 import com.gregmking.refrain.library.db.PlaylistTrack
+import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -96,27 +100,57 @@ fun PlaylistScreen(
     // Drags reorder this copy; the new order is saved when the finger lifts.
     var tracks by remember { mutableStateOf(loaded.orEmpty()) }
     var dragging by remember { mutableStateOf(false) }
-    LaunchedEffect(loaded) { if (!dragging) tracks = loaded.orEmpty() }
+    // Blocks a second swipe or drag until Room emits the compacted positions from an in-flight removal.
+    var removing by remember { mutableStateOf(false) }
+    LaunchedEffect(loaded) {
+        if (!dragging) {
+            tracks = loaded.orEmpty()
+            removing = false
+        }
+    }
     fun save() = vm.setOrder(tracks.map { it.position })
     fun move(from: Int, to: Int) {
-        if (from == to || to !in tracks.indices) return
+        if (removing || from == to || to !in tracks.indices) return
         tracks = tracks.toMutableList().apply { add(to, removeAt(from)) }
         save()
     }
 
     val listState = rememberLazyListState()
+    val stack = rememberMagneticStackState()
     val reorder = rememberReorderableLazyListState(listState) { from, to ->
         val a = tracks.indexOfFirst { it.position == from.key }
         val b = tracks.indexOfFirst { it.position == to.key }
         if (a >= 0 && b >= 0 && a != b) {
             haptics.scrubTick()
             tracks = tracks.toMutableList().apply { add(b, removeAt(a)) }
+            stack.reorderingIndex = b
         }
     }
 
     val snackbars = LocalSnackbars.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
+    fun removeTrack(track: PlaylistTrack) {
+        if (dragging || removing) return
+        removing = true
+        tracks = tracks.filterNot { it.position == track.position }
+        vm.remove(track.position) { songId ->
+            if (songId == null) {
+                removing = false
+                tracks = loaded.orEmpty()
+                return@remove
+            }
+            scope.launch {
+                snackbars.currentSnackbarData?.dismiss()
+                val result = snackbars.showSnackbar(
+                    resources.getString(R.string.removed_from_playlist),
+                    actionLabel = resources.getString(R.string.undo),
+                    duration = SnackbarDuration.Short,
+                )
+                if (result == SnackbarResult.ActionPerformed) vm.undoRemove(track.position, songId)
+            }
+        }
+    }
     val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) { uri ->
         if (uri != null) vm.export(uri) { ok ->
             scope.launch {
@@ -210,56 +244,66 @@ fun PlaylistScreen(
                 ReorderableItem(reorder, key = t.position) { lifted ->
                     val lift by animateDpAsState(if (lifted) 8.dp else 0.dp, Motion.fade(), label = "lift")
                     val dragScale by animateFloatAsState(if (lifted) 1.02f else 1f, Motion.component(), label = "drag-scale")
-                    val topCorner by animateDpAsState(
-                        if (lifted || i == 0) 24.dp else 6.dp,
-                        Motion.component(),
-                        label = "top-corner",
-                    )
-                    val bottomCorner by animateDpAsState(
-                        if (lifted || i == tracks.lastIndex) 24.dp else 6.dp,
-                        Motion.component(),
-                        label = "bottom-corner",
-                    )
-                    val topRadius = topCorner.coerceAtLeast(0.dp)
-                    val bottomRadius = bottomCorner.coerceAtLeast(0.dp)
-                    val shape = RoundedCornerShape(topRadius, topRadius, bottomRadius, bottomRadius)
+                    val shape = rememberStackRowShape(stack, i, tracks.size)
                     val moveUp = stringResource(R.string.move_up)
                     val moveDown = stringResource(R.string.move_down)
-                    TrackRow(
-                        t, i, tracks.size, art, now.isCurrent(s.id), now.playing, showLiked && s.id in likedIds,
-                        onClick = { vm.playSong(s.id) },
-                        onLongClick = { actions(target) },
+                    val removeLabel = stringResource(R.string.remove_from_playlist)
+                    MagneticSwipeRow(
+                        stack = stack,
+                        index = i,
                         shape = shape,
+                        dismissIcon = AppIcons.RemoveFromQueue,
+                        onDismiss = { removeTrack(t) },
+                        enabled = !lifted && !removing,
                         modifier = Modifier
                             .padding(horizontal = 12.dp)
-                            .graphicsLayer {
-                                scaleX = dragScale
-                                scaleY = dragScale
-                            }
-                            .shadow(lift, shape)
                             .semantics {
                                 customActions = listOfNotNull(
                                     CustomAccessibilityAction(moveUp) { move(i, i - 1); true }.takeIf { i > 0 },
                                     CustomAccessibilityAction(moveDown) { move(i, i + 1); true }.takeIf { i < tracks.lastIndex },
+                                    CustomAccessibilityAction(removeLabel) { removeTrack(t); true },
                                 )
                             },
-                        handle = {
-                            Box(
-                                Modifier
-                                    .size(48.dp) // the minimum touch target
-                                    // The handle owns its touches: holding it before dragging mustn't
-                                    // count as a long press on the row, which opens the actions sheet.
-                                    .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() } }
-                                    .draggableHandle(
-                                        onDragStarted = { dragging = true; haptics.threshold() },
-                                        onDragStopped = { dragging = false; save(); haptics.release() },
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(painterResource(AppIcons.DragHandle), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        },
-                    )
+                    ) {
+                        TrackRow(
+                            t, i, tracks.size, art, now.isCurrent(s.id), now.playing, showLiked && s.id in likedIds,
+                            onClick = { vm.playSong(s.id) },
+                            onLongClick = { actions(target) },
+                            shape = shape,
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    scaleX = dragScale
+                                    scaleY = dragScale
+                                }
+                                .shadow(lift.coerceAtLeast(0.dp), shape),
+                            handle = {
+                                Box(
+                                    Modifier
+                                        .size(48.dp) // the minimum touch target
+                                        // The handle owns its touches: holding it before dragging mustn't
+                                        // count as a long press on the row, which opens the actions sheet.
+                                        .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() } }
+                                        .draggableHandle(
+                                            enabled = !removing,
+                                            onDragStarted = {
+                                                dragging = true
+                                                stack.reorderingIndex = tracks.indexOfFirst { it.position == t.position }
+                                                haptics.threshold()
+                                            },
+                                            onDragStopped = {
+                                                dragging = false
+                                                stack.reorderingIndex = -1
+                                                save()
+                                                haptics.release()
+                                            },
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(painterResource(AppIcons.DragHandle), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            },
+                        )
+                    }
                 }
             } else {
                 TrackRow(
