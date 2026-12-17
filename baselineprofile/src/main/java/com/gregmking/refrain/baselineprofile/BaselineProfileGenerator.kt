@@ -20,7 +20,7 @@ import java.util.regex.Pattern
 
 /**
  * Records the code Refrain runs on its common paths (start-up, the library tabs, an album,
- * playing a song, search and Settings) as its baseline and startup profiles.
+ * playing a song, Now Playing, search and Settings) as its baseline and startup profiles.
  *
  * Run with ./gradlew :app:generateReleaseBaselineProfile; the profiles land in
  * app/src/release/generated/baselineProfiles.
@@ -42,6 +42,7 @@ class BaselineProfileGenerator {
     fun journeys() = rule.collect(packageName = PACKAGE, includeInStartupProfile = false) {
         openLibrary()
         browseLibrary()
+        nowPlaying()
         search()
         openSettings()
     }
@@ -132,6 +133,20 @@ class BaselineProfileGenerator {
             flingList()
             device.pressBack()
         }
+        device.wait(Until.hasObject(By.text("Artists")), 5_000)
+    }
+
+    /** Opens Now Playing from the mini player (the song playing since [browseLibrary]), and its queue. */
+    private fun MacrobenchmarkScope.nowPlaying() {
+        // Back in the library, the only Track11 on screen is the mini player's.
+        device.wait(Until.findObject(By.textStartsWith("Track11")), 5_000)?.click() ?: return
+        if (!device.wait(Until.hasObject(By.desc("Queue")), 5_000)) return
+        Thread.sleep(1_500) // a few seek bar and time updates
+        device.findObject(By.desc("Queue"))?.click()
+        device.waitForIdle()
+        device.pressBack() // the queue
+        device.waitForIdle()
+        device.pressBack() // Now Playing
         device.wait(Until.hasObject(By.text("Artists")), 5_000)
     }
 
