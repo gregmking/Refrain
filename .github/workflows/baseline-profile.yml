@@ -51,6 +51,11 @@ jobs:
           ./gradlew :app:generateReleaseBaselineProfile --console=plain
           -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
 
+      # The generator fails with what was on screen when a step doesn't land; show it here.
+      - name: Print test failures
+        if: failure()
+        run: find baselineprofile/build -name 'TEST-*.xml' -exec cat {} +
+
       - name: Print profiles
         run: |
           for f in app/src/release/generated/baselineProfiles/*.txt; do

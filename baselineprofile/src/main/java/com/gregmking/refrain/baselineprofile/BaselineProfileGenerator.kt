@@ -11,8 +11,10 @@ import androidx.test.uiautomator.Until
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.regex.Pattern
 
 /**
  * Records the code Refrain runs on its common paths (start-up, the library tabs, an album,
@@ -27,44 +29,83 @@ class BaselineProfileGenerator {
     @get:Rule
     val rule = BaselineProfileRule()
 
+    /** Opening the app into the library: the startup profile, and part of the baseline profile. */
     @Test
-    fun generate() = rule.collect(packageName = PACKAGE, includeInStartupProfile = true) {
+    fun startup() = rule.collect(packageName = PACKAGE, includeInStartupProfile = true) {
+        openLibrary()
+    }
+
+    /** Everyday use after start-up: the baseline profile only. */
+    @Test
+    fun journeys() = rule.collect(packageName = PACKAGE, includeInStartupProfile = false) {
+        openLibrary()
+        browseLibrary()
+        search()
+        openSettings()
+    }
+
+    /** Starts the app and makes sure it ends up in the library, finishing first-run setup once. */
+    private fun MacrobenchmarkScope.openLibrary() {
         prepareDevice()
         pressHome()
         startActivityAndWait()
         finishFirstRun()
-        browseLibrary()
-        search()
-        openSettings()
+        // Opening while music plays shows Now Playing over the library: close it first.
+        if (!device.wait(Until.hasObject(By.text("Artists")), 5_000)) device.pressBack()
+        expect(device.wait(Until.hasObject(By.text("Artists")), 10_000)) { "The library didn't open" }
     }
 
     /** Music access, and a few short songs in three albums for the library to show. */
     private fun MacrobenchmarkScope.prepareDevice() {
         device.executeShellCommand("pm grant $PACKAGE android.permission.READ_MEDIA_AUDIO")
         device.executeShellCommand("pm grant $PACKAGE android.permission.POST_NOTIFICATIONS")
-        if (device.executeShellCommand("ls $SAMPLES").contains("Album1")) return
-        val song = silentWav(seconds = 5)
-        for (album in 1..3) {
-            device.executeShellCommand("mkdir -p $SAMPLES/Album$album")
-            for (track in 1..4) writeFile("$SAMPLES/Album$album/Track$album$track.wav", song)
+        if (!device.executeShellCommand("ls $SAMPLES").contains("Album1")) {
+            val song = silentWav(seconds = 5)
+            for (album in 1..3) {
+                device.executeShellCommand("mkdir -p $SAMPLES/Album$album")
+                for (track in 1..4) writeFile("$SAMPLES/Album$album/Track$album$track.wav", song)
+            }
         }
-        // Files written through /sdcard are indexed as they close; give the indexer a moment.
-        Thread.sleep(3_000)
+        // Files written through /sdcard are indexed as they close; wait until all 12 are.
+        repeat(30) {
+            val indexed = device.executeShellCommand(
+                "content query --uri content://media/external/audio/media --projection _display_name",
+            )
+            if (Regex("""Track\d\d\.wav""").findAll(indexed).count() >= 12) return
+            Thread.sleep(1_000)
+        }
     }
 
-    /** First run: allow music access (already granted), include every folder, continue. */
+    /**
+     * First run. With music access already granted it starts at the folder step; include every
+     * folder and continue, then wait for the library to be built.
+     */
     private fun MacrobenchmarkScope.finishFirstRun() {
-        device.wait(Until.hasObject(By.text("Get started")), 5_000)
-        device.findObject(By.text("Get started"))?.click() ?: return
-        device.wait(Until.hasObject(By.text("Continue")), 15_000)
+        device.wait(Until.hasObject(By.text(Pattern.compile("Get started|Continue|Artists"))), 10_000)
+        if (!device.hasObject(By.text(Pattern.compile("Get started|Continue")))) return
+        device.findObject(By.text("Get started"))?.let {
+            it.click()
+            expect(device.wait(Until.hasObject(By.text("Continue")), 15_000)) { "The folder step didn't open" }
+        }
+        expect(device.wait(Until.hasObject(By.checkable(true)), 15_000)) { "No music folders were found" }
         device.findObjects(By.checkable(true).checked(false)).forEach { it.click() }
-        device.wait(Until.findObject(By.text("Continue").enabled(true)), 10_000)?.click()
-        device.wait(Until.hasObject(By.text("Artists")), 30_000)
+        val next = device.wait(Until.findObject(By.text("Continue").enabled(true)), 10_000)
+            ?: fail("Continue stayed disabled")
+        next.click()
+        expect(device.wait(Until.hasObject(By.text("Artists")), 60_000)) { "The library wasn't built" }
+    }
+
+    /** Fails the run with what's on screen, so a stuck step shows in the test report. */
+    private fun MacrobenchmarkScope.expect(ok: Boolean, what: () -> String) {
+        if (!ok) fail(what())
+    }
+
+    private fun MacrobenchmarkScope.fail(what: String): Nothing {
+        val screen = ByteArrayOutputStream().also { device.dumpWindowHierarchy(it) }.toString()
+        throw AssertionError("$what. On screen:\n${screen.take(20_000)}")
     }
 
     private fun MacrobenchmarkScope.browseLibrary() {
-        // Opening while music plays shows Now Playing over the library: close it first.
-        if (!device.wait(Until.hasObject(By.text("Artists")), 10_000)) device.pressBack()
         for (tab in listOf("Albums", "Songs", "Playlists", "Artists")) {
             device.findObject(By.text(tab))?.click()
             device.waitForIdle()
@@ -73,7 +114,7 @@ class BaselineProfileGenerator {
         device.findObject(By.text("Albums"))?.click()
         device.wait(Until.findObject(By.text("Album1")), 5_000)?.let { album ->
             album.click()
-            device.wait(Until.findObject(By.text("Track11")), 5_000)?.click()
+            device.wait(Until.findObject(By.textStartsWith("Track11")), 5_000)?.click()
             device.waitForIdle()
             flingList()
             device.pressBack()
@@ -84,7 +125,7 @@ class BaselineProfileGenerator {
     private fun MacrobenchmarkScope.search() {
         device.findObject(By.text("Search your music"))?.click() ?: return
         device.wait(Until.findObject(By.focused(true)), 5_000)?.text = "Track"
-        device.wait(Until.hasObject(By.text("Track11")), 5_000)
+        device.wait(Until.hasObject(By.textStartsWith("Track11")), 5_000)
         device.waitForIdle()
         device.pressBack() // the keyboard
         device.pressBack() // search
@@ -114,7 +155,7 @@ class BaselineProfileGenerator {
             .executeShellCommandRw("sh -c cat>$path")
         ParcelFileDescriptor.AutoCloseOutputStream(input).use { it.write(bytes) }
         // Wait for the command to finish.
-        ParcelFileDescriptor.AutoCloseInputStream(output).use { stream -> while (stream.read() != -1) Unit }
+        ParcelFileDescriptor.AutoCloseInputStream(output).use { stream -> do { } while (stream.read() != -1) }
     }
 
     /** A silent mono WAV file: 8 kHz, 8-bit. */
