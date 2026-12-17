@@ -8,7 +8,7 @@
 
 <p align="center">
   <img alt="Android 13+" src="https://img.shields.io/badge/Android-13%2B-2E2470?style=flat">
-  <img alt="Version 1.5.0" src="https://img.shields.io/badge/version-1.5.0-2E2470?style=flat">
+  <img alt="Version 1.6.0" src="https://img.shields.io/badge/version-1.6.0-2E2470?style=flat">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-2E2470?style=flat"></a>
 </p>
 
