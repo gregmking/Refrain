@@ -1,6 +1,8 @@
 package com.gregmking.refrain.baselineprofile
 
-import android.os.ParcelFileDescriptor
+import android.content.ContentValues
+import android.net.Uri
+import android.provider.MediaStore
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -59,21 +61,32 @@ class BaselineProfileGenerator {
     private fun MacrobenchmarkScope.prepareDevice() {
         device.executeShellCommand("pm grant $PACKAGE android.permission.READ_MEDIA_AUDIO")
         device.executeShellCommand("pm grant $PACKAGE android.permission.POST_NOTIFICATIONS")
-        if (!device.executeShellCommand("ls $SAMPLES").contains("Album1")) {
-            val song = silentWav(seconds = 5)
-            for (album in 1..3) {
-                device.executeShellCommand("mkdir -p $SAMPLES/Album$album")
-                for (track in 1..4) writeFile("$SAMPLES/Album$album/Track$album$track.wav", song)
+        if (sampleCount() >= 12) return
+        // Added through MediaStore, which indexes each song as it's published; files copied in
+        // through the shell aren't indexed reliably on an emulator.
+        val resolver = InstrumentationRegistry.getInstrumentation().context.contentResolver
+        val song = silentWav(seconds = 5)
+        for (album in 1..3) for (track in 1..4) {
+            val values = ContentValues().apply {
+                put(MediaStore.Audio.Media.RELATIVE_PATH, "$SAMPLES/Album$album")
+                put(MediaStore.Audio.Media.DISPLAY_NAME, "Track$album$track.wav")
+                put(MediaStore.Audio.Media.MIME_TYPE, "audio/x-wav")
+                put(MediaStore.Audio.Media.IS_PENDING, 1)
             }
+            val uri = resolver.insert(MUSIC, values) ?: fail("Couldn't add a sample song")
+            resolver.openOutputStream(uri)!!.use { it.write(song) }
+            resolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
         }
-        // Files written through /sdcard are indexed as they close; wait until all 12 are.
-        repeat(30) {
-            val indexed = device.executeShellCommand(
-                "content query --uri content://media/external/audio/media --projection _display_name",
-            )
-            if (Regex("""Track\d\d\.wav""").findAll(indexed).count() >= 12) return
-            Thread.sleep(1_000)
-        }
+        expect(sampleCount() >= 12) { "The sample songs weren't indexed" }
+    }
+
+    /** How many sample songs MediaStore has. */
+    private fun sampleCount(): Int {
+        val resolver = InstrumentationRegistry.getInstrumentation().context.contentResolver
+        return resolver.query(
+            MUSIC, arrayOf(MediaStore.Audio.Media._ID),
+            "${MediaStore.Audio.Media.RELATIVE_PATH} LIKE ?", arrayOf("$SAMPLES/%"), null,
+        )?.use { it.count } ?: 0
     }
 
     /**
@@ -149,15 +162,6 @@ class BaselineProfileGenerator {
         device.waitForIdle()
     }
 
-    /** Writes [bytes] to [path] as the shell user, so the file goes through the media indexer. */
-    private fun writeFile(path: String, bytes: ByteArray) {
-        val (output, input) = InstrumentationRegistry.getInstrumentation().uiAutomation
-            .executeShellCommandRw("sh -c cat>$path")
-        ParcelFileDescriptor.AutoCloseOutputStream(input).use { it.write(bytes) }
-        // Wait for the command to finish.
-        ParcelFileDescriptor.AutoCloseInputStream(output).use { stream -> do { } while (stream.read() != -1) }
-    }
-
     /** A silent mono WAV file: 8 kHz, 8-bit. */
     private fun silentWav(seconds: Int): ByteArray {
         val rate = 8_000
@@ -173,6 +177,7 @@ class BaselineProfileGenerator {
 
     private companion object {
         const val PACKAGE = "com.gregmking.refrain"
-        const val SAMPLES = "/sdcard/Music/RefrainSamples"
+        const val SAMPLES = "Music/RefrainSamples"
+        val MUSIC: Uri = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
     }
 }
