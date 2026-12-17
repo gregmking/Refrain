@@ -35,6 +35,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.gregmking.refrain.MainActivity
 import com.gregmking.refrain.R
+import com.gregmking.refrain.di.ApplicationScope
 import com.gregmking.refrain.library.UserDataRepository
 import com.gregmking.refrain.playback.loudness.AlbumTrack
 import com.gregmking.refrain.playback.loudness.LoudnessAnalyzer
@@ -47,6 +48,7 @@ import com.gregmking.refrain.settings.LastSession
 import com.gregmking.refrain.settings.SettingsRepository
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -54,9 +56,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlin.random.Random
@@ -80,6 +80,7 @@ class PlaybackService : MediaLibraryService() {
     @Inject lateinit var queueStore: QueueStore
     @Inject lateinit var userData: UserDataRepository
     @Inject lateinit var car: CarLibrary
+    @Inject @ApplicationScope lateinit var appScope: CoroutineScope
 
     private val scope = MainScope()
     /** The player the session uses. A crossfade swaps in a new one at the start of each fade. */
@@ -219,12 +220,19 @@ class PlaybackService : MediaLibraryService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     override fun onDestroy() {
-        // Written before returning: the scope is cancelled next, which would drop a queued save.
-        snapshot()?.let { last -> runBlocking { withTimeoutOrNull(1_000) { settings.setLastSession(last) } } }
+        // The last writes go to the app's scope, off the main thread: this service's scope is
+        // cancelled below, which would drop them, and waiting for them here froze the UI.
+        // Everything they need is read from the player now, before it's released.
+        val last = snapshot()
         savingQueue?.cancel()
-        queueSnapshot()?.let(queueStore::save)
+        val queue = queueSnapshot()
         val stoppedWidget = currentWidgetState(playing = false)
-        runBlocking(Dispatchers.IO) { withTimeoutOrNull(500) { RefrainWidget.updateAll(this@PlaybackService, stoppedWidget) } }
+        val context = applicationContext
+        appScope.launch(Dispatchers.IO) {
+            last?.let { settings.setLastSession(it) }
+            queue?.let(queueStore::save)
+            RefrainWidget.updateAll(context, stoppedWidget)
+        }
         if (announcedSession != C.AUDIO_SESSION_ID_UNSET) Equalizer.announce(this, announcedSession, open = false)
         crossfader.release()
         session?.run {
