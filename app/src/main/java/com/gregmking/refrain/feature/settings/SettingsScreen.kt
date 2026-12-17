@@ -210,7 +210,7 @@ fun SettingsScreen(
             Surface(shape = segmentShape(0, 2), color = MaterialTheme.colorScheme.listItem, modifier = Modifier.fillMaxWidth().padding(bottom = SegmentGap)) {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeadingGap)) {
-                        Icon(painterResource(AppIcons.Contrast), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(painterResource(AppIcons.Contrast), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(stringResource(R.string.theme), style = MaterialTheme.typography.titleMedium)
                     }
                     // Connected button group: the chosen option morphs to a full pill and pressed segment widens slightly.
@@ -507,7 +507,7 @@ private fun CrossfadeRow(saved: Int, index: Int, count: Int, onChange: (Int) -> 
     ) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeadingGap)) {
-                Icon(painterResource(AppIcons.Crossfade), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Icon(painterResource(AppIcons.Crossfade), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.crossfade), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -567,7 +567,8 @@ private fun SettingRow(
     val shapes = ListItemDefaults.segmentedShapes(index, count)
     val colors = segmentedColors()
     val modifier = Modifier.fillMaxWidth().padding(bottom = SegmentGap)
-    val leading: (@Composable () -> Unit)? = icon?.let { { Icon(painterResource(it), contentDescription = null, tint = MaterialTheme.colorScheme.primary) } }
+    // No tint: the list item's leading slot gives icons Material's default, onSurfaceVariant.
+    val leading: (@Composable () -> Unit)? = icon?.let { { Icon(painterResource(it), contentDescription = null) } }
     val supporting: (@Composable () -> Unit)? = subtitle?.let { { Text(it, style = MaterialTheme.typography.bodyMedium) } }
     val headline: @Composable () -> Unit = { Text(title, style = MaterialTheme.typography.titleMedium) }
     when {
