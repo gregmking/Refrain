@@ -113,6 +113,12 @@ import java.util.Date
 private const val PRIVACY_POLICY_URL = "https://github.com/gregmking/Refrain/blob/main/PRIVACY.md"
 
 /**
+ * Space between a row's icon and its title: Material's list item spacing (12 dp), which
+ * [SegmentedListItem] uses, so the hand-built Theme and Crossfade rows line up with the others.
+ */
+private val LeadingGap = 12.dp
+
+/**
  * A new GitHub issue, started with the app version, Android version and phone model, which help
  * with most bug reports. Nothing is sent until the person posts it, and they can edit it first.
  */
@@ -203,7 +209,7 @@ fun SettingsScreen(
         item {
             Surface(shape = segmentShape(0, 2), color = MaterialTheme.colorScheme.listItem, modifier = Modifier.fillMaxWidth().padding(bottom = SegmentGap)) {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeadingGap)) {
                         Icon(painterResource(AppIcons.Contrast), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text(stringResource(R.string.theme), style = MaterialTheme.typography.titleMedium)
                     }
@@ -500,7 +506,7 @@ private fun CrossfadeRow(saved: Int, index: Int, count: Int, onChange: (Int) -> 
         modifier = Modifier.fillMaxWidth().padding(bottom = SegmentGap),
     ) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeadingGap)) {
                 Icon(painterResource(AppIcons.Crossfade), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -533,7 +539,7 @@ private fun CrossfadeRow(saved: Int, index: Int, count: Int, onChange: (Int) -> 
                 },
                 onValueChangeFinished = { haptics.release(); onChange(seconds) },
                 // Read as "Crossfade, 6 seconds", not a bare percentage.
-                modifier = Modifier.padding(start = 40.dp).semantics {
+                modifier = Modifier.padding(start = 24.dp + LeadingGap).semantics {
                     contentDescription = label
                     stateDescription = value
                 },
