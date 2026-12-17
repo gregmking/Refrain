@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.gregmking.refrain.library.db.AlbumEntity
 import com.gregmking.refrain.library.db.RefrainDatabase
 import com.gregmking.refrain.library.db.SongEntity
+import com.gregmking.refrain.library.model.TagNormalizer
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -123,7 +124,7 @@ class IncrementalScanTest {
     }
 
     @Test
-    fun regroupedAlbums_keepTheirArtAndSeed() {
+    fun anAlbumGainingASong_keepsItsArtAndSeed() {
         apply(read = library)
         val first = runBlocking { db.albums().getAll().single { it.title == "First" } }
         runBlocking {
@@ -135,5 +136,33 @@ class IncrementalScanTest {
         assertEquals("cover", after.artKey)
         assertEquals(42, after.seedColor)
         assertEquals(3, after.songCount)
+    }
+
+    @Test
+    fun aSecondArtistInAnAlbum_makesItACompilation() {
+        apply(read = library)
+        apply(read = listOf(song(8, "First", artist = "Guest").copy(relativePath = "Music/Band/First/")))
+
+        val first = runBlocking { db.albums().getAll().single { it.title == "First" } }
+        assertEquals(TagNormalizer.VARIOUS_ARTISTS, first.artistName)
+        assertEquals(3, first.songCount)
+        assertTrue(runBlocking { db.songs().byIds(listOf(1, 2, 8)) }.all { it.artistId == first.artistId })
+        val artists = runBlocking { db.artists().getAll() }.associateBy { it.name }
+        assertEquals(setOf("Band", "Solo", TagNormalizer.VARIOUS_ARTISTS), artists.keys)
+        assertEquals(1, artists.getValue("Band").albumCount)
+        assertTrue(searchRows().getValue("album" to first.id).second.contains("various"))
+    }
+
+    @Test
+    fun albumTitle_comesFromTheLowestSongIdWhateverElseChanges() {
+        // One album tagged with two spellings: the title comes from the first song by id, and an
+        // unrelated change elsewhere in the library doesn't flip it or rewrite the album.
+        apply(read = listOf(song(2, "Abbey Road"), song(5, "abbey road")))
+        val album = runBlocking { db.albums().getAll().single() }
+        assertEquals("Abbey Road", album.title)
+
+        apply(read = (10L..13L).map { song(it, "Elsewhere", artist = "Solo") })
+        assertEquals(album, runBlocking { db.albums().getAll().single { it.id == album.id } })
+        assertTrue(writes().none { it.first == "album" && it.third == album.id })
     }
 }

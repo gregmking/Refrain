@@ -132,7 +132,7 @@ class LibraryScanner @Inject constructor(
             FolderEntity(path, known[path]?.enabled ?: FolderRules.enabledByDefault(path), count)
         }
         // Only real changes, so Settings › Music folders isn't re-queried on every scan.
-        folders.filter { known[it.path] != it }.takeIf { it.isNotEmpty() }?.let { db.folders().upsertAll(it) }
+        db.folders().upsertAll(folders.filter { known[it.path] != it })
         if (known.keys.any { it !in counts }) db.folders().deleteAllExcept(folders.map { it.path })
         folders.filter { it.enabled }.mapTo(HashSet()) { it.path }
     }
@@ -182,23 +182,23 @@ class LibraryScanner @Inject constructor(
      * Albums and artists are grouped from the whole library, since one new song can move others
      * (a second artist turns an album into a compilation), but only the songs, albums, artists
      * and search entries that come out different from the stored ones are written or deleted.
+     * Runs inside the caller's transaction.
      */
     internal suspend fun applyChanges(read: List<SongEntity>, removed: List<Long>) {
         val storedSongs = db.songs().getAll().associateBy { it.id }
-        val removedIds = removed.toHashSet()
-        val songs = HashMap<Long, SongEntity>(storedSongs.size + read.size)
-        storedSongs.values.forEach { if (it.id !in removedIds) songs[it.id] = it }
-        read.forEach { songs[it.id] = it }
+        val gone = removed.toHashSet().apply { read.forEach { add(it.id) } }
+        // In song id order, as grouping takes an album's title and artist name from its first song:
+        // any other order could flip their spelling ("The Beatles" / "Beatles") between scans.
+        val songs = (storedSongs.values.filter { it.id !in gone } + read).sortedBy { it.id }
+        val storedAlbums = db.albums().getAll()
+        val aggregates = Aggregates.build(songs, storedAlbums.associateBy { it.id })
 
-        val aggregates = Aggregates.build(songs.values, db.albums().getAll().associateBy { it.id })
-
-        val changedSongs = aggregates.songs.filter { storedSongs[it.id] != it }
         removed.chunked(900).forEach { db.songs().deleteByIds(it) }
-        changedSongs.chunked(500).forEach { db.songs().upsertAll(it) }
+        aggregates.songs.filter { storedSongs[it.id] != it }.chunked(500).forEach { db.songs().upsertAll(it) }
         if (read.isNotEmpty()) db.userData().upsertKeys(read.map(::keyOf))
         relinkSongs(db)
 
-        upsertChanged(aggregates.albums, db.albums().getAll(), { it.id }, db.albums()::deleteByIds, db.albums()::upsertAll)
+        upsertChanged(aggregates.albums, storedAlbums, { it.id }, db.albums()::deleteByIds, db.albums()::upsertAll)
         // Artist art isn't decided here: keep what's stored, and let refreshArt move it if needed.
         val storedArtists = db.artists().getAll()
         val storedArt = storedArtists.associate { it.id to it.artKey }
@@ -206,17 +206,18 @@ class LibraryScanner @Inject constructor(
         upsertChanged(artists, storedArtists, { it.id }, db.artists()::deleteByIds, db.artists()::upsertAll)
         db.artists().refreshArt()
 
-        // Search rows have no identity of their own: one per (kind, id). A row whose text changed
-        // is replaced, under a new rowid past the highest in use.
+        // Search rows have no identity of their own: one per (kind, id). A stored row is kept if
+        // its text is still right (and it's the first for its key); anything else is deleted, and
+        // missing or changed entries are added under new rowids past the highest in use.
         val storedSearch = db.search().getAll()
-        val wanted = aggregates.search.associateBy { it.kind to it.refId }
+        val wantedText = aggregates.search.associate { (it.kind to it.refId) to it.text }
         val kept = HashSet<Pair<String, Long>>()
-        val stale = storedSearch.filter { e ->
+        val stale = ArrayList<Int>()
+        for (e in storedSearch) {
             val key = e.kind to e.refId
-            val keep = wanted[key]?.text == e.text && kept.add(key)
-            !keep
+            if (wantedText[key] != e.text || !kept.add(key)) stale += e.rowId
         }
-        stale.map { it.rowId }.chunked(900).forEach { db.search().deleteByRowIds(it) }
+        stale.chunked(900).forEach { db.search().deleteByRowIds(it) }
         var row = (storedSearch.maxOfOrNull { it.rowId } ?: 0) + 1
         val fresh = aggregates.search.filter { (it.kind to it.refId) !in kept }.map { it.copy(rowId = row++) }
         fresh.chunked(500).forEach { db.search().insertAll(it) }
