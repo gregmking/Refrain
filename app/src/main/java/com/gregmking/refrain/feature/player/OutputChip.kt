@@ -44,7 +44,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.gregmking.refrain.R
-import com.gregmking.refrain.core.design.isDark
 import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.ui.AppIcons
 import kotlin.math.roundToInt
@@ -87,8 +86,9 @@ fun OutputChip(modifier: Modifier = Modifier) {
             }
         },
         shape = RoundedCornerShape(corner),
-        color = c.onSurface.copy(alpha = if (c.isDark) 0.12f else 0.10f),
-        contentColor = c.onSurface.copy(alpha = 0.84f),
+        // Filled tonal, like the skip buttons beside it.
+        color = c.secondaryContainer,
+        contentColor = c.onSecondaryContainer,
         interactionSource = source,
         modifier = modifier
             .layout { measurable, constraints ->
