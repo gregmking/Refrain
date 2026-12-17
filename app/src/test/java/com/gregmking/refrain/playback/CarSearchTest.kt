@@ -41,7 +41,10 @@ class CarSearchTest {
         db = Room.inMemoryDatabaseBuilder(context, RefrainDatabase::class.java).allowMainThreadQueries().build()
         val resolver = context.contentResolver
         val artwork = ArtworkStore(context, resolver)
-        val settings = SettingsRepository(PreferenceDataStoreFactory.create { File(context.filesDir, "car-search-test.preferences_pb") })
+        val settings = SettingsRepository(
+            PreferenceDataStoreFactory.create { File(context.filesDir, "car-search-test.preferences_pb") },
+            PreferenceDataStoreFactory.create { File(context.filesDir, "car-search-test-device.preferences_pb") },
+        )
         val userData = UserDataRepository(db)
         car = CarLibrary(context, db, userData, QueueBuilder(context, db, artwork, settings, userData), artwork)
 

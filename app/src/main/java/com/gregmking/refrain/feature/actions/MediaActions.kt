@@ -2,7 +2,6 @@ package com.gregmking.refrain.feature.actions
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -11,17 +10,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.gregmking.refrain.R
@@ -37,7 +39,7 @@ import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.CoverArt
 import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.SegmentGap
-import com.gregmking.refrain.core.ui.segmentShape
+import com.gregmking.refrain.core.ui.segmentedColors
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -103,7 +105,7 @@ fun MediaActionsSheet(
     onAction: (MediaAction) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val state = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     val likedIds = LocalLikedIds.current
     val liked = target is ActionTarget.Song && target.id in likedIds
     val scope = rememberCoroutineScope()
@@ -197,25 +199,17 @@ private fun ActionGroup(actions: List<SheetAction>, onPick: (MediaAction) -> Uni
             else -> c.onSurfaceVariant
         }
         val textColor = if (item.destructive) c.error else c.onSurface
-        Surface(
-            shape = segmentShape(i, actions.size, outer = 20.dp),
-            color = c.surfaceContainerHigh,
+        SegmentedListItem(
+            onClick = { onPick(item.action) },
+            shapes = ListItemDefaults.segmentedShapes(i, actions.size),
+            colors = segmentedColors(c.surfaceContainerHigh),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = if (i < actions.lastIndex) SegmentGap else 0.dp),
+                .padding(bottom = if (i < actions.lastIndex) SegmentGap else 0.dp)
+                .semantics { role = Role.Button },
+            leadingContent = { Icon(painterResource(item.icon), contentDescription = null, tint = iconTint) },
         ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button) { onPick(item.action) }
-                    .heightIn(min = 54.dp)
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Icon(painterResource(item.icon), contentDescription = null, tint = iconTint)
-                Text(stringResource(item.label), style = MaterialTheme.typography.bodyLarge, color = textColor)
-            }
+            Text(stringResource(item.label), style = MaterialTheme.typography.bodyLarge, color = textColor)
         }
     }
 }

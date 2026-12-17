@@ -19,10 +19,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -36,12 +36,12 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SearchBarValue
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.SnackbarDuration
@@ -49,6 +49,11 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.WideNavigationRail
+import androidx.compose.material3.WideNavigationRailDefaults
+import androidx.compose.material3.WideNavigationRailItem
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +65,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -82,6 +88,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import androidx.window.core.layout.WindowSizeClass
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.design.page
 import com.gregmking.refrain.core.haptics.rememberHaptics
@@ -119,7 +126,10 @@ import com.gregmking.refrain.feature.playlists.AddToPlaylistSheet
 import com.gregmking.refrain.feature.playlists.PlaylistScreen
 import com.gregmking.refrain.feature.playlists.PlaylistsTab
 import com.gregmking.refrain.feature.playlists.PlaylistsViewModel
-import com.gregmking.refrain.feature.search.SearchScreen
+import com.gregmking.refrain.feature.search.LibrarySearch
+import com.gregmking.refrain.feature.search.LibrarySearchView
+import com.gregmking.refrain.feature.search.LocalLibrarySearch
+import com.gregmking.refrain.feature.search.SearchViewModel
 import com.gregmking.refrain.feature.settings.FoldersScreen
 import com.gregmking.refrain.feature.settings.LicensesScreen
 import com.gregmking.refrain.feature.settings.SettingsScreen
@@ -186,9 +196,16 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     val currentTab = backStack.asReversed().firstNotNullOfOrNull { key -> Tab.entries.firstOrNull { it.route == key } }
         ?: Tab.Artists
     // The bar stays on library pages and their detail pages; full-screen pages hide it.
-    val showNav = current !is SearchRoute && current !is SettingsRoute && current !is FoldersRoute && current !is LicensesRoute
+    val showNav = current !is SettingsRoute && current !is FoldersRoute && current !is LicensesRoute
     // One library view model shared by the three tabs.
     val library: LibraryViewModel = hiltViewModel()
+    // Search: one bar state and query for every tab (see LibrarySearch).
+    val searchVm: SearchViewModel = hiltViewModel()
+    val searchState = rememberSearchBarState()
+    val search = remember(searchState, searchVm) { LibrarySearch(searchState, searchVm.field) }
+    // Set when a page opens from search, so coming back to the tabs reopens it, as back from a
+    // page opened by any search does.
+    var reopenSearch by rememberSaveable { mutableStateOf(false) }
     val playerVm: PlayerViewModel = hiltViewModel()
     val player by playerVm.player.collectAsStateWithLifecycle()
     val seeds by playerVm.seeds.collectAsStateWithLifecycle()
@@ -219,7 +236,12 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
                 }
                 PlaylistRoute(SmartList.Liked.id)
             }
-            AppShortcutTarget.Search -> SearchRoute
+            AppShortcutTarget.Search -> {
+                // Search opens from a tab's search bar: back out to the tab, then expand it.
+                while (backStack.size > 1 && Tab.entries.none { it.route == backStack.last() }) backStack.removeAt(backStack.lastIndex)
+                searchState.animateToExpanded()
+                return@LaunchedEffect
+            }
         }
         if (backStack.lastOrNull() != route) backStack.add(route)
     }
@@ -236,7 +258,7 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     val screenHeight = LocalWindowInfo.current.containerSize.height.toFloat().coerceAtLeast(1f)
     // Wide windows (landscape, unfolded, tablets) get a navigation rail at the side instead of
     // the bar along the bottom, which would stretch four tabs across the whole width.
-    val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= WIDE_WINDOW
+    val wide = currentWindowAdaptiveInfoV2().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     val sheetOffset = remember { Animatable(if (nowPlaying) 0f else screenHeight) }
     val backProgress = remember { Animatable(0f) }
     val collapseLatch = remember(haptics) { ThresholdLatch { haptics.threshold() } }
@@ -289,12 +311,31 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     // Like Google's own apps: Artists is the start destination, so back from another
     // tab returns to Artists before leaving the app.
     fun selectTab(tab: Tab) {
+        reopenSearch = false
         if (backStack.lastOrNull() == tab.route) return
         backStack.clear()
         backStack.add(ArtistsRoute)
         if (tab != Tab.Artists) backStack.add(tab.route)
     }
-    fun push(route: NavKey) = backStack.add(route)
+    fun push(route: NavKey) {
+        // A page opened from search (a result, or an action on one): search steps aside for it.
+        if (searchState.currentValue == SearchBarValue.Expanded || searchState.targetValue == SearchBarValue.Expanded) {
+            reopenSearch = true
+            scope.launch { searchState.animateToCollapsed() }
+        }
+        backStack.add(route)
+    }
+    // Back on a tab after a page opened from search: search again, as it was.
+    LaunchedEffect(current) {
+        if (reopenSearch && Tab.entries.any { it.route == current }) {
+            reopenSearch = false
+            searchState.animateToExpanded()
+        }
+    }
+    // Leaving search (rather than opening a page from it) starts the next one afresh.
+    LaunchedEffect(searchState) {
+        snapshotFlow { searchState.currentValue }.collect { if (it == SearchBarValue.Collapsed && !reopenSearch) searchVm.field.clearText() }
+    }
     // Never the last page: a second tap on a back arrow, landing before the first has finished,
     // would otherwise empty the stack, which navigation can't show.
     fun pop() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
@@ -369,6 +410,7 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
         LocalSnackbars provides snackbars,
         LocalNowPlaying provides nowPlayingSong,
         LocalLikedIds provides likedIds,
+        LocalLibrarySearch provides search,
     ) {
     // Mostly on screen: Now Playing's colors, not the page's, sit under the status and nav bars,
     // and the library underneath is hidden from TalkBack, which would otherwise wander into it.
@@ -381,19 +423,20 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
         enter = expandHorizontally(Motion.surface()),
         exit = shrinkHorizontally(Motion.surface()),
     ) {
-        NavigationRail(containerColor = MaterialTheme.colorScheme.page) {
-            Spacer(Modifier.weight(1f))
+        WideNavigationRail(
+            colors = WideNavigationRailDefaults.colors(containerColor = MaterialTheme.colorScheme.page),
+            arrangement = Arrangement.Center,
+        ) {
             Tab.entries.forEach { tab ->
                 val selected = tab == currentTab
-                NavigationRailItem(
+                WideNavigationRailItem(
                     selected = selected,
                     onClick = { selectTab(tab) },
                     icon = { Icon(painterResource(if (selected) tab.selectedIcon else tab.icon), contentDescription = null) },
                     label = { FitText(stringResource(tab.label)) },
-                    modifier = Modifier.padding(vertical = 4.dp),
+                    railExpanded = false,
                 )
             }
-            Spacer(Modifier.weight(1f))
         }
     }
     // System bars + display cutouts without IME, so dialogs with a keyboard don't push the mini player up.
@@ -471,12 +514,12 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
             ),
             modifier = Modifier,
             entryProvider = entryProvider {
-                entry<ArtistsRoute> { ArtistsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }, { push(ArtistRoute(it)) }) }
-                entry<AlbumsRoute> { AlbumsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }, { push(AlbumRoute(it)) }) }
-                entry<SongsRoute> { SongsTab(library, padding, { push(SearchRoute) }, { push(SettingsRoute) }) }
+                entry<ArtistsRoute> { ArtistsTab(library, padding, { push(SettingsRoute) }, { push(ArtistRoute(it)) }) }
+                entry<AlbumsRoute> { AlbumsTab(library, padding, { push(SettingsRoute) }, { push(AlbumRoute(it)) }) }
+                entry<SongsRoute> { SongsTab(library, padding, { push(SettingsRoute) }) }
                 entry<PlaylistsRoute> {
                     PlaylistsTab(
-                        library, playlistsVm, padding, { push(SearchRoute) }, { push(SettingsRoute) }, { push(PlaylistRoute(it)) },
+                        library, playlistsVm, padding, { push(SettingsRoute) }, { push(PlaylistRoute(it)) },
                         onGenres = { push(GenresRoute) },
                         onFolders = { push(FolderRoute("")) },
                     )
@@ -485,15 +528,6 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
                 entry<GenreRoute> { key -> GenreScreen(key.id, padding, onBack = ::pop) }
                 entry<FolderRoute> { key -> FolderScreen(key.path, padding, onBack = ::pop, onFolder = { push(FolderRoute(it)) }) }
                 entry<PlaylistRoute> { key -> PlaylistScreen(key.id, padding, onBack = ::pop) }
-                entry<SearchRoute> {
-                    SearchScreen(
-                        onBack = ::pop,
-                        onArtist = { push(ArtistRoute(it)) },
-                        onAlbum = { push(AlbumRoute(it)) },
-                        onGenre = { push(GenreRoute(it)) },
-                        onPlaylist = { push(PlaylistRoute(it)) },
-                    )
-                }
                 entry<SettingsRoute> { SettingsScreen(onBack = ::pop, onFolders = { push(FoldersRoute) }, onLicenses = { push(LicensesRoute) }) }
                 entry<LicensesRoute> { LicensesScreen(onBack = ::pop) }
                 entry<FoldersRoute> { FoldersScreen(onBack = ::pop) }
@@ -581,6 +615,15 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
         )
     }
     }
+    // Over the whole app, in its own window; the sheets below open over it.
+    LibrarySearchView(
+        searchVm,
+        snackbars,
+        onArtist = { push(ArtistRoute(it)) },
+        onAlbum = { push(AlbumRoute(it)) },
+        onGenre = { push(GenreRoute(it)) },
+        onPlaylist = { push(PlaylistRoute(it)) },
+    )
     actionTarget?.let { target ->
         MediaActionsSheet(
             target = target,
@@ -606,8 +649,8 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     }
 }
 
-/** From this width a window counts as wide (Material's "medium" size and up). */
-val WIDE_WINDOW = 600.dp
+/** From this width a window counts as wide: Material's "medium" window size class and up. */
+val WIDE_WINDOW = WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp
 
 /** A release faster than this closes (down) or keeps open (up) Now Playing: Material's sheet value. */
 private val SHEET_FLING_VELOCITY = 125.dp

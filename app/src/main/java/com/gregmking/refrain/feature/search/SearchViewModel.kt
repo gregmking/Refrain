@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import java.io.File
 import javax.inject.Inject
@@ -47,10 +48,13 @@ class SearchViewModel @Inject constructor(
     userData: UserDataRepository,
     private val playback: PlayerConnection,
 ) : ViewModel() {
-    // Few enough to match in memory: grouped once when search opens, then kept up to date.
-    private val genres = library.songsWithGenre.map(Genres::summaries).flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-    private val playlists = userData.playlists.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    // Few enough to match in memory: grouped once when search first opens, then kept up to date.
+    // Lazy, as this view model lives as long as the app's main screen, not just while searching.
+    private val genres by lazy {
+        library.songsWithGenre.map(Genres::summaries).flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    }
+    private val playlists by lazy { userData.playlists.stateIn(viewModelScope, SharingStarted.Eagerly, null) }
 
     /** A song found by search plays within its album, from that song. */
     fun playSong(song: SongEntity) = playback.play(PlayContext.Album(song.albumId), startSongId = song.id)
@@ -60,7 +64,13 @@ class SearchViewModel @Inject constructor(
     val ui: StateFlow<SearchUi> = snapshotFlow { field.text.toString().trim() }
         .distinctUntilChanged()
         .debounce { if (it.isEmpty()) 0 else 120 } // results update as you type, without querying every keystroke
+        .onStart {
+            // Start grouping genres when search opens, so it's done before the first query.
+            genres
+            playlists
+        }
         .mapLatest { q ->
+            if (q.isEmpty()) return@mapLatest SearchUi("", SearchResults.Empty)
             val words = TagNormalizer.searchWords(q)
             fun matches(name: String) = words.isNotEmpty() && TagNormalizer.searchKey(name).let { key -> words.all { it in key } }
             SearchUi(

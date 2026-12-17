@@ -1,5 +1,6 @@
 package com.gregmking.refrain.feature.actions
 
+import android.content.ActivityNotFoundException
 import android.content.res.Resources
 import android.app.Activity
 import android.content.ClipData
@@ -22,8 +23,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -89,7 +91,7 @@ class SongToolsViewModel @Inject constructor(
         // The clip lets the share sheet itself read the file, so it shows the file's name.
         send.clipData = ClipData.newUri(context.contentResolver, song.fileName, uri)
         val chooser = Intent.createChooser(send, song.title).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        runCatching { context.startActivity(chooser) }
+        try { context.startActivity(chooser) } catch (_: ActivityNotFoundException) {}
     }
 
     /** After a delete: drop the song from the queue now, and from the library on the next check. */
@@ -137,7 +139,7 @@ fun SongInfoSheet(songId: Long, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val song by produceState<SongEntity?>(null, songId) { value = vm.song(songId) }
     val details by produceState(AudioDetails(), song) { song?.let { value = vm.details(context, it) } }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Text(
                 stringResource(R.string.song_info),

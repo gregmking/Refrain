@@ -63,6 +63,10 @@ Release builds are minified with R8 and signed with your own key. Android only i
 
 For each release, bump `versionName` in [`app/build.gradle.kts`](app/build.gradle.kts); `versionCode` is derived from it automatically.
 
+### Baseline profiles
+
+Release builds ship baseline and startup profiles (in `app/src/release/generated/baselineProfiles`), so the app starts and scrolls smoothly from its first launch. They're generated on an emulator by the `baselineprofile` module. After a change to start-up or the main screens, run the **Baseline profile** workflow from the Actions tab (or `./gradlew :app:generateReleaseBaselineProfile` on a computer that can run the Android emulator) and commit the new profiles.
+
 ## Translations
 
 Refrain is currently in English. All user-facing strings live in [`app/src/main/res/values/strings.xml`](app/src/main/res/values/strings.xml), with translator notes where meaning isn't obvious and examples for placeholders.
@@ -96,6 +100,8 @@ app/src/main/java/com/gregmking/refrain/
 ├── navigation/   routes and the app frame
 ├── playback/     the playback service, queues and volume normalization
 └── settings/     stored preferences
+
+baselineprofile/  generates the release build's baseline and startup profiles
 ```
 
 The Google Play listing lives in [`fastlane/metadata/android/en-US`](fastlane/metadata/android/en-US), using the standard fastlane / F-Droid metadata layout.

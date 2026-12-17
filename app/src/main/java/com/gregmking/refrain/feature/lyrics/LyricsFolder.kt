@@ -27,13 +27,15 @@ class LyricsFolder @Inject constructor(@param:ApplicationContext private val con
         runCatching { resolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             .onFailure { return }
         resolver.persistedUriPermissions.filter { it.uri.authority == AUTHORITY && it.uri != tree }.forEach {
-            runCatching { resolver.releasePersistableUriPermission(it.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            try { resolver.releasePersistableUriPermission(it.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: SecurityException) {}
         }
         _uri.value = granted()
     }
 
     fun clear() {
-        _uri.value?.let { runCatching { context.contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+        _uri.value?.let {
+            try { context.contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: SecurityException) {}
+        }
         _uri.value = granted()
     }
 

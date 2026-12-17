@@ -3,7 +3,6 @@ package com.gregmking.refrain.feature.detail
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Icon
@@ -40,8 +38,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.motion.Motion
-import com.gregmking.refrain.core.motion.rememberResponsiveFling
 import com.gregmking.refrain.core.ui.AppIcons
+import com.gregmking.refrain.core.ui.GroupedMenu
+import com.gregmking.refrain.core.ui.MenuAction
 import kotlinx.coroutines.delay
 
 /**
@@ -54,8 +53,8 @@ fun DetailScaffold(
     onBack: () -> Unit,
     contentPadding: PaddingValues,
     onMore: (() -> Unit)? = null,
-    /** A menu under the ⋮ instead of [onMore]; gets a function that closes it. */
-    moreMenu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null,
+    /** A menu under the ⋮ instead of [onMore]: groups of items, as [GroupedMenu] takes. */
+    moreMenu: List<List<MenuAction>>? = null,
     state: LazyListState = rememberLazyListState(),
     content: LazyListScope.() -> Unit,
 ) {
@@ -80,7 +79,7 @@ fun DetailScaffold(
                     IconButton(onClick = { open = true }, shapes = IconButtonDefaults.shapes()) {
                         Icon(painterResource(AppIcons.MoreVert), contentDescription = stringResource(R.string.more_options))
                     }
-                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) { moreMenu { open = false } }
+                    GroupedMenu(expanded = open, onDismissRequest = { open = false }, groups = moreMenu)
                 }
             } else if (onMore != null) {
                 IconButton(onClick = onMore, shapes = IconButtonDefaults.shapes()) {
@@ -91,7 +90,6 @@ fun DetailScaffold(
         LazyColumn(
             state = state,
             contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp),
-            flingBehavior = rememberResponsiveFling(),
             modifier = Modifier.fillMaxSize(),
             content = content,
         )

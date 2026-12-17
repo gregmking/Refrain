@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
@@ -52,6 +51,7 @@ import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.LocalNowPlaying
 import com.gregmking.refrain.core.ui.MagneticSwipeRow
 import com.gregmking.refrain.core.ui.MediaRow
+import com.gregmking.refrain.core.ui.MenuAction
 import com.gregmking.refrain.core.ui.PlayShuffleButtons
 import com.gregmking.refrain.core.ui.count
 import com.gregmking.refrain.core.ui.rememberMagneticStackState
@@ -169,27 +169,18 @@ fun PlaylistScreen(
         onBack,
         contentPadding,
         state = listState,
-        moreMenu = if (editable && playlist == null) null else { close ->
-            if (tracks.isNotEmpty()) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.export_playlist)) },
-                    leadingIcon = { Icon(painterResource(AppIcons.Download), contentDescription = null) },
-                    onClick = { close(); exportFile.launch(title.replace('/', '-') + ".m3u8") },
-                )
-            }
+        moreMenu = if (editable && playlist == null) null else listOf(
+            listOfNotNull(
+                MenuAction(R.string.export_playlist, AppIcons.Download) { exportFile.launch(title.replace('/', '-') + ".m3u8") }
+                    .takeIf { tracks.isNotEmpty() },
+            ),
             if (editable) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.rename)) },
-                    leadingIcon = { Icon(painterResource(AppIcons.Edit), contentDescription = null) },
-                    onClick = { close(); renaming = true },
+                listOf(
+                    MenuAction(R.string.rename, AppIcons.Edit) { renaming = true },
+                    MenuAction(R.string.delete_playlist, AppIcons.Delete) { deleting = true },
                 )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.delete_playlist)) },
-                    leadingIcon = { Icon(painterResource(AppIcons.Delete), contentDescription = null) },
-                    onClick = { close(); deleting = true },
-                )
-            }
-        },
+            } else emptyList(),
+        ),
     ) {
         item(contentType = "header") {
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {

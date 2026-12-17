@@ -12,8 +12,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,7 +45,7 @@ fun AddToPlaylistSheet(target: ActionTarget, onDismiss: () -> Unit, onDone: (Str
     val vm: PlaylistsViewModel = hiltViewModel()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val covers by vm.covers.collectAsStateWithLifecycle()
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val state = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     val scope = rememberCoroutineScope()
     var naming by rememberSaveable { mutableStateOf(false) }
     val addedTo = stringResource(R.string.added_to_playlist)

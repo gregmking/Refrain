@@ -48,10 +48,9 @@ import androidx.compose.ui.unit.dp
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.motion.Motion
-import com.gregmking.refrain.core.motion.rememberResponsiveFling
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.FastScroller
-import com.gregmking.refrain.core.ui.LibraryTopBar
+import com.gregmking.refrain.feature.search.LibrarySearchBar
 import com.gregmking.refrain.core.ui.formatNumber
 import com.gregmking.refrain.library.scan.ScanState
 
@@ -69,7 +68,6 @@ fun LibraryScaffold(
     scan: ScanState,
     emptyMessage: String,
     contentPadding: PaddingValues,
-    onSearch: () -> Unit,
     onSettings: () -> Unit,
     onShuffle: () -> Unit,
     /** Controls on a second line beside the count (Albums: tiles/list). Without them the count sits under the title. */
@@ -88,7 +86,7 @@ fun LibraryScaffold(
             )
             .windowInsetsPadding(WindowInsets.statusBars),
     ) {
-        LibraryTopBar(onSearch = onSearch, onSettings = onSettings)
+        LibrarySearchBar(onSettings = onSettings)
 
         val fade = Motion.fade<Float>()
         AnimatedContent(
@@ -102,7 +100,6 @@ fun LibraryScaffold(
             LazyVerticalGrid(
                 columns = ALBUM_GRID_COLUMNS,
                 state = gridState,
-                flingBehavior = rememberResponsiveFling(),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,

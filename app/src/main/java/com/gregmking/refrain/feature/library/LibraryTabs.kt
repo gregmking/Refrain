@@ -57,7 +57,6 @@ import java.io.File
 fun ArtistsTab(
     vm: LibraryViewModel,
     padding: PaddingValues,
-    onSearch: () -> Unit,
     onSettings: () -> Unit,
     onArtist: (Long) -> Unit,
 ) {
@@ -73,7 +72,6 @@ fun ArtistsTab(
         scan = scan,
         emptyMessage = stringResource(R.string.library_empty),
         contentPadding = padding,
-        onSearch = onSearch,
         onSettings = onSettings,
         onShuffle = vm::shuffleAll,
         subtitleActions = {
@@ -101,7 +99,6 @@ fun ArtistsTab(
 fun AlbumsTab(
     vm: LibraryViewModel,
     padding: PaddingValues,
-    onSearch: () -> Unit,
     onSettings: () -> Unit,
     onAlbum: (Long) -> Unit,
 ) {
@@ -121,7 +118,6 @@ fun AlbumsTab(
         scan = scan,
         emptyMessage = stringResource(R.string.library_empty),
         contentPadding = padding,
-        onSearch = onSearch,
         onSettings = onSettings,
         onShuffle = vm::shuffleAll,
         sectionLabel = { i ->
@@ -197,7 +193,7 @@ fun AlbumsTab(
 }
 
 @Composable
-fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSearch: () -> Unit, onSettings: () -> Unit) {
+fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSettings: () -> Unit) {
     val page by vm.songsPage.collectAsStateWithLifecycle()
     val covers by vm.covers.collectAsStateWithLifecycle()
     val actions = LocalMediaActions.current
@@ -213,7 +209,6 @@ fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSearch: () -> Unit,
         scan = scan,
         emptyMessage = stringResource(R.string.library_empty),
         contentPadding = padding,
-        onSearch = onSearch,
         onSettings = onSettings,
         onShuffle = vm::shuffleAll,
         subtitleActions = {

@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gregmking.refrain.R
-import com.gregmking.refrain.core.motion.QuickSettle
 import com.gregmking.refrain.core.ui.CoverArt
 import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.LocalNowPlaying
@@ -102,9 +101,8 @@ fun ArtistScreen(
                     preferredItemWidth = 210.dp,
                     itemSpacing = 8.dp,
                     contentPadding = PaddingValues(horizontal = 24.dp),
-                    // One album per swipe, settling quickly: the default snap's slow spring kept
-                    // the carousel "moving" long after it looked still, so a tap only stopped it.
-                    flingBehavior = CarouselDefaults.singleAdvanceFlingBehavior(state, snapAnimationSpec = QuickSettle),
+                    // One album per swipe.
+                    flingBehavior = CarouselDefaults.singleAdvanceFlingBehavior(state),
                     modifier = Modifier.fillMaxWidth().height(190.dp),
                 ) { i ->
                     val album = albums[i]

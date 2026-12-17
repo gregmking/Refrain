@@ -1,37 +1,32 @@
 package com.gregmking.refrain.feature.player
 
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,13 +35,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -55,8 +50,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.ui.AppIcons
+import com.gregmking.refrain.core.ui.GroupedMenu
+import com.gregmking.refrain.core.ui.MenuAction
 import com.gregmking.refrain.core.ui.SegmentGap
-import com.gregmking.refrain.core.ui.segmentShape
+import com.gregmking.refrain.core.ui.segmentedColors
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalAddToPlaylist
 import com.gregmking.refrain.feature.actions.SongInfoSheet
@@ -101,59 +98,36 @@ internal fun NowPlayingMenu(
                 Icon(painterResource(AppIcons.MoreVert), contentDescription = stringResource(R.string.more_options))
             }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            if (song != null) {
-                if (song.albumId != 0L) DropdownMenuItem(
-                    text = { Text(stringResource(R.string.go_to_album)) },
-                    leadingIcon = { Icon(painterResource(AppIcons.Album), contentDescription = null) },
-                    onClick = { open = false; onAlbum(song.albumId) },
-                )
-                if (song.artistId != 0L) DropdownMenuItem(
-                    text = { Text(stringResource(R.string.go_to_artist)) },
-                    leadingIcon = { Icon(painterResource(AppIcons.Person), contentDescription = null) },
-                    onClick = { open = false; onArtist(song.artistId) },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.song_info)) },
-                    leadingIcon = { Icon(painterResource(AppIcons.Info), contentDescription = null) },
-                    onClick = { open = false; showInfo = true },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.share)) },
-                    leadingIcon = { Icon(painterResource(AppIcons.Share), contentDescription = null) },
-                    onClick = { open = false; songTools.share(context, song.id) },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.add_to_playlist)) },
-                    leadingIcon = { Icon(painterResource(AppIcons.AddToPlaylist), contentDescription = null) },
-                    onClick = { open = false; addToPlaylist(song) },
-                )
-                HorizontalDivider()
-            }
-            DropdownMenuItem(
-                text = {
-                    Column {
-                        Text(stringResource(R.string.sleep_timer))
-                        sleepStatus(timer)?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                },
-                leadingIcon = { Icon(painterResource(AppIcons.Bedtime), contentDescription = null) },
-                onClick = { open = false; showSleep = true },
-            )
-            if (hasEqualizer) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.equalizer)) },
-                    leadingIcon = { Icon(painterResource(AppIcons.Equalizer), contentDescription = null) },
-                    onClick = {
-                        open = false
+        GroupedMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            groups = listOf(
+                if (song == null) emptyList() else listOfNotNull(
+                    MenuAction(R.string.go_to_album, AppIcons.Album) { onAlbum(song.albumId) }.takeIf { song.albumId != 0L },
+                    MenuAction(R.string.go_to_artist, AppIcons.Person) { onArtist(song.artistId) }.takeIf { song.artistId != 0L },
+                    MenuAction(R.string.song_info, AppIcons.Info) { showInfo = true },
+                    MenuAction(R.string.share, AppIcons.Share) { songTools.share(context, song.id) },
+                    MenuAction(R.string.add_to_playlist, AppIcons.AddToPlaylist) { addToPlaylist(song) },
+                ),
+                listOfNotNull(
+                    MenuAction(
+                        R.string.sleep_timer,
+                        AppIcons.Bedtime,
+                        supporting = if (timer.on) {
+                            {
+                                sleepStatus(timer)?.let {
+                                    Text(it, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        } else null,
+                    ) { showSleep = true },
+                    MenuAction(R.string.equalizer, AppIcons.Equalizer) {
                         haptics.tick()
-                        runCatching { equalizer.launch(Equalizer.intent(context, vm.audioSession())) }
-                    },
-                )
-            }
-        }
+                        try { equalizer.launch(Equalizer.intent(context, vm.audioSession())) } catch (_: ActivityNotFoundException) {}
+                    }.takeIf { hasEqualizer },
+                ),
+            ),
+        )
     }
     if (showInfo && songId != null) SongInfoSheet(songId, onDismiss = { showInfo = false })
     if (showSleep) SleepTimerSheet(timer, onSet = vm::setSleepTimer, onDismiss = { showSleep = false })
@@ -177,7 +151,7 @@ internal fun sleepStatus(timer: SleepTimer): String? {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SleepTimerSheet(timer: SleepTimer, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val state = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
     fun pick(minutes: Int) {
@@ -231,6 +205,7 @@ private fun SleepTimerSheet(timer: SleepTimer, onSet: (Int) -> Unit, onDismiss: 
     }
 }
 
+/** A sheet row: an action, which [selected] marks as the one in effect. */
 @Composable
 private fun SheetRow(
     label: String,
@@ -241,28 +216,26 @@ private fun SheetRow(
     onClick: () -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
-    val shape = if (selected) RoundedCornerShape(24.dp) else segmentShape(index, count, outer = 20.dp)
-    Surface(
-        shape = shape,
-        color = if (selected) c.primaryContainer else c.surfaceContainerHigh,
-        contentColor = if (selected) c.onPrimaryContainer else c.onSurface,
+    val shapes = ListItemDefaults.segmentedShapes(index, count)
+    SegmentedListItem(
+        onClick = onClick,
+        // Each row starts something, so it stays a button; the one in effect looks selected.
+        shapes = if (selected) shapes.copy(shape = shapes.selectedShape) else shapes,
+        colors = if (selected) {
+            segmentedColors(c.primaryContainer).copy(contentColor = c.onPrimaryContainer, trailingContentColor = c.onPrimaryContainer)
+        } else {
+            segmentedColors(c.surfaceContainerHigh)
+        },
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = if (index < count - 1) SegmentGap else 0.dp),
+            .padding(bottom = if (index < count - 1) SegmentGap else 0.dp)
+            .semantics {
+                role = Role.Button
+                if (selected) this.selected = true
+            },
+        leadingContent = icon?.let { { Icon(painterResource(it), contentDescription = null, tint = c.onSurfaceVariant) } },
+        trailingContent = if (selected) { { Icon(painterResource(AppIcons.Check), contentDescription = null) } } else null,
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable(role = Role.Button, onClick = onClick)
-                .then(if (selected) Modifier.semantics { this.selected = true } else Modifier)
-                .heightIn(min = 54.dp)
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            if (icon != null) Icon(painterResource(icon), contentDescription = null, tint = c.onSurfaceVariant)
-            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            if (selected) Icon(painterResource(AppIcons.Check), contentDescription = null, tint = c.onPrimaryContainer)
-        }
+        Text(label, style = MaterialTheme.typography.bodyLarge)
     }
 }

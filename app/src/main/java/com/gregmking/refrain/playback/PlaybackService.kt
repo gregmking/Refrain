@@ -764,7 +764,10 @@ class PlaybackService : MediaLibraryService() {
                 } else {
                     MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
                 }
-                return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                    // The standard playback controls (see isOurs), where Media3 would allow an app
+                    // the user hasn't trusted only to read the player.
+                    .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
                     .setAvailableSessionCommands(commands)
                     .build()
             }
@@ -780,7 +783,7 @@ class PlaybackService : MediaLibraryService() {
                 .add(SessionCommand(Commands.SET_SLEEP_TIMER, Bundle.EMPTY))
                 .add(SessionCommand(Commands.PLAY_URI, Bundle.EMPTY))
                 .build()
-            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                 .setAvailableSessionCommands(commands)
                 .build()
         }

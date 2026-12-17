@@ -1,19 +1,35 @@
 package com.gregmking.refrain.core.ui
 
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ListItemColors
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.gregmking.refrain.core.design.listItem
+
+/*
+ * Grouped lists use Material 3 Expressive's segmented list: SegmentedListItem with
+ * ListItemDefaults.segmentedShapes (large outer corners on the group's ends, small ones between
+ * items) and ListItemDefaults.SegmentedGap between items.
+ */
+
+/** Segmented list item colours on Refrain's grouped-list fill, or [container] (sheets). */
+@Composable
+fun segmentedColors(container: Color = MaterialTheme.colorScheme.listItem): ListItemColors =
+    ListItemDefaults.segmentedColors(containerColor = container, disabledContainerColor = container)
+
+/** The resting shape of item [index] of [count], for rows drawn without SegmentedListItem. */
+@Composable
+fun segmentShape(index: Int, count: Int): Shape = ListItemDefaults.segmentedShapes(index, count).shape
 
 /**
- * M3 Expressive segmented list: items in a group are separated by a 2dp gap, with large
- * outer corners on the group's ends and small inner corners between items.
+ * The corner radii segmentedShapes gives with the default shape scale (large on a group's ends,
+ * extra small between items), for rows that animate between the two.
  */
-fun segmentShape(index: Int, count: Int, outer: Dp = 24.dp, inner: Dp = 6.dp): Shape = when {
-    count <= 1 -> RoundedCornerShape(outer)
-    index == 0 -> RoundedCornerShape(outer, outer, inner, inner)
-    index == count - 1 -> RoundedCornerShape(inner, inner, outer, outer)
-    else -> RoundedCornerShape(inner)
-}
+val SegmentOuterCorner = 16.dp
+val SegmentInnerCorner = 4.dp
 
-val SegmentGap = 2.dp
+/** The space below each item of a group. */
+val SegmentGap = ListItemDefaults.SegmentedGap

@@ -13,7 +13,6 @@ sealed interface Route : NavKey
 @Serializable data object AlbumsRoute : Route
 @Serializable data object SongsRoute : Route
 @Serializable data object PlaylistsRoute : Route
-@Serializable data object SearchRoute : Route
 @Serializable data object SettingsRoute : Route
 @Serializable data object FoldersRoute : Route
 @Serializable data object LicensesRoute : Route
