@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -21,17 +22,21 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -40,6 +45,9 @@ import com.gregmking.refrain.core.design.isDark
 import com.gregmking.refrain.core.design.listItem
 import com.gregmking.refrain.core.motion.Motion
 import java.io.File
+
+/** The widest usual trailing value: a track length under an hour. */
+private const val TrailingSlotSample = "00:00"
 
 /**
  * One row of an M3 Expressive segmented list: artwork, title, optional subtitle and trailing text such as a duration.
@@ -155,7 +163,22 @@ fun MediaRow(
                 )
             }
             if (trailing != null) {
-                Text(trailing, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Tabular figures in a slot as wide as "00:00", end-aligned, so "4:16" and "12:34" take the same
+                // width and the heart beside them lines up from row to row.
+                val trailingStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+                val measurer = rememberTextMeasurer()
+                val density = LocalDensity.current
+                val slotWidth = remember(trailingStyle, density) {
+                    with(density) { measurer.measure(TrailingSlotSample, trailingStyle).size.width.toDp() }
+                }
+                Text(
+                    trailing,
+                    style = trailingStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    modifier = Modifier.widthIn(min = slotWidth),
+                )
             }
             action?.invoke()
         }
