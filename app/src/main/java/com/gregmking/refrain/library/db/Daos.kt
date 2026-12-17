@@ -113,7 +113,7 @@ interface AlbumDao {
     @Query("SELECT * FROM album")
     suspend fun getAll(): List<AlbumEntity>
 
-    @Query("DELETE FROM album") suspend fun deleteAll()
+    @Query("DELETE FROM album WHERE id IN (:ids)") suspend fun deleteByIds(ids: List<Long>)
     @Upsert suspend fun upsertAll(albums: List<AlbumEntity>)
 
     @Query("SELECT * FROM album WHERE id = :id")
@@ -146,7 +146,10 @@ interface ArtistDao {
     @RawQuery
     suspend fun search(query: SupportSQLiteQuery): List<ArtistEntity>
 
-    @Query("DELETE FROM artist") suspend fun deleteAll()
+    @Query("SELECT * FROM artist")
+    suspend fun getAll(): List<ArtistEntity>
+
+    @Query("DELETE FROM artist WHERE id IN (:ids)") suspend fun deleteByIds(ids: List<Long>)
     @Upsert suspend fun upsertAll(artists: List<ArtistEntity>)
 
     /** See [REFRESH_ARTIST_ART]. */
@@ -154,23 +157,30 @@ interface ArtistDao {
     suspend fun refreshArt()
 }
 
+private const val NEWEST_ARTIST_ART =
+    """(SELECT a.artKey FROM album a WHERE a.artistId = artist.id AND a.artKey IS NOT NULL
+         ORDER BY a.year IS NULL, a.year DESC,
+                  (SELECT MAX(s.dateAdded) FROM song s WHERE s.albumId = a.id) DESC,
+                  a.sortTitle
+         LIMIT 1)"""
+
 /**
  * Artist art = cover of their newest album that has one: the latest release year, then the album
  * added to the phone most recently, then by title. Albums without a year come last, so an artist
  * with no years at all gets the cover they added last. The scanner runs this after every change
  * to the library and whenever album art arrives, so a newer album's cover takes over as soon as
  * it's extracted. Also run once by MIGRATION_9_10 to update art picked by the old rule.
+ * Only rows whose art actually changes are written, so a scan that changes nothing doesn't wake
+ * every screen that observes artists.
  */
 internal const val REFRESH_ARTIST_ART =
-    """UPDATE artist SET artKey = (
-         SELECT a.artKey FROM album a WHERE a.artistId = artist.id AND a.artKey IS NOT NULL
-         ORDER BY a.year IS NULL, a.year DESC,
-                  (SELECT MAX(s.dateAdded) FROM song s WHERE s.albumId = a.id) DESC,
-                  a.sortTitle
-         LIMIT 1)"""
+    "UPDATE artist SET artKey = $NEWEST_ARTIST_ART WHERE artKey IS NOT $NEWEST_ARTIST_ART"
 
 @Dao
 interface SearchDao {
-    @Query("DELETE FROM search") suspend fun clear()
+    @Query("SELECT rowid, text, kind, refId FROM search")
+    suspend fun getAll(): List<SearchEntry>
+
+    @Query("DELETE FROM search WHERE rowid IN (:rowIds)") suspend fun deleteByRowIds(rowIds: List<Int>)
     @Upsert suspend fun insertAll(entries: List<SearchEntry>)
 }
