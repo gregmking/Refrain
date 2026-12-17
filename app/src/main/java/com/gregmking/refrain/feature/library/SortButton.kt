@@ -60,13 +60,6 @@ internal fun <T> SortButton(options: List<Pair<T, Int>>, selected: T, onSelect: 
                         },
                         text = { Text(stringResource(label)) },
                         shapes = MenuDefaults.itemShape(i, options.size),
-                        // The secondary container, like the navigation bar's selected tab and this
-                        // menu's own button, in place of Material's tertiary default, which stood out.
-                        colors = MenuDefaults.selectableItemColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            selectedTextColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        ),
                         // An empty slot the check's size keeps every option's name in line.
                         leadingIcon = { Spacer(Modifier.size(24.dp)) },
                         selectedLeadingIcon = { Icon(painterResource(AppIcons.Check), contentDescription = null) },
