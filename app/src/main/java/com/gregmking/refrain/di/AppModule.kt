@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
 import com.gregmking.refrain.library.db.RefrainDatabase
+import com.gregmking.refrain.settings.SettingsRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -20,6 +21,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import javax.inject.Qualifier
 import javax.inject.Singleton
+
+/** The settings store for what belongs to this phone only, kept out of backups (see SettingsRepository). */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class DeviceState
 
 /** A scope that lives as long as the app process, for work that must outlive any screen. */
 @Qualifier
@@ -51,4 +57,11 @@ object AppModule {
             // A damaged settings file starts over with the defaults instead of crashing every launch.
             corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
         ) { context.preferencesDataStoreFile("settings") }
+
+    @Provides @Singleton @DeviceState
+    fun deviceStateStore(@ApplicationContext context: Context, settings: DataStore<Preferences>): DataStore<Preferences> =
+        PreferenceDataStoreFactory.create(
+            corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+            migrations = listOf(SettingsRepository.deviceStateMigration(settings)),
+        ) { context.preferencesDataStoreFile("device_state") }
 }

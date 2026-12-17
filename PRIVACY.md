@@ -1,6 +1,6 @@
 # Refrain privacy policy
 
-Effective December 13, 2026.
+Effective December 17, 2026.
 
 Refrain is a music player for the music files on your phone. It has no accounts, no ads, no analytics and no crash reporting, and the developer receives no data from it.
 
@@ -20,7 +20,7 @@ Everything Refrain keeps is stored in its own private app storage on your phone:
 - lyrics found online, so each song is looked up once
 - your settings, and the song and position you last played
 
-None of it is backed up to the cloud or copied to a new phone.
+Only your settings (such as the theme, sort orders, crossfade and volume normalization) are included in Android's own backup of your phone, if you have it turned on, and in a transfer to a new phone, so they're there if you reinstall. Android handles that backup, and the developer can't see it. Nothing else is backed up or copied: the rest is tied to this phone's music and is rebuilt on a new one.
 
 If you use Android Auto, Refrain lists your library and album covers to Auto on your phone so you can browse and play from the car's screen. That stays on your phone and in your car. Uninstalling Refrain, or clearing its storage in Android's settings, deletes all of it.
 

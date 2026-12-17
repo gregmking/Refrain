@@ -3,12 +3,14 @@ package com.gregmking.refrain.playback.widget
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.util.SizeF
@@ -119,6 +121,10 @@ class RefrainWidget : AppWidgetProvider() {
         private const val KEY_CAN_LIKE = "can_like"
         private const val KEY_SHUFFLE = "shuffle"
         private const val KEY_REPEAT = "repeat"
+        private const val KEY_PREVIEW_AT = "preview_at"
+
+        /** Android allows a widget preview only a few times an hour; a recent song is enough. */
+        private const val PREVIEW_EVERY_MS = 6 * 60 * 60 * 1000L
 
         private const val ACTION_PLAY_PAUSE = "com.gregmking.refrain.widget.PLAY_PAUSE"
         private const val ACTION_NEXT = "com.gregmking.refrain.widget.NEXT"
@@ -137,14 +143,49 @@ class RefrainWidget : AppWidgetProvider() {
 
         private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-        /** Saves [state] and refreshes any pinned widgets; does minimal work when none are pinned. */
+        /** Saves [state], refreshes any pinned widgets, and now and then the widget picker's preview. */
         fun updateAll(context: Context, state: WidgetState) {
             saveState(context, state)
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, RefrainWidget::class.java))
-            if (ids.isEmpty()) return
-            val views = buildViews(context, state)
-            for (id in ids) manager.updateAppWidget(id, views)
+            if (ids.isNotEmpty()) {
+                val views = buildViews(context, state)
+                for (id in ids) manager.updateAppWidget(id, views)
+            }
+            updatePreview(context, state)
+        }
+
+        /** Sets the widget picker's preview, off the main thread (at app start). */
+        fun refreshPreview(context: Context) {
+            val appContext = context.applicationContext
+            widgetScope.launch {
+                try {
+                    updatePreview(appContext, readState(appContext))
+                } catch (e: Exception) {
+                    Log.w(TAG, "Widget preview failed", e)
+                }
+            }
+        }
+
+        /**
+         * Android 15+ shows a generated preview in the widget picker: the real widget, here with the
+         * song last played (or its "nothing playing" look), instead of a static layout. At most every
+         * [PREVIEW_EVERY_MS], since Android limits how often it may be set.
+         */
+        private fun updatePreview(context: Context, state: WidgetState) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            if (now - prefs.getLong(KEY_PREVIEW_AT, 0L) in 0 until PREVIEW_EVERY_MS) return
+            val look = state.artPath?.let { WidgetLooks.load(it, isNightMode(context)) }
+            // The picker shows the widget at its default size (4×2): the standard layout.
+            val views = bindLayout(context, WidgetTier.Standard, state.copy(playing = false), look)
+            val set = AppWidgetManager.getInstance(context).setWidgetPreview(
+                ComponentName(context, RefrainWidget::class.java),
+                AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN,
+                views,
+            )
+            if (set) prefs.edit { putLong(KEY_PREVIEW_AT, now) }
         }
 
         private fun saveState(context: Context, state: WidgetState) {

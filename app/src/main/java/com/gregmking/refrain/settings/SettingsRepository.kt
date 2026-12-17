@@ -1,5 +1,6 @@
 package com.gregmking.refrain.settings
 
+import androidx.datastore.core.DataMigration
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -8,11 +9,13 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.gregmking.refrain.core.design.ThemeMode
+import com.gregmking.refrain.di.DeviceState
 import com.gregmking.refrain.library.model.AlbumSort
 import com.gregmking.refrain.library.model.ArtistSort
 import com.gregmking.refrain.library.model.SongSort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,15 +27,23 @@ const val MAX_CROSSFADE_SECONDS = 12
  * App settings. Every flow here emits only when its own value changes: the store's data changes
  * whenever any setting is written (the playback position is saved every few seconds), and a
  * repeat of an unchanged value would restart whatever collects it.
+ *
+ * Two stores: [store] holds the user's choices, which Android backs up and restores on a new
+ * phone (see data_extraction_rules.xml); [device] holds what only makes sense on this phone (the
+ * first run being done, the last scan, where playback was in this phone's media index), so a
+ * restored phone still sets itself up.
  */
 @Singleton
-class SettingsRepository @Inject constructor(private val store: DataStore<Preferences>) {
+class SettingsRepository @Inject constructor(
+    private val store: DataStore<Preferences>,
+    @param:DeviceState private val device: DataStore<Preferences>,
+) {
 
     /** Epoch millis of the last completed scan, or null if never. */
-    val lastSyncedAt: Flow<Long?> = store.data.map { it[LAST_SYNCED] }.distinctUntilChanged()
+    val lastSyncedAt: Flow<Long?> = device.data.map { it[LAST_SYNCED] }.distinctUntilChanged()
 
     suspend fun setLastSyncedAt(millis: Long) {
-        store.edit { it[LAST_SYNCED] = millis }
+        device.edit { it[LAST_SYNCED] = millis }
     }
 
     /** Albums tab layout: grid of covers (default) or a compact list. */
@@ -82,10 +93,10 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
     }
 
     /** True once the first-run flow (welcome, folders, first scan) has finished. */
-    val onboarded: Flow<Boolean> = store.data.map { it[ONBOARDED] ?: false }.distinctUntilChanged()
+    val onboarded: Flow<Boolean> = device.data.map { it[ONBOARDED] ?: false }.distinctUntilChanged()
 
     suspend fun setOnboarded() {
-        store.edit { it[ONBOARDED] = true }
+        device.edit { it[ONBOARDED] = true }
     }
 
     /** How each library tab is ordered. */
@@ -108,7 +119,7 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
     }
 
     /** Where playback was, so it can resume after the app or phone restarts. */
-    val lastSession: Flow<LastSession?> = store.data.map { prefs ->
+    val lastSession: Flow<LastSession?> = device.data.map { prefs ->
         val kind = prefs[LAST_KIND] ?: return@map null
         LastSession(
             contextKind = kind,
@@ -120,7 +131,7 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
     }.distinctUntilChanged()
 
     suspend fun setLastSession(session: LastSession) {
-        store.edit {
+        device.edit {
             it[LAST_KIND] = session.contextKind
             it[LAST_CONTEXT_ID] = session.contextId
             it[LAST_SONG] = session.songId
@@ -129,24 +140,49 @@ class SettingsRepository @Inject constructor(private val store: DataStore<Prefer
         }
     }
 
-    private companion object {
-        val THEME = stringPreferencesKey("theme")
-        val MATCH_COVER_BRIGHTNESS = booleanPreferencesKey("match_cover_brightness")
-        val ONBOARDED = booleanPreferencesKey("onboarded")
-        val LAST_SYNCED = longPreferencesKey("last_synced_at")
-        val ALBUMS_GRID = booleanPreferencesKey("albums_grid")
-        val NORMALIZE = booleanPreferencesKey("normalize_volume")
-        val LYRICS_ONLINE = booleanPreferencesKey("lyrics_online")
-        val LAST_KIND = stringPreferencesKey("last_context_kind")
-        val LAST_CONTEXT_ID = longPreferencesKey("last_context_id")
-        val LAST_SONG = longPreferencesKey("last_song")
-        val LAST_POSITION = longPreferencesKey("last_position")
-        val LAST_SHUFFLE = booleanPreferencesKey("last_shuffle")
-        val REPEAT_MODE = intPreferencesKey("repeat_mode")
-        val CROSSFADE = intPreferencesKey("crossfade_seconds")
-        val ARTIST_SORT = stringPreferencesKey("sort_artists")
-        val ALBUM_SORT = stringPreferencesKey("sort_albums")
-        val SONG_SORT = stringPreferencesKey("sort_songs")
+    companion object {
+        /**
+         * Moves the keys that now live in the device store out of [settings], where earlier
+         * versions kept everything: once, on the device store's first read.
+         */
+        fun deviceStateMigration(settings: DataStore<Preferences>) = object : DataMigration<Preferences> {
+            override suspend fun shouldMigrate(currentData: Preferences) =
+                settings.data.first().asMap().keys.any { it in DEVICE_KEYS }
+
+            override suspend fun migrate(currentData: Preferences): Preferences {
+                val old = settings.data.first().asMap()
+                return currentData.toMutablePreferences().apply {
+                    @Suppress("UNCHECKED_CAST")
+                    for ((key, value) in old) if (key in DEVICE_KEYS) set(key as Preferences.Key<Any>, value)
+                }.toPreferences()
+            }
+
+            override suspend fun cleanUp() {
+                settings.edit { prefs -> DEVICE_KEYS.forEach { prefs.remove(it) } }
+            }
+        }
+
+        private val THEME = stringPreferencesKey("theme")
+        private val MATCH_COVER_BRIGHTNESS = booleanPreferencesKey("match_cover_brightness")
+        private val ONBOARDED = booleanPreferencesKey("onboarded")
+        private val LAST_SYNCED = longPreferencesKey("last_synced_at")
+        private val ALBUMS_GRID = booleanPreferencesKey("albums_grid")
+        private val NORMALIZE = booleanPreferencesKey("normalize_volume")
+        private val LYRICS_ONLINE = booleanPreferencesKey("lyrics_online")
+        private val LAST_KIND = stringPreferencesKey("last_context_kind")
+        private val LAST_CONTEXT_ID = longPreferencesKey("last_context_id")
+        private val LAST_SONG = longPreferencesKey("last_song")
+        private val LAST_POSITION = longPreferencesKey("last_position")
+        private val LAST_SHUFFLE = booleanPreferencesKey("last_shuffle")
+        private val REPEAT_MODE = intPreferencesKey("repeat_mode")
+        private val CROSSFADE = intPreferencesKey("crossfade_seconds")
+        private val ARTIST_SORT = stringPreferencesKey("sort_artists")
+        private val ALBUM_SORT = stringPreferencesKey("sort_albums")
+        private val SONG_SORT = stringPreferencesKey("sort_songs")
+
+        /** Kept in [device]: true of this phone only. */
+        private val DEVICE_KEYS: Set<Preferences.Key<*>> =
+            setOf(ONBOARDED, LAST_SYNCED, LAST_KIND, LAST_CONTEXT_ID, LAST_SONG, LAST_POSITION, LAST_SHUFFLE)
     }
 }
 

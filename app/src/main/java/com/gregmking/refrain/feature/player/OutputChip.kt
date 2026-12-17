@@ -1,5 +1,6 @@
 package com.gregmking.refrain.feature.player
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes as PlatformAudioAttributes
@@ -82,7 +83,7 @@ fun OutputChip(modifier: Modifier = Modifier) {
             } else {
                 // Android 13 has no public output-switcher API; open the system volume panel instead.
                 @Suppress("DEPRECATION")
-                runCatching { context.startActivity(Intent(Settings.Panel.ACTION_VOLUME)) }
+                try { context.startActivity(Intent(Settings.Panel.ACTION_VOLUME)) } catch (_: ActivityNotFoundException) {}
             }
         },
         shape = RoundedCornerShape(corner),

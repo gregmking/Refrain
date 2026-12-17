@@ -19,17 +19,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +58,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.gregmking.refrain.core.ui.GroupedMenu
+import com.gregmking.refrain.core.ui.MenuAction
 import kotlin.math.roundToInt
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.media3.common.MediaItem
@@ -189,7 +190,8 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
 
     val compactHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 540.dp
     // On short landscape screens a half-height sheet only fits the current song; open expanded.
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = compactHeight)) {
+    val stops = if (compactHeight) setOf(SheetValue.Hidden, SheetValue.Expanded) else SheetValue.entries.toSet()
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberBottomSheetState(SheetValue.Hidden, stops)) {
         val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         // When partially expanded, the full-size Box extends past the bottom of the dialog window;
         // shift the snackbar up by that overflow so it stays visible above the navigation bar.
@@ -224,20 +226,14 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
                             IconButton(onClick = { menuOpen = true }) {
                                 Icon(painterResource(AppIcons.MoreVert), contentDescription = stringResource(R.string.more_options))
                             }
-                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                if (queueSongIds.isNotEmpty()) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.save_as_playlist)) },
-                                        leadingIcon = { Icon(painterResource(AppIcons.AddToPlaylist), contentDescription = null) },
-                                        onClick = { menuOpen = false; savingPlaylist = true },
-                                    )
-                                }
-                                if (upNext.isNotEmpty()) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.clear_up_next)) },
-                                        leadingIcon = { Icon(painterResource(AppIcons.RemoveFromQueue), contentDescription = null) },
-                                        onClick = {
-                                            menuOpen = false
+                            GroupedMenu(
+                                expanded = menuOpen,
+                                onDismissRequest = { menuOpen = false },
+                                groups = listOf(
+                                    listOfNotNull(
+                                        MenuAction(R.string.save_as_playlist, AppIcons.AddToPlaylist) { savingPlaylist = true }
+                                            .takeIf { queueSongIds.isNotEmpty() },
+                                        MenuAction(R.string.clear_up_next, AppIcons.RemoveFromQueue) {
                                             haptics.press()
                                             upNext = emptyList()
                                             vm.clearUpNext()
@@ -245,10 +241,10 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
                                                 snackbars.currentSnackbarData?.dismiss()
                                                 snackbars.showSnackbar(resources.getString(R.string.up_next_cleared))
                                             }
-                                        },
-                                    )
-                                }
-                            }
+                                        }.takeIf { upNext.isNotEmpty() },
+                                    ),
+                                ),
+                            )
                         }
                     }
                 }

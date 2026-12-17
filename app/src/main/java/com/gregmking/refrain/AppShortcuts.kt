@@ -28,12 +28,13 @@ object AppShortcuts {
             shortcut(context, ID_LIKED_SONGS, R.string.liked_songs, R.drawable.ic_favorite_filled, MainActivity.ACTION_OPEN_LIKED),
             shortcut(context, ID_SEARCH, R.string.shortcut_search, R.drawable.ic_search, MainActivity.ACTION_OPEN_SEARCH),
         )
-        runCatching { manager.dynamicShortcuts = shortcuts }
+        // Refused while the phone is locked, rate-limited or past the launcher's limit: the shortcuts stay as they were.
+        try { manager.dynamicShortcuts = shortcuts } catch (_: RuntimeException) {}
     }
 
     fun reportUsed(context: Context, id: String) {
         val manager = context.getSystemService(ShortcutManager::class.java) ?: return
-        runCatching { manager.reportShortcutUsed(id) }
+        try { manager.reportShortcutUsed(id) } catch (_: RuntimeException) {}
     }
 
     private fun shortcut(

@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Refrain"
 include(":app")
+include(":baselineprofile")

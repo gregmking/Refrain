@@ -16,8 +16,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -46,7 +44,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.CoverArt
+import com.gregmking.refrain.core.ui.GroupedMenu
 import com.gregmking.refrain.core.ui.MediaRow
+import com.gregmking.refrain.core.ui.MenuAction
 import com.gregmking.refrain.core.ui.count
 import com.gregmking.refrain.feature.actions.LocalSnackbars
 import com.gregmking.refrain.feature.library.LibraryScaffold
@@ -65,7 +65,6 @@ fun PlaylistsTab(
     library: LibraryViewModel,
     vm: PlaylistsViewModel,
     padding: PaddingValues,
-    onSearch: () -> Unit,
     onSettings: () -> Unit,
     onPlaylist: (Long) -> Unit,
     onGenres: () -> Unit,
@@ -108,7 +107,6 @@ fun PlaylistsTab(
         scan = scan,
         emptyMessage = "",
         contentPadding = padding,
-        onSearch = onSearch,
         onSettings = onSettings,
         onShuffle = library::shuffleAll,
     ) {
@@ -178,22 +176,19 @@ fun PlaylistsTab(
                         Spacer(Modifier.size(6.dp))
                         Text(stringResource(R.string.new_short))
                     }
-                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.new_playlist)) },
-                            leadingIcon = { Icon(painterResource(AppIcons.Edit), contentDescription = null) },
-                            onClick = { open = false; naming = true },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.import_playlist)) },
-                            leadingIcon = { Icon(painterResource(AppIcons.FileOpen), contentDescription = null) },
-                            onClick = {
-                                open = false
+                    GroupedMenu(
+                        expanded = open,
+                        onDismissRequest = { open = false },
+                        groups = listOf(
+                            listOf(
+                                MenuAction(R.string.new_playlist, AppIcons.Edit) { naming = true },
                                 // .m3u files rarely carry a reliable type, so any file can be picked.
-                                try { pickFile.launch(arrayOf("*/*")) } catch (_: ActivityNotFoundException) { importFailed() }
-                            },
-                        )
-                    }
+                                MenuAction(R.string.import_playlist, AppIcons.FileOpen) {
+                                    try { pickFile.launch(arrayOf("*/*")) } catch (_: ActivityNotFoundException) { importFailed() }
+                                },
+                            ),
+                        ),
+                    )
                 }
             }
         }

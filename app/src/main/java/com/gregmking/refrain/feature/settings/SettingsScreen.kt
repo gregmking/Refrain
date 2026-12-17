@@ -1,5 +1,15 @@
 package com.gregmking.refrain.feature.settings
 
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import com.gregmking.refrain.core.design.page
+import com.gregmking.refrain.core.ui.segmentedColors
 import com.gregmking.refrain.feature.lyrics.LyricsFolder
 import android.content.ActivityNotFoundException
 import android.net.Uri
@@ -47,6 +57,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
@@ -65,7 +76,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -86,7 +96,6 @@ import com.gregmking.refrain.core.design.ThemeMode
 import com.gregmking.refrain.core.design.listItem
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.motion.Motion
-import com.gregmking.refrain.core.motion.rememberResponsiveFling
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.SegmentGap
 import com.gregmking.refrain.core.ui.count
@@ -274,7 +283,7 @@ fun SettingsScreen(
                 subtitle = folder?.let { stringResource(R.string.lyrics_files_from, LyricsFolder.name(it).ifEmpty { stringResource(R.string.lyrics_files_storage) }) }
                     ?: stringResource(R.string.lyrics_files_summary),
                 index = 3, count = playbackRows,
-                onClick = { haptics.press(); runCatching { pick.launch(LyricsFolder.START) } },
+                onClick = { haptics.press(); try { pick.launch(LyricsFolder.START) } catch (_: ActivityNotFoundException) {} },
                 trailing = {
                     if (folder != null) {
                         IconButton(onClick = { haptics.press(); vm.clearLyricsFolder() }) {
@@ -289,7 +298,7 @@ fun SettingsScreen(
                 icon = AppIcons.Equalizer, title = stringResource(R.string.equalizer),
                 subtitle = stringResource(R.string.equalizer_summary),
                 index = 4, count = playbackRows,
-                onClick = { haptics.press(); runCatching { equalizer.launch(Equalizer.intent(context, vm.audioSession())) } },
+                onClick = { haptics.press(); try { equalizer.launch(Equalizer.intent(context, vm.audioSession())) } catch (_: ActivityNotFoundException) {} },
                 trailing = { Icon(painterResource(AppIcons.OpenInNew), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             )
         }
@@ -433,32 +442,38 @@ private fun lastSynced(at: Long): String {
     }
 }
 
+/**
+ * A settings page: a large flexible top app bar whose title collapses into the bar as the list
+ * scrolls, the way the system Settings pages do.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SubScreen(title: String, onBack: () -> Unit, content: LazyListScope.() -> Unit) {
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val page = MaterialTheme.colorScheme.page
     Box(
         Modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         contentAlignment = Alignment.TopCenter,
     ) {
         // Keep rows to a comfortable reading width on landscape phones and tablets.
-        Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
-            IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes(), modifier = Modifier.padding(start = 12.dp, top = 4.dp)) {
-                Icon(painterResource(AppIcons.ArrowBack), contentDescription = stringResource(R.string.back))
-            }
+        Column(Modifier.widthIn(max = 680.dp).fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection)) {
+            LargeFlexibleTopAppBar(
+                title = { Text(title, modifier = Modifier.semantics { heading() }) },
+                navigationIcon = {
+                    IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
+                        Icon(painterResource(AppIcons.ArrowBack), contentDescription = stringResource(R.string.back))
+                    }
+                },
+                windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = page, scrolledContainerColor = page),
+                scrollBehavior = scrollBehavior,
+            )
             LazyColumn(
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp),
-                flingBehavior = rememberResponsiveFling(),
                 modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars),
             ) {
-                item {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.headlineLarge,
-                        modifier = Modifier.padding(start = 12.dp, top = 16.dp, bottom = 8.dp).semantics { heading() },
-                    )
-                }
                 content()
             }
         }
@@ -505,8 +520,10 @@ private fun CrossfadeRow(saved: Int, index: Int, count: Int, onChange: (Int) -> 
             }
             val label = stringResource(R.string.crossfade)
             val value = if (seconds == 0) stringResource(R.string.off) else pluralStringResource(R.plurals.seconds_long, seconds, seconds)
+            val state = remember { SliderState(steps = MAX_CROSSFADE_SECONDS - 1, trackRange = 0f..MAX_CROSSFADE_SECONDS.toFloat()) }
+            state.value = seconds.toFloat()
             Slider(
-                value = seconds.toFloat(),
+                state = state,
                 onValueChange = {
                     val step = it.roundToInt()
                     if (step != seconds) {
@@ -515,8 +532,6 @@ private fun CrossfadeRow(saved: Int, index: Int, count: Int, onChange: (Int) -> 
                     }
                 },
                 onValueChangeFinished = { haptics.release(); onChange(seconds) },
-                valueRange = 0f..MAX_CROSSFADE_SECONDS.toFloat(),
-                steps = MAX_CROSSFADE_SECONDS - 1,
                 // Read as "Crossfade, 6 seconds", not a bare percentage.
                 modifier = Modifier.padding(start = 40.dp).semantics {
                     contentDescription = label
@@ -539,33 +554,49 @@ private fun SettingRow(
     index: Int,
     count: Int,
     onClick: (() -> Unit)?,
-    trailing: @Composable () -> Unit = {},
+    trailing: (@Composable () -> Unit)? = null,
     checked: Boolean? = null,
     onCheckedChange: (Boolean) -> Unit = {},
 ) {
-    val shape = segmentShape(index, count)
+    val shapes = ListItemDefaults.segmentedShapes(index, count)
+    val colors = segmentedColors()
     val modifier = Modifier.fillMaxWidth().padding(bottom = SegmentGap)
-    val toggle = if (checked != null) Modifier.toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange) else Modifier
-    val content: @Composable () -> Unit = {
-        Row(
-            toggle.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            if (icon != null) Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                if (subtitle != null) {
-                    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            if (checked != null) CheckSwitch(checked, null) else trailing()
-        }
-    }
-    if (onClick != null && checked == null) {
-        Surface(onClick = onClick, shape = shape, color = MaterialTheme.colorScheme.listItem, modifier = modifier, content = content)
-    } else {
-        Surface(shape = shape, color = MaterialTheme.colorScheme.listItem, modifier = modifier, content = content)
+    val leading: (@Composable () -> Unit)? = icon?.let { { Icon(painterResource(it), contentDescription = null, tint = MaterialTheme.colorScheme.primary) } }
+    val supporting: (@Composable () -> Unit)? = subtitle?.let { { Text(it, style = MaterialTheme.typography.bodyMedium) } }
+    val headline: @Composable () -> Unit = { Text(title, style = MaterialTheme.typography.titleMedium) }
+    when {
+        checked != null -> SegmentedListItem(
+            onClick = { onCheckedChange(!checked) },
+            shapes = shapes,
+            colors = colors,
+            modifier = modifier.semantics {
+                role = Role.Switch
+                toggleableState = ToggleableState(checked)
+            },
+            leadingContent = leading,
+            supportingContent = supporting,
+            trailingContent = { CheckSwitch(checked, null) },
+            content = headline,
+        )
+        onClick != null -> SegmentedListItem(
+            onClick = onClick,
+            shapes = shapes,
+            colors = colors,
+            modifier = modifier,
+            leadingContent = leading,
+            supportingContent = supporting,
+            trailingContent = trailing,
+            content = headline,
+        )
+        else -> SegmentedListItem(
+            shapes = shapes,
+            colors = colors,
+            modifier = modifier,
+            leadingContent = leading,
+            supportingContent = supporting,
+            trailingContent = trailing,
+            content = headline,
+        )
     }
 }
 

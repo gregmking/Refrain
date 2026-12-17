@@ -131,12 +131,12 @@ fun rememberMagneticStackState(): MagneticStackState = remember { MagneticStackS
 @Composable
 fun rememberStackRowShape(stack: MagneticStackState, index: Int, count: Int): Shape {
     val top by animateDpAsState(
-        if (stack.isTopExposed(index)) 24.dp else 6.dp,
+        if (stack.isTopExposed(index)) SegmentOuterCorner else SegmentInnerCorner,
         Motion.component(),
         label = "stack-top-$index",
     )
     val bottom by animateDpAsState(
-        if (stack.isBottomExposed(index, count - 1)) 24.dp else 6.dp,
+        if (stack.isBottomExposed(index, count - 1)) SegmentOuterCorner else SegmentInnerCorner,
         Motion.component(),
         label = "stack-bottom-$index",
     )
