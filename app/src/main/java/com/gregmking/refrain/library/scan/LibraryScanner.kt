@@ -3,16 +3,11 @@ package com.gregmking.refrain.library.scan
 import android.util.Log
 import androidx.core.net.toUri
 import androidx.room.withTransaction
-import com.gregmking.refrain.library.db.AlbumEntity
-import com.gregmking.refrain.library.db.ArtistEntity
 import com.gregmking.refrain.library.db.FolderEntity
 import com.gregmking.refrain.library.db.RefrainDatabase
-import com.gregmking.refrain.library.db.SearchEntry
 import com.gregmking.refrain.library.db.SongEntity
 import com.gregmking.refrain.library.db.SongKeyEntity
-import com.gregmking.refrain.library.model.AlbumGrouping
 import com.gregmking.refrain.library.model.FolderRules
-import com.gregmking.refrain.library.model.GroupingInput
 import com.gregmking.refrain.library.model.SongKeys
 import com.gregmking.refrain.library.model.SongResolver
 import com.gregmking.refrain.library.model.TagNormalizer
@@ -87,16 +82,12 @@ class LibraryScanner @Inject constructor(
             val read = readTags(toRead)
             val t1 = System.currentTimeMillis()
 
-            // 4. Write songs, then rebuild albums / artists / search from the full song table.
+            // 4. Regroup in memory, then write only the rows that differ from what's stored, so a
+            //    scan that changes one song doesn't rewrite (and wake every screen observing) the
+            //    whole library.
             db.withTransaction {
-                removed.chunked(900).forEach { db.songs().deleteByIds(it) }
-                read.chunked(500).forEach { db.songs().upsertAll(it) }
                 newDates.forEach { db.songs().setDateAddedAndGenre(it.id, it.dateAdded, it.genre) }
-                if (read.isNotEmpty() || removed.isNotEmpty()) {
-                    db.userData().upsertKeys(read.map(::keyOf))
-                    relinkSongs(db)
-                    rebuildAggregates()
-                }
+                if (read.isNotEmpty() || removed.isNotEmpty()) applyChanges(read, removed)
             }
 
             val t2 = System.currentTimeMillis()
@@ -140,8 +131,9 @@ class LibraryScanner @Inject constructor(
         val folders = counts.map { (path, count) ->
             FolderEntity(path, known[path]?.enabled ?: FolderRules.enabledByDefault(path), count)
         }
-        db.folders().upsertAll(folders)
-        db.folders().deleteAllExcept(folders.map { it.path })
+        // Only real changes, so Settings › Music folders isn't re-queried on every scan.
+        folders.filter { known[it.path] != it }.takeIf { it.isNotEmpty() }?.let { db.folders().upsertAll(it) }
+        if (known.keys.any { it !in counts }) db.folders().deleteAllExcept(folders.map { it.path })
         folders.filter { it.enabled }.mapTo(HashSet()) { it.path }
     }
 
@@ -186,58 +178,62 @@ class LibraryScanner @Inject constructor(
         SongKeys.tags(s.relativePath, s.title, s.artist, s.album, s.durationMs),
     )
 
-    private suspend fun rebuildAggregates() {
-        val songs = db.songs().getAll()
-        val previous = db.albums().getAll().associateBy { it.id }
-        val byId = songs.associateBy { it.id }
-        val groups = AlbumGrouping.group(
-            songs.map { GroupingInput(it.id, it.relativePath, it.album, it.albumArtistTag, it.artist) },
-        )
+    /**
+     * Albums and artists are grouped from the whole library, since one new song can move others
+     * (a second artist turns an album into a compilation), but only the songs, albums, artists
+     * and search entries that come out different from the stored ones are written or deleted.
+     */
+    internal suspend fun applyChanges(read: List<SongEntity>, removed: List<Long>) {
+        val storedSongs = db.songs().getAll().associateBy { it.id }
+        val removedIds = removed.toHashSet()
+        val songs = HashMap<Long, SongEntity>(storedSongs.size + read.size)
+        storedSongs.values.forEach { if (it.id !in removedIds) songs[it.id] = it }
+        read.forEach { songs[it.id] = it }
 
-        val updatedSongs = ArrayList<SongEntity>(songs.size)
-        val albums = groups.map { g ->
-            val members = g.songIds.map { byId.getValue(it) }
-            members.forEach { updatedSongs += it.copy(albumId = g.albumId, artistId = g.artistId) }
-            AlbumEntity(
-                id = g.albumId,
-                title = g.title,
-                sortTitle = TagNormalizer.sortKey(g.title),
-                artistId = g.artistId,
-                artistName = g.displayArtist,
-                year = members.mapNotNull { it.year }.maxOrNull(),
-                songCount = members.size,
-                durationMs = members.sumOf { it.durationMs },
-                artKey = previous[g.albumId]?.artKey,
-                seedColor = previous[g.albumId]?.seedColor,
-            )
-        }
-        val artists = albums.groupBy { it.artistId }.map { (id, list) ->
-            ArtistEntity(
-                id = id,
-                name = list.first().artistName,
-                sortName = TagNormalizer.sortKey(list.first().artistName),
-                albumCount = list.size,
-                songCount = list.sumOf { it.songCount },
-                artKey = null,
-            )
-        }
+        val aggregates = Aggregates.build(songs.values, db.albums().getAll().associateBy { it.id })
 
-        updatedSongs.chunked(500).forEach { db.songs().upsertAll(it) }
-        db.albums().deleteAll()
-        albums.chunked(500).forEach { db.albums().upsertAll(it) }
-        db.artists().deleteAll()
-        db.artists().upsertAll(artists)
+        val changedSongs = aggregates.songs.filter { storedSongs[it.id] != it }
+        removed.chunked(900).forEach { db.songs().deleteByIds(it) }
+        changedSongs.chunked(500).forEach { db.songs().upsertAll(it) }
+        if (read.isNotEmpty()) db.userData().upsertKeys(read.map(::keyOf))
+        relinkSongs(db)
+
+        upsertChanged(aggregates.albums, db.albums().getAll(), { it.id }, db.albums()::deleteByIds, db.albums()::upsertAll)
+        // Artist art isn't decided here: keep what's stored, and let refreshArt move it if needed.
+        val storedArtists = db.artists().getAll()
+        val storedArt = storedArtists.associate { it.id to it.artKey }
+        val artists = aggregates.artists.map { it.copy(artKey = storedArt[it.id]) }
+        upsertChanged(artists, storedArtists, { it.id }, db.artists()::deleteByIds, db.artists()::upsertAll)
         db.artists().refreshArt()
 
-        var row = 1
-        val entries = buildList {
-            fun key(text: String) = TagNormalizer.searchKey(text)
-            artists.forEach { add(SearchEntry(row++, key(it.name), "artist", it.id)) }
-            albums.forEach { add(SearchEntry(row++, key("${it.title} ${it.artistName}"), "album", it.id)) }
-            updatedSongs.forEach { add(SearchEntry(row++, key("${it.title} ${it.artist}"), "song", it.id)) }
+        // Search rows have no identity of their own: one per (kind, id). A row whose text changed
+        // is replaced, under a new rowid past the highest in use.
+        val storedSearch = db.search().getAll()
+        val wanted = aggregates.search.associateBy { it.kind to it.refId }
+        val kept = HashSet<Pair<String, Long>>()
+        val stale = storedSearch.filter { e ->
+            val key = e.kind to e.refId
+            val keep = wanted[key]?.text == e.text && kept.add(key)
+            !keep
         }
-        db.search().clear()
-        entries.chunked(500).forEach { db.search().insertAll(it) }
+        stale.map { it.rowId }.chunked(900).forEach { db.search().deleteByRowIds(it) }
+        var row = (storedSearch.maxOfOrNull { it.rowId } ?: 0) + 1
+        val fresh = aggregates.search.filter { (it.kind to it.refId) !in kept }.map { it.copy(rowId = row++) }
+        fresh.chunked(500).forEach { db.search().insertAll(it) }
+    }
+
+    /** Deletes stored rows that are no longer wanted and writes wanted rows that differ from storage. */
+    private suspend fun <T> upsertChanged(
+        wanted: List<T>,
+        stored: List<T>,
+        id: (T) -> Long,
+        delete: suspend (List<Long>) -> Unit,
+        upsert: suspend (List<T>) -> Unit,
+    ) {
+        val storedById = stored.associateBy(id)
+        val wantedIds = wanted.mapTo(HashSet(), id)
+        storedById.keys.filter { it !in wantedIds }.chunked(900).forEach { delete(it) }
+        wanted.filter { storedById[id(it)] != it }.chunked(500).forEach { upsert(it) }
     }
 
     private suspend fun extractArtwork(refreshAll: Boolean) = coroutineScope {
