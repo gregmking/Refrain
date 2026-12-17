@@ -97,8 +97,8 @@ fun WavySeekBar(
     val touch by rememberUpdatedState(onTouch)
     val label = stringResource(R.string.seek)
     val active = MaterialTheme.colorScheme.primary
-    // Translucent onSurface adapts cleanly over any light, white, colorful, or dark blurred backdrop.
-    val inactive = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
+    // Material's track color for sliders and wavy progress indicators.
+    val inactive = MaterialTheme.colorScheme.secondaryContainer
 
     Canvas(
         modifier

@@ -829,8 +829,8 @@ private const val DRIFT_MS = 22_000
 private val CARD_SATURATION = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(ArtEdges.CARD_SATURATION_FACTOR) })
 
 /**
- * Shuffle or repeat: a plain icon when off, a translucent accent-tinted rounded square when on
- * so it stays clearly distinct over light, white, colorful, and dark ambient backdrops alike.
+ * Shuffle or repeat: a plain icon when off, and on, Material's selected-state pair
+ * (secondaryContainer / onSecondaryContainer) from the album's scheme, as a navigation bar's active tab.
  */
 @Composable
 private fun ModeButton(icon: Int, label: String, on: Boolean, enabled: Boolean, onClick: () -> Unit) {
@@ -846,10 +846,8 @@ private fun ModeButton(icon: Int, label: String, on: Boolean, enabled: Boolean, 
         Motion.component(),
         label = "mode-corner",
     )
-    val onContainer = c.primary.copy(alpha = if (c.isDark) 0.24f else 0.18f)
-    val onContent = if (c.isDark) c.primary else c.onSurface
-    val containerColor by animateColorAsState(if (on) onContainer else Color.Transparent, Motion.fade(), label = "mode-bg")
-    val contentColor by animateColorAsState(if (on) onContent else c.onSurfaceVariant, Motion.fade(), label = "mode-fg")
+    val containerColor by animateColorAsState(if (on) c.secondaryContainer else Color.Transparent, Motion.fade(), label = "mode-bg")
+    val contentColor by animateColorAsState(if (on) c.onSecondaryContainer else c.onSurfaceVariant, Motion.fade(), label = "mode-fg")
     Surface(
         onClick = onClick,
         enabled = enabled,
@@ -866,8 +864,8 @@ private fun ModeButton(icon: Int, label: String, on: Boolean, enabled: Boolean, 
 }
 
 /**
- * Previous / next transport button: uses a translucent onSurface pill so it subtly absorbs the
- * album blur underneath while always contrasting cleanly on both pure-white and dark covers.
+ * Previous / next transport button: a filled tonal button (secondaryContainer / onSecondaryContainer
+ * from the album's scheme), Material's default for a medium-emphasis action.
  */
 @Composable
 private fun SkipButton(
@@ -885,8 +883,8 @@ private fun SkipButton(
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(corner),
-        color = c.onSurface.copy(alpha = if (c.isDark) 0.13f else 0.11f),
-        contentColor = c.onSurface,
+        color = c.secondaryContainer,
+        contentColor = c.onSecondaryContainer,
         interactionSource = source,
         modifier = Modifier.size(width, 76.dp),
     ) {
