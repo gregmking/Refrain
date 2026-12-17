@@ -8,7 +8,9 @@ import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.Until
 import org.junit.Rule
 import org.junit.Test
@@ -97,15 +99,13 @@ class BaselineProfileGenerator {
     private fun MacrobenchmarkScope.finishFirstRun() {
         device.wait(Until.hasObject(By.text(Pattern.compile("Get started|Continue|Artists"))), 10_000)
         if (!device.hasObject(By.text(Pattern.compile("Get started|Continue")))) return
-        device.findObject(By.text("Get started"))?.let {
-            it.click()
+        if (tap(By.text("Get started"), timeout = 0)) {
             expect(device.wait(Until.hasObject(By.text("Continue")), 15_000)) { "The folder step didn't open" }
         }
         expect(device.wait(Until.hasObject(By.checkable(true)), 15_000)) { "No music folders were found" }
-        device.findObjects(By.checkable(true).checked(false)).forEach { it.click() }
-        val next = device.wait(Until.findObject(By.text("Continue").enabled(true)), 10_000)
-            ?: fail("Continue stayed disabled")
-        next.click()
+        // Include every folder (a bounded number of taps, in case a row doesn't toggle).
+        repeat(20) { if (tap(By.checkable(true).checked(false), timeout = 0)) device.waitForIdle() }
+        expect(tap(By.text("Continue").enabled(true), timeout = 10_000)) { "Continue stayed disabled" }
         expect(device.wait(Until.hasObject(By.text("Artists")), 60_000)) { "The library wasn't built" }
     }
 
@@ -121,14 +121,13 @@ class BaselineProfileGenerator {
 
     private fun MacrobenchmarkScope.browseLibrary() {
         for (tab in listOf("Albums", "Songs", "Playlists", "Artists")) {
-            device.findObject(By.text(tab))?.click()
+            tap(By.text(tab))
             device.waitForIdle()
             flingList()
         }
-        device.findObject(By.text("Albums"))?.click()
-        device.wait(Until.findObject(By.text("Album1")), 5_000)?.let { album ->
-            album.click()
-            device.wait(Until.findObject(By.textStartsWith("Track11")), 5_000)?.click()
+        tap(By.text("Albums"))
+        if (tap(By.text("Album1"))) {
+            tap(By.textStartsWith("Track11"))
             device.waitForIdle()
             flingList()
             device.pressBack()
@@ -139,10 +138,10 @@ class BaselineProfileGenerator {
     /** Opens Now Playing from the mini player (the song playing since [browseLibrary]), and its queue. */
     private fun MacrobenchmarkScope.nowPlaying() {
         // Back in the library, the only Track11 on screen is the mini player's.
-        device.wait(Until.findObject(By.textStartsWith("Track11")), 5_000)?.click() ?: return
+        if (!tap(By.textStartsWith("Track11"))) return
         if (!device.wait(Until.hasObject(By.desc("Queue")), 5_000)) return
         Thread.sleep(1_500) // a few seek bar and time updates
-        device.findObject(By.desc("Queue"))?.click()
+        tap(By.desc("Queue"))
         device.waitForIdle()
         device.pressBack() // the queue
         device.waitForIdle()
@@ -151,7 +150,7 @@ class BaselineProfileGenerator {
     }
 
     private fun MacrobenchmarkScope.search() {
-        device.findObject(By.text("Search your music"))?.click() ?: return
+        if (!tap(By.text("Search your music"))) return
         device.wait(Until.findObject(By.focused(true)), 5_000)?.text = "Track"
         device.wait(Until.hasObject(By.textStartsWith("Track11")), 5_000)
         device.waitForIdle()
@@ -161,7 +160,7 @@ class BaselineProfileGenerator {
     }
 
     private fun MacrobenchmarkScope.openSettings() {
-        device.findObject(By.desc("Settings"))?.click() ?: return
+        if (!tap(By.desc("Settings"))) return
         device.wait(Until.hasObject(By.text("Library")), 5_000)
         flingList()
         device.pressBack()
@@ -169,12 +168,33 @@ class BaselineProfileGenerator {
     }
 
     private fun MacrobenchmarkScope.flingList() {
-        val list = device.findObject(By.scrollable(true)) ?: return
-        list.setGestureMargin(device.displayWidth / 5)
-        list.fling(Direction.DOWN)
-        device.waitForIdle()
-        list.fling(Direction.UP)
-        device.waitForIdle()
+        for (direction in listOf(Direction.DOWN, Direction.UP)) {
+            try {
+                val list = device.findObject(By.scrollable(true)) ?: return
+                list.setGestureMargin(device.displayWidth / 5)
+                list.fling(direction)
+            } catch (_: StaleObjectException) {
+                // The list was redrawn while being found; carry on with the next fling.
+            }
+            device.waitForIdle()
+        }
+    }
+
+    /**
+     * Taps what [selector] finds within [timeout] ms. The screen keeps redrawing while music plays
+     * (the progress bar), which can replace a found element before it's tapped: find it again.
+     */
+    private fun MacrobenchmarkScope.tap(selector: BySelector, timeout: Long = 5_000): Boolean {
+        repeat(3) {
+            val found = device.wait(Until.findObject(selector), timeout) ?: return false
+            try {
+                found.click()
+                return true
+            } catch (_: StaleObjectException) {
+                // Redrawn between finding and tapping: try again.
+            }
+        }
+        return false
     }
 
     /** A silent mono WAV file: 8 kHz, 8-bit. */
