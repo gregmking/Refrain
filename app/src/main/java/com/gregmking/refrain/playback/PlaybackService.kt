@@ -50,6 +50,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -119,8 +121,14 @@ class PlaybackService : MediaLibraryService() {
     private val unreadable = ConcurrentHashMap.newKeySet<String>()
     private val widgetDispatcher = Dispatchers.IO.limitedParallelism(1)
 
-    /** Whether the current song's listen is in the history yet; a repeat starts a new one. */
-    private var playCounted = false
+    /** How long the current song has played, and whether that made it a listen yet. */
+    private val listen = ListenCounter()
+
+    /** The current listen's row in the history, once it counts. */
+    private var listenRow: Deferred<Long>? = null
+
+    /** When [listen] last took in playing time (elapsed realtime), or null while paused. */
+    private var listenClock: Long? = null
 
     /** Live liked song ids, for the media-card / Android Auto / widget heart button. */
     private var likedIds: Set<Long> = emptySet()
@@ -187,34 +195,62 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
-     * Clock work that only matters while music plays, started and stopped with it: counting a
-     * listen once enough of the song has played, and saving the position now and then.
+     * Clock work that only matters while music plays, started and stopped with it: timing the
+     * listen, and saving the position and the listen's length now and then.
      */
     private fun whilePlaying(playing: Boolean) {
         playingWork?.cancel()
+        timeListen()
+        listenClock = if (playing) SystemClock.elapsedRealtime() else null
+        if (!playing) saveListen()
         playingWork = if (!playing) null else scope.launch {
-            // A song counts as played after 30 s, or half its length if shorter: enough to mean
-            // it was listened to, not skipped past.
             launch {
                 while (true) {
                     delay(2_000)
-                    val item = player.currentMediaItem ?: continue
-                    if (playCounted || !player.isPlaying) continue
-                    val duration = player.duration.takeIf { it > 0 } ?: continue
-                    if (player.currentPosition >= minOf(PLAY_COUNTS_AFTER_MS, duration / 2)) {
-                        playCounted = true
-                        item.mediaId.toLongOrNull()?.let { id -> scope.launch { userData.recordPlay(id) } }
-                    }
+                    timeListen()
                 }
             }
-            // Remember the position every 10 s while playing, so a crash or reboot loses little.
+            // Every 10 s, so a crash or reboot loses little.
             launch {
                 while (true) {
                     delay(10_000)
                     if (player.isPlaying) save()
+                    saveListen()
                 }
             }
         }
+    }
+
+    /**
+     * Adds the playing time since the last call to the current listen, and records the listen
+     * in the history the moment it counts (see [ListenCounter]).
+     */
+    private fun timeListen() {
+        val since = listenClock ?: return
+        val now = SystemClock.elapsedRealtime()
+        listenClock = now
+        val songId = player.currentMediaItem?.mediaId?.toLongOrNull()
+        if (songId != listen.songId) newListen()
+        if (listen.add(now - since, player.duration)) {
+            val id = songId ?: return
+            val playedMs = listen.playedMs
+            // The app's scope: the row must land even if the service stops right after.
+            listenRow = appScope.async(Dispatchers.IO) { userData.recordPlay(id, playedMs) }
+        }
+    }
+
+    /** Writes how long the current listen has played so far, if it counts. */
+    private fun saveListen() {
+        val row = listenRow ?: return
+        val playedMs = listen.playedMs
+        appScope.launch(Dispatchers.IO) { userData.extendPlay(row.await(), playedMs) }
+    }
+
+    /** The song changed, or the same one started again: finishes the last listen and starts timing anew. */
+    private fun newListen() {
+        saveListen()
+        listenRow = null
+        listen.begin(player.currentMediaItem?.mediaId?.toLongOrNull())
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
@@ -224,6 +260,8 @@ class PlaybackService : MediaLibraryService() {
         // cancelled below, which would drop them, and waiting for them here froze the UI.
         // Everything they need is read from the player now, before it's released.
         val last = snapshot()
+        timeListen()
+        saveListen()
         savingQueue?.cancel()
         val queue = queueSnapshot()
         val stoppedWidget = currentWidgetState(playing = false)
@@ -402,7 +440,8 @@ class PlaybackService : MediaLibraryService() {
         session?.player = incoming
         // What a new song would otherwise trigger through onMediaItemTransition.
         updateAlbumInOrder()
-        playCounted = false
+        timeListen()
+        newListen()
         save()
         updateMediaButtons()
         updateWidget()
@@ -638,7 +677,8 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             // A new song, or the same one again (repeat one): a new listen to count.
-            playCounted = false
+            timeListen()
+            newListen()
             save()
             updateMediaButtons()
             updateWidget()
@@ -987,7 +1027,6 @@ class PlaybackService : MediaLibraryService() {
         const val ROOT = "root"
         const val RECENT_ROOT = "recent"
         const val MAX_UNPLAYABLE_IN_A_ROW = 5
-        const val PLAY_COUNTS_AFTER_MS = 30_000L
         const val FADE_STEPS = 30
         const val FADE_MS = 4_000L
         const val MEASURE_AHEAD = 25

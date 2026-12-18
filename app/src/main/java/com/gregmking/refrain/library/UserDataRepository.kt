@@ -36,7 +36,16 @@ class UserDataRepository @Inject constructor(private val db: RefrainDatabase) {
         if (liked) dao.like(LikedEntity(songId, System.currentTimeMillis())) else dao.unlike(songId)
     }
 
-    suspend fun recordPlay(songId: Long) = dao.insertPlay(PlayEntity(songId = songId, playedAt = System.currentTimeMillis()))
+    /** Adds a listen of [songId] to the history, [playedMs] into it; returns its row, for [extendPlay]. */
+    suspend fun recordPlay(songId: Long, playedMs: Long): Long {
+        val now = System.currentTimeMillis()
+        // A song opened from another app isn't in the library, so has no names to copy.
+        val play = dao.newPlayOf(songId, now, playedMs) ?: PlayEntity(songId = songId, playedAt = now, msPlayed = playedMs)
+        return dao.insertPlay(play)
+    }
+
+    /** The listen in [row] has now played for [playedMs]. */
+    suspend fun extendPlay(row: Long, playedMs: Long) = dao.extendPlay(row, playedMs)
 
     /** A smart list's songs, in its order. */
     fun songs(list: SmartList): Flow<List<SongEntity>> = when (list) {
