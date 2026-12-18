@@ -1,0 +1,1 @@
+Artist pages now show the songs you've liked by that artist, with a page for all of them. An artist's albums are a list of the newest four instead of a sideways carousel, and See all opens a grid of every album you can sort by newest, oldest or A to Z. The Playlists tab no longer has a Shuffle button, which shuffled your whole library rather than a playlist.
