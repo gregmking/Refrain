@@ -32,11 +32,13 @@ import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.CoverArt
 import com.gregmking.refrain.core.ui.LocalNowPlaying
 import com.gregmking.refrain.core.ui.MediaRow
+import com.gregmking.refrain.core.ui.rememberMagneticStackState
 import com.gregmking.refrain.core.ui.PlayShuffleButtons
 import com.gregmking.refrain.core.ui.count
 import com.gregmking.refrain.core.ui.runningTime
 import com.gregmking.refrain.core.ui.trackLength
 import com.gregmking.refrain.feature.actions.ActionTarget
+import com.gregmking.refrain.feature.actions.SongSwipeRow
 import com.gregmking.refrain.feature.actions.LocalMediaActions
 import com.gregmking.refrain.feature.playlists.IconTile
 
@@ -59,6 +61,7 @@ fun ArtistLikedScreen(
     val covers by vm.covers.collectAsStateWithLifecycle()
     val songs = loaded.orEmpty()
     val actions = LocalMediaActions.current
+    val stack = rememberMagneticStackState()
     val now = LocalNowPlaying.current
 
     DetailScaffold(onBack, contentPadding) {
@@ -118,20 +121,23 @@ fun ArtistLikedScreen(
         loadingItem(loaded == null)
         itemsIndexed(songs, key = { _, s -> s.id }, contentType = { _, _ -> "song" }) { i, s ->
             val art = covers[s.albumId]
-            MediaRow(
-                title = s.title,
-                subtitle = s.album,
-                index = i,
-                count = songs.size,
-                onClick = { vm.playSong(s.id) },
-                onLongClick = { actions(ActionTarget.Song(s.id, s.albumId, s.artistId, s.title, s.album, art)) },
-                art = art,
-                current = now.isCurrent(s.id),
-                playing = now.playing,
-                // Every song here is liked, so no heart on each row.
-                trailing = trackLength(s.durationMs),
-                modifier = Modifier.animateItem().padding(horizontal = 12.dp),
-            )
+            val target = ActionTarget.Song(s.id, s.albumId, s.artistId, s.title, s.album, art)
+            SongSwipeRow(target, stack, i, songs.size, Modifier.animateItem().padding(horizontal = 12.dp)) { shape ->
+                MediaRow(
+                    title = s.title,
+                    subtitle = s.album,
+                    index = i,
+                    count = songs.size,
+                    onClick = { vm.playSong(s.id) },
+                    onLongClick = { actions(target) },
+                    art = art,
+                    current = now.isCurrent(s.id),
+                    playing = now.playing,
+                    // Every song here is liked, so no heart on each row.
+                    trailing = trackLength(s.durationMs),
+                    shape = shape,
+                )
+            }
         }
     }
 }

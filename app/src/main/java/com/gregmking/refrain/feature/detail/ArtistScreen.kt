@@ -28,11 +28,14 @@ import com.gregmking.refrain.core.ui.CoverArt
 import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.LocalNowPlaying
 import com.gregmking.refrain.core.ui.MediaRow
+import com.gregmking.refrain.core.ui.rememberMagneticStacks
+import com.gregmking.refrain.core.ui.rememberStackRowShape
 import com.gregmking.refrain.core.ui.PlayShuffleButtons
 import com.gregmking.refrain.core.ui.count
 import com.gregmking.refrain.core.ui.runningTime
 import com.gregmking.refrain.core.ui.trackLength
 import com.gregmking.refrain.feature.actions.ActionTarget
+import com.gregmking.refrain.feature.actions.SongSwipeRow
 import com.gregmking.refrain.feature.actions.LocalMediaActions
 
 /** Artist page: portrait, counts, Play/Shuffle, liked songs, newest albums, songs. */
@@ -57,6 +60,7 @@ fun ArtistScreen(
     val actions = LocalMediaActions.current
     val now = LocalNowPlaying.current
     val likedIds = LocalLikedIds.current
+    val stacks = rememberMagneticStacks()
 
     DetailScaffold(
         onBack,
@@ -92,23 +96,24 @@ fun ArtistScreen(
             val rows = preview.size + if (seeAll) 1 else 0
             item(key = "liked-title", contentType = "title") { SectionTitle(stringResource(R.string.liked_songs)) }
             itemsIndexed(preview, key = { _, s -> "liked-${s.id}" }, contentType = { _, _ -> "song" }) { i, s ->
-                MediaRow(
-                    title = s.title,
-                    subtitle = albumTitle[s.albumId] ?: s.album,
-                    index = i,
-                    count = rows,
-                    onClick = { vm.playLiked(s.id) },
-                    onLongClick = {
-                        actions(ActionTarget.Song(s.id, s.albumId, s.artistId, s.title, albumTitle[s.albumId] ?: s.album, vm.smallArt(albumArt[s.albumId])))
-                    },
-                    art = vm.smallArt(albumArt[s.albumId]),
-                    current = now.isCurrent(s.id),
-                    playing = now.playing,
-                    // Every song here is liked, so no heart on each row.
-                    artSize = 44.dp,
-                    trailing = trackLength(s.durationMs),
-                    modifier = Modifier.animateItem().padding(horizontal = 12.dp),
-                )
+                val target = ActionTarget.Song(s.id, s.albumId, s.artistId, s.title, albumTitle[s.albumId] ?: s.album, vm.smallArt(albumArt[s.albumId]))
+                SongSwipeRow(target, stacks.of("liked"), i, rows, Modifier.animateItem().padding(horizontal = 12.dp)) { shape ->
+                    MediaRow(
+                        title = s.title,
+                        subtitle = albumTitle[s.albumId] ?: s.album,
+                        index = i,
+                        count = rows,
+                        onClick = { vm.playLiked(s.id) },
+                        onLongClick = { actions(target) },
+                        art = vm.smallArt(albumArt[s.albumId]),
+                        current = now.isCurrent(s.id),
+                        playing = now.playing,
+                        // Every song here is liked, so no heart on each row.
+                        artSize = 44.dp,
+                        trailing = trackLength(s.durationMs),
+                        shape = shape,
+                    )
+                }
             }
             if (seeAll) {
                 item(key = "liked-all", contentType = "see-all") {
@@ -126,6 +131,8 @@ fun ArtistScreen(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         },
+                        // Its top corners round with the song above while that one is swiped.
+                        shape = rememberStackRowShape(stacks.of("liked"), rows - 1, rows),
                         modifier = Modifier.animateItem().padding(horizontal = 12.dp),
                     )
                 }
@@ -178,23 +185,24 @@ fun ArtistScreen(
         if (songs.isNotEmpty()) {
             item(contentType = "title") { SectionTitle(stringResource(R.string.songs)) }
             itemsIndexed(songs, key = { _, s -> s.id }, contentType = { _, _ -> "song" }) { i, s ->
-                MediaRow(
-                    title = s.title,
-                    subtitle = albumTitle[s.albumId] ?: s.album,
-                    index = i,
-                    count = songs.size,
-                    onClick = { vm.playSong(s.id) },
-                    onLongClick = {
-                        actions(ActionTarget.Song(s.id, s.albumId, s.artistId, s.title, albumTitle[s.albumId] ?: s.album, vm.smallArt(albumArt[s.albumId])))
-                    },
-                    art = vm.smallArt(albumArt[s.albumId]),
-                    current = now.isCurrent(s.id),
-                    playing = now.playing,
-                    liked = s.id in likedIds,
-                    artSize = 44.dp,
-                    trailing = trackLength(s.durationMs),
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                )
+                val target = ActionTarget.Song(s.id, s.albumId, s.artistId, s.title, albumTitle[s.albumId] ?: s.album, vm.smallArt(albumArt[s.albumId]))
+                SongSwipeRow(target, stacks.of("songs"), i, songs.size, Modifier.padding(horizontal = 12.dp)) { shape ->
+                    MediaRow(
+                        title = s.title,
+                        subtitle = albumTitle[s.albumId] ?: s.album,
+                        index = i,
+                        count = songs.size,
+                        onClick = { vm.playSong(s.id) },
+                        onLongClick = { actions(target) },
+                        art = vm.smallArt(albumArt[s.albumId]),
+                        current = now.isCurrent(s.id),
+                        playing = now.playing,
+                        liked = s.id in likedIds,
+                        artSize = 44.dp,
+                        trailing = trackLength(s.durationMs),
+                        shape = shape,
+                    )
+                }
             }
         }
     }

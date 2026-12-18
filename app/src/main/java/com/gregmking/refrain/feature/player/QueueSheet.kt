@@ -25,7 +25,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
@@ -58,6 +57,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.gregmking.refrain.core.ui.RefrainSnackbarHost
 import com.gregmking.refrain.core.ui.GroupedMenu
 import com.gregmking.refrain.core.ui.MenuAction
 import kotlin.math.roundToInt
@@ -74,6 +74,7 @@ import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.MagneticSwipeRow
 import com.gregmking.refrain.core.ui.MediaRow
+import com.gregmking.refrain.core.ui.SwipeActions
 import com.gregmking.refrain.core.ui.rememberMagneticStackState
 import com.gregmking.refrain.core.ui.rememberStackRowShape
 import com.gregmking.refrain.feature.playlists.PlaylistNameDialog
@@ -274,12 +275,13 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
                     val moveUp = stringResource(R.string.move_up)
                     val moveDown = stringResource(R.string.move_down)
                     val removeLabel = stringResource(R.string.remove_from_queue)
+                    val remove = SwipeActions.remove(AppIcons.RemoveFromQueue) { remove(entry) }
                     MagneticSwipeRow(
                         stack = stack,
                         index = i,
                         shape = shape,
-                        dismissIcon = AppIcons.RemoveFromQueue,
-                        onDismiss = { remove(entry) },
+                        startAction = remove,
+                        endAction = remove,
                         enabled = !dragging,
                         modifier = Modifier.semantics {
                             customActions = listOfNotNull(
@@ -335,7 +337,7 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
                 }
             }
         }
-        SnackbarHost(
+        RefrainSnackbarHost(
             snackbars,
             Modifier
                 .align(Alignment.BottomCenter)

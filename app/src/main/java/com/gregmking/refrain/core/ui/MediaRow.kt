@@ -205,8 +205,9 @@ fun MediaRow(
     current: Boolean = false,
     playing: Boolean = false,
     liked: Boolean = false,
+    shape: Shape = segmentShape(index, count),
 ) = MediaRow(
     AnnotatedString(title), subtitle?.let(::AnnotatedString), index, count, onClick, modifier,
     art, showArt, circleArt, artSize, leading, trailing,
-    action = action, onLongClick = onLongClick, current = current, playing = playing, liked = liked,
+    action = action, onLongClick = onLongClick, current = current, playing = playing, liked = liked, shape = shape,
 )

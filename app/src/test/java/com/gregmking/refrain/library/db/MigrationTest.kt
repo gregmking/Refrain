@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -210,6 +211,43 @@ class MigrationTest {
         try {
             val db = room.openHelper.writableDatabase // migrates and validates
             db.query("SELECT artKey FROM artist WHERE id = 4").use { c -> c.moveToFirst(); assertEquals("latest", c.getString(0)) }
+        } finally {
+            room.close()
+        }
+    }
+
+    @Test
+    fun from10_copiesSongNamesIntoListens_andLeavesTheirLengthUnknown() {
+        createFromSchema(10) { db ->
+            db.execSQL(
+                "INSERT INTO song (id, uri, folderKey, relativePath, fileName, dateModified, dateAdded, size, title, sortTitle, " +
+                    "artist, album, durationMs, albumId, artistId) VALUES " +
+                    "(7, 'content://media/7', 'Music', 'Music/', 'a.flac', 0, 0, 0, 'Saman', 'saman', 'Ólafur Arnalds feat. Alice', 'Living Room Songs', 201400, 1, 4)",
+            )
+            db.execSQL("INSERT INTO artist (id, name, sortName, albumCount, songCount, artKey) VALUES (4, 'Ólafur Arnalds', 'olafur arnalds', 1, 1, NULL)")
+            // A listen of a song that's still there, and one of a song that's gone.
+            db.execSQL("INSERT INTO play (songId, playedAt) VALUES (7, 1000), (99, 2000)")
+        }
+
+        val room = Room.databaseBuilder(context, RefrainDatabase::class.java, name)
+            .addMigrations(*RefrainDatabase.MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val db = room.openHelper.writableDatabase // migrates and validates
+            db.query("SELECT songId, msPlayed, title, artist, albumArtist, album, durationMs FROM play ORDER BY playedAt").use { c ->
+                c.moveToFirst()
+                assertEquals(7L, c.getLong(0))
+                assertTrue(c.isNull(1))
+                assertEquals("Saman", c.getString(2))
+                assertEquals("Ólafur Arnalds feat. Alice", c.getString(3))
+                assertEquals("Ólafur Arnalds", c.getString(4))
+                assertEquals("Living Room Songs", c.getString(5))
+                assertEquals(201400L, c.getLong(6))
+                c.moveToNext()
+                assertEquals(99L, c.getLong(0))
+                assertTrue(c.isNull(2))
+            }
         } finally {
             room.close()
         }

@@ -45,7 +45,6 @@ import androidx.compose.material3.SearchBarValue
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
@@ -96,12 +95,14 @@ import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.motion.ThresholdLatch
 import com.gregmking.refrain.core.motion.rememberExitFadeNavEntryDecorator
 import com.gregmking.refrain.core.motion.rubberBand
+import com.gregmking.refrain.core.ui.RefrainSnackbarHost
 import com.gregmking.refrain.core.ui.FitText
 import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.LocalNowPlaying
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalAddToPlaylist
 import com.gregmking.refrain.feature.actions.LocalMediaActions
+import com.gregmking.refrain.feature.actions.LocalRunMediaAction
 import com.gregmking.refrain.feature.actions.LocalSnackbars
 import com.gregmking.refrain.feature.actions.MediaAction
 import com.gregmking.refrain.feature.actions.MediaActionsSheet
@@ -347,7 +348,6 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     val snackbars = remember { SnackbarHostState() }
     val playingNext = stringResource(R.string.playing_next)
     val addedToQueue = stringResource(R.string.added_to_queue)
-    val addedToLiked = stringResource(R.string.added_to_liked)
     val removedFromLiked = stringResource(R.string.removed_from_liked)
     val songDeleted = stringResource(R.string.song_deleted)
     val removedFromPlaylist = stringResource(R.string.removed_from_playlist)
@@ -370,9 +370,14 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
                 val like = song.id !in likedIds
                 haptics.like(like)
                 playerVm.setLiked(song.id, like)
-                scope.launch {
+                // The heart shows a like, so it needs no message; but unliking on a page of liked
+                // songs takes the song off the page, which deserves a way back.
+                val page = backStack.lastOrNull()
+                val leavesPage = page == PlaylistRoute(SmartList.Liked.id) || page is ArtistLikedRoute || page is ArtistRoute
+                if (!like && leavesPage) scope.launch {
                     snackbars.currentSnackbarData?.dismiss()
-                    snackbars.showSnackbar(if (like) addedToLiked else removedFromLiked)
+                    val result = snackbars.showSnackbar(removedFromLiked, actionLabel = undo, duration = SnackbarDuration.Short)
+                    if (result == SnackbarResult.ActionPerformed) playerVm.setLiked(song.id, true)
                 }
             }
             MediaAction.PlayNext, MediaAction.AddToQueue -> {
@@ -408,6 +413,7 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     val nowPlayingSong = rememberNowPlaying(player)
     CompositionLocalProvider(
         LocalMediaActions provides { actionTarget = it },
+        LocalRunMediaAction provides ::act,
         LocalAddToPlaylist provides { addTarget = it },
         LocalSnackbars provides snackbars,
         LocalNowPlaying provides nowPlayingSong,
@@ -450,7 +456,7 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
         // The rail already keeps clear of the side the system bars or cutout are on.
         modifier = if (wide && showNav) Modifier.consumeWindowInsets(barInsets.only(WindowInsetsSides.Start)) else Modifier,
         // While Now Playing is open its own host shows them, above the sheet (see below).
-        snackbarHost = { if (!nowPlaying) SnackbarHost(snackbars) },
+        snackbarHost = { if (!nowPlaying) RefrainSnackbarHost(snackbars) },
         bottomBar = {
             AnimatedVisibility(
                 visible = showNav,
@@ -616,7 +622,7 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     }
     // Snackbars raised from Now Playing ("Added to playlist") would otherwise sit under it, unseen.
     if (nowPlaying) {
-        SnackbarHost(
+        RefrainSnackbarHost(
             snackbars,
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
         )
