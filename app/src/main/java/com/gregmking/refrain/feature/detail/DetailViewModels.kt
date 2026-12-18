@@ -92,3 +92,29 @@ class ArtistLikedViewModel @AssistedInject constructor(
 
     @AssistedFactory interface Factory { fun create(artistId: Long): ArtistLikedViewModel }
 }
+
+/** The order of an artist's album grid. */
+enum class ArtistAlbumOrder { Newest, Oldest, Title }
+
+@HiltViewModel(assistedFactory = ArtistAlbumsViewModel.Factory::class)
+class ArtistAlbumsViewModel @AssistedInject constructor(
+    @Assisted artistId: Long,
+    private val library: LibraryRepository,
+) : ViewModel() {
+    val artist: StateFlow<ArtistEntity?> = library.artist(artistId).state(null)
+    /** Newest first, undated last; null until loaded. */
+    val albums: StateFlow<List<AlbumEntity>?> = library.albumsBy(artistId).state(null)
+
+    fun smallArt(key: String?): File? = library.smallArt(key)
+
+    private fun <T> Flow<T>.state(initial: T) = stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
+
+    @AssistedFactory interface Factory { fun create(artistId: Long): ArtistAlbumsViewModel }
+}
+
+/** Undated albums stay last in both year orders. */
+fun List<AlbumEntity>.ordered(order: ArtistAlbumOrder): List<AlbumEntity> = when (order) {
+    ArtistAlbumOrder.Newest -> sortedWith(compareBy<AlbumEntity>({ it.year == null }, { -(it.year ?: 0) }, { it.sortTitle }))
+    ArtistAlbumOrder.Oldest -> sortedWith(compareBy<AlbumEntity>({ it.year == null }, { it.year ?: 0 }, { it.sortTitle }))
+    ArtistAlbumOrder.Title -> sortedBy { it.sortTitle }
+}

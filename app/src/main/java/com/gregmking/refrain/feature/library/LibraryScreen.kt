@@ -211,7 +211,7 @@ private fun EmptyState(scan: ScanState, message: String) {
  * Adaptive grid columns that stay at least [minCount] wide (so narrow phones always keep 2 album
  * columns) and expand to 3–4+ columns on landscape phones, foldables and tablets.
  */
-private data class AdaptiveMinColumns(private val minSize: Dp, private val minCount: Int = 2) : GridCells {
+internal data class AdaptiveMinColumns(private val minSize: Dp, private val minCount: Int = 2) : GridCells {
     override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
         val count = maxOf((availableSize + spacing) / (minSize.roundToPx() + spacing), minCount)
         val total = (availableSize - spacing * (count - 1)).coerceAtLeast(0)
@@ -221,4 +221,4 @@ private data class AdaptiveMinColumns(private val minSize: Dp, private val minCo
     }
 }
 
-private val ALBUM_GRID_COLUMNS: GridCells = AdaptiveMinColumns(176.dp, minCount = 2)
+internal val ALBUM_GRID_COLUMNS: GridCells = AdaptiveMinColumns(176.dp, minCount = 2)

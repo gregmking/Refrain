@@ -88,6 +88,14 @@
     <!-- Where playback came from: an artist's liked songs. -->
     <string name="liked_songs_by">Liked songs · <xliff:g id="artist" example="Juniper Vale">%1$s</xliff:g></string>
     <!-- The last row of an artist's liked songs preview, opening all of them. -->
+    <plurals name="see_all_albums">
+        <item quantity="one">See <xliff:g id="count" example="12">%1$s</xliff:g> album</item>
+        <item quantity="other">See all <xliff:g id="count" example="12">%1$s</xliff:g> albums</item>
+    </plurals>
+    <!-- An artist's albums: the order of their grid. -->
+    <string name="sort_newest">Newest</string>
+    <string name="sort_oldest">Oldest</string>
+    <string name="sort_a_z">A–Z</string>
     <plurals name="see_all_liked">
         <item quantity="one">See <xliff:g id="count" example="12">%1$s</xliff:g> liked song</item>
         <item quantity="other">See all <xliff:g id="count" example="12">%1$s</xliff:g> liked songs</item>
