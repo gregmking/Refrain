@@ -32,8 +32,9 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /**
- * A row of rounded bars, one per value, the [highlight] one in the accent color; [labels] (or
- * blanks) sit under them. Read as a whole by TalkBack, as [description].
+ * A row of rounded bars, one per value, the [highlight] one in the accent color, with [labels]
+ * under them: one per bar, or fewer that each start an equal run of bars. Read as a whole by
+ * TalkBack, as [description].
  */
 @Composable
 internal fun ListenBars(
@@ -63,9 +64,12 @@ internal fun ListenBars(
                 )
             }
         }
+        // One label per bar, centered under it; or fewer, each starting a run of bars ("12 AM",
+        // "6 AM"...), as wide as its run so it never gets cut off.
+        val perBar = labels.size == values.size
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             labels.forEach { label ->
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f), contentAlignment = if (perBar) Alignment.Center else Alignment.CenterStart) {
                     Text(
                         label,
                         style = MaterialTheme.typography.labelSmall,
@@ -86,13 +90,8 @@ internal fun hourLabel(context: Context, hour: Int, locale: Locale = Locale.getD
     return LocalTime.of(hour, 0).format(DateTimeFormatter.ofPattern(pattern, locale))
 }
 
-/** Labels under the 24 hour bars: every sixth hour, short, the rest blank. */
-internal fun hourAxis(context: Context): List<String> {
-    val locale = Locale.getDefault()
-    val pattern = if (DateFormat.is24HourFormat(context)) "H" else DateFormat.getBestDateTimePattern(locale, "h a")
-    val format = DateTimeFormatter.ofPattern(pattern, locale)
-    return List(24) { h -> if (h % 6 == 0) LocalTime.of(h, 0).format(format) else "" }
-}
+/** Labels under the 24 hour bars: midnight, 6 AM, noon and 6 PM, each over its six hours. */
+internal fun hourAxis(context: Context): List<String> = List(4) { hourLabel(context, it * 6) }
 
 /** Weekday initials, Monday first, to match [com.gregmking.refrain.library.ListenPatterns.byWeekday]. */
 internal fun weekdayAxis(): List<String> =

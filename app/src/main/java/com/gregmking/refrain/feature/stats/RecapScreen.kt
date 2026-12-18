@@ -89,7 +89,9 @@ import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.CoverArt
 import com.gregmking.refrain.core.ui.formatNumber
+import com.gregmking.refrain.library.Covers
 import com.gregmking.refrain.library.ListeningSummary
+import com.gregmking.refrain.library.db.TopSong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -139,23 +141,31 @@ fun RecapScreen(
                         modifier = Modifier.align(Alignment.Center).padding(32.dp),
                     )
                 }
-                else -> RecapPager(year, s, vm, onClose, onArtist, onAlbum)
+                else -> {
+                    val covers by vm.covers.collectAsStateWithLifecycle()
+                    RecapPager(year, s, RecapArt(covers, vm::largeArt), vm::play, onClose, onArtist, onAlbum)
+                }
             }
         }
     }
 }
 
+/** Where the recap's pictures come from: small album covers by album id, and large art by key. */
+internal class RecapArt(val covers: Covers, val large: (String?) -> File?)
+
 @Composable
-private fun RecapPager(
+internal fun RecapPager(
     year: Int,
     s: ListeningSummary,
-    vm: RecapViewModel,
+    art: RecapArt,
+    onPlay: (TopSong) -> Unit,
     onClose: () -> Unit,
     onArtist: (Long) -> Unit,
     onAlbum: (Long) -> Unit,
+    initialPage: Int = 0,
 ) {
     val cards = remember(s) { cardsFor(s) }
-    val pager = rememberPagerState { cards.size }
+    val pager = rememberPagerState(initialPage) { cards.size }
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -203,20 +213,20 @@ private fun RecapPager(
                 when (cards[page]) {
                     RecapCard.Intro -> IntroCard(year)
                     RecapCard.Minutes -> MinutesCard(s)
-                    RecapCard.TopArtist -> TopArtistCard(s, vm, onArtist)
+                    RecapCard.TopArtist -> TopArtistCard(s, art, onArtist)
                     RecapCard.TopArtists -> RankedCard(
                         stringResource(R.string.top_artists),
                         s.topArtists.map { it.name to pluralStringResource(R.plurals.recap_minutes_short, minutes(it.ms), formatNumber(minutes(it.ms))) },
                     )
-                    RecapCard.TopSong -> TopSongCard(s, vm)
+                    RecapCard.TopSong -> TopSongCard(s, art, onPlay)
                     RecapCard.TopSongs -> RankedCard(
                         stringResource(R.string.top_songs),
                         s.topSongs.map { it.title to listOfNotNull(it.artist, pluralStringResource(R.plurals.play_count, it.plays, formatNumber(it.plays))).joinToString(" · ") },
                     )
-                    RecapCard.TopAlbum -> TopAlbumCard(s, vm, onAlbum)
+                    RecapCard.TopAlbum -> TopAlbumCard(s, art, onAlbum)
                     RecapCard.Clock -> ClockCard(s)
                     RecapCard.Months -> MonthsCard(s)
-                    RecapCard.Summary -> SummaryCard(year, s, vm)
+                    RecapCard.Summary -> SummaryCard(year, s)
                 }
             }
         }
@@ -307,37 +317,43 @@ private fun IntroCard(year: Int) {
 @Composable
 private fun MinutesCard(s: ListeningSummary) {
     val minutes = minutes(s.totals.ms)
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        TurningShape(MaterialShapes.Flower.toShape(), 320.dp)
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.recap_you_listened_for), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            Text(
-                formatNumber(minutes),
-                style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-            Text(pluralStringResource(R.plurals.recap_minutes, minutes), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            val days = minutes / (24 * 60)
-            val hours = minutes / 60
-            val equivalent = when {
-                days >= 1 -> pluralStringResource(R.plurals.recap_days_equivalent, days, formatNumber(days))
-                hours >= 1 -> pluralStringResource(R.plurals.recap_hours_equivalent, hours, formatNumber(hours))
-                else -> null
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Eyebrow(stringResource(R.string.recap_you_listened_for))
+        Box(Modifier.size(300.dp), contentAlignment = Alignment.Center) {
+            TurningShape(MaterialShapes.Flower.toShape(), 300.dp)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    formatNumber(minutes),
+                    style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Text(
+                    pluralStringResource(R.plurals.recap_minutes, minutes),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
             }
-            if (equivalent != null) {
-                Text(equivalent, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimaryContainer, textAlign = TextAlign.Center)
-            }
+        }
+        val days = minutes / (24 * 60)
+        val hours = minutes / 60
+        val equivalent = when {
+            days >= 1 -> pluralStringResource(R.plurals.recap_days_equivalent, days, formatNumber(days))
+            hours >= 1 -> pluralStringResource(R.plurals.recap_hours_equivalent, hours, formatNumber(hours))
+            else -> null
+        }
+        if (equivalent != null) {
+            Text(equivalent, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
     }
 }
 
 @Composable
-private fun TopArtistCard(s: ListeningSummary, vm: RecapViewModel, onArtist: (Long) -> Unit) {
+private fun TopArtistCard(s: ListeningSummary, art: RecapArt, onArtist: (Long) -> Unit) {
     val top = s.topArtists.first()
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Eyebrow(stringResource(R.string.recap_top_artist))
         CoverArt(
-            vm.largeArt(top.artKey),
+            art.large(top.artKey),
             MaterialShapes.Cookie9Sided.toShape(),
             240.dp,
             modifier = Modifier.padding(vertical = 12.dp).then(
@@ -357,12 +373,11 @@ private fun TopArtistCard(s: ListeningSummary, vm: RecapViewModel, onArtist: (Lo
 }
 
 @Composable
-private fun TopSongCard(s: ListeningSummary, vm: RecapViewModel) {
+private fun TopSongCard(s: ListeningSummary, art: RecapArt, onPlay: (TopSong) -> Unit) {
     val top = s.topSongs.first()
-    val covers by vm.covers.collectAsStateWithLifecycle()
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Eyebrow(stringResource(R.string.recap_top_song))
-        CoverArt(covers[top.albumId], RoundedCornerShape(28.dp), 240.dp, modifier = Modifier.padding(vertical = 12.dp))
+        CoverArt(art.covers[top.albumId], RoundedCornerShape(28.dp), 240.dp, modifier = Modifier.padding(vertical = 12.dp))
         BigName(top.title)
         top.artist?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         Text(
@@ -371,7 +386,7 @@ private fun TopSongCard(s: ListeningSummary, vm: RecapViewModel) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (top.albumId != null) {
-            Button(onClick = { vm.play(top) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(top = 8.dp)) {
+            Button(onClick = { onPlay(top) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(top = 8.dp)) {
                 Icon(painterResource(AppIcons.PlayArrowFilled), contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.size(8.dp))
                 Text(stringResource(R.string.play))
@@ -381,12 +396,12 @@ private fun TopSongCard(s: ListeningSummary, vm: RecapViewModel) {
 }
 
 @Composable
-private fun TopAlbumCard(s: ListeningSummary, vm: RecapViewModel, onAlbum: (Long) -> Unit) {
+private fun TopAlbumCard(s: ListeningSummary, art: RecapArt, onAlbum: (Long) -> Unit) {
     val top = s.topAlbums.first()
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Eyebrow(stringResource(R.string.recap_top_album))
         CoverArt(
-            vm.largeArt(top.artKey),
+            art.large(top.artKey),
             RoundedCornerShape(28.dp),
             280.dp,
             modifier = Modifier.padding(vertical = 12.dp).then(
@@ -477,7 +492,7 @@ private fun MonthsCard(s: ListeningSummary) {
 
 /** The year on one card, made to be shared: minutes and the top five artists and songs. */
 @Composable
-private fun SummaryCard(year: Int, s: ListeningSummary, vm: RecapViewModel) {
+private fun SummaryCard(year: Int, s: ListeningSummary) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val layer = rememberGraphicsLayer()

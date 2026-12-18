@@ -21,9 +21,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -44,6 +46,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gregmking.refrain.R
@@ -56,9 +59,12 @@ import com.gregmking.refrain.core.ui.formatNumber
 import com.gregmking.refrain.core.ui.runningTime
 import com.gregmking.refrain.feature.detail.DetailScaffold
 import com.gregmking.refrain.feature.detail.loadingItem
+import com.gregmking.refrain.library.Covers
 import com.gregmking.refrain.library.ListenPatterns
 import com.gregmking.refrain.library.ListeningSummary
 import com.gregmking.refrain.library.StatsPeriod
+import com.gregmking.refrain.library.db.TopSong
+import java.io.File
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.temporal.WeekFields
@@ -81,6 +87,28 @@ fun StatsScreen(
     val summary by vm.summary.collectAsStateWithLifecycle()
     val years by vm.recapYears.collectAsStateWithLifecycle()
     val covers by vm.covers.collectAsStateWithLifecycle()
+    StatsContent(
+        period, summary, years, covers, vm::smallArt, contentPadding,
+        onSelect = vm::select, onPlay = vm::play, onBack = onBack, onArtist = onArtist, onAlbum = onAlbum, onRecap = onRecap,
+    )
+}
+
+/** The stats page for [summary]; null while it loads. */
+@Composable
+internal fun StatsContent(
+    period: StatsPeriod,
+    summary: ListeningSummary?,
+    years: List<Int>,
+    covers: Covers,
+    smallArt: (String?) -> File?,
+    contentPadding: PaddingValues,
+    onSelect: (StatsPeriod) -> Unit,
+    onPlay: (TopSong) -> Unit,
+    onBack: () -> Unit,
+    onArtist: (Long) -> Unit,
+    onAlbum: (Long) -> Unit,
+    onRecap: (Int) -> Unit,
+) {
     val haptics = rememberHaptics()
 
     DetailScaffold(onBack, contentPadding) {
@@ -105,7 +133,7 @@ fun StatsScreen(
                     options.forEachIndexed { i, (p, label) ->
                         ToggleButton(
                             checked = period == p,
-                            onCheckedChange = { if (period != p) { haptics.tick(); vm.select(p) } },
+                            onCheckedChange = { if (period != p) { haptics.tick(); onSelect(p) } },
                             shapes = when (i) {
                                 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                                 options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
@@ -114,7 +142,12 @@ fun StatsScreen(
                             interactionSource = remember { MutableInteractionSource() },
                             modifier = Modifier.weight(1f).heightIn(min = 40.dp),
                         ) {
-                            Text(stringResource(label), maxLines = 1)
+                            // Shrinks just enough to stay on one line at large text sizes, as in Settings.
+                            Text(
+                                stringResource(label),
+                                maxLines = 1,
+                                autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = LocalTextStyle.current.fontSize),
+                            )
                         }
                     }
                 }
@@ -143,7 +176,7 @@ fun StatsScreen(
                     index = i,
                     count = s.topArtists.size,
                     onClick = { a.artistId?.let(onArtist) },
-                    art = vm.smallArt(a.artKey),
+                    art = smallArt(a.artKey),
                     circleArt = true,
                     artSize = 44.dp,
                     leading = { Rank(i) },
@@ -160,7 +193,7 @@ fun StatsScreen(
                     subtitle = listOfNotNull(t.artist, count(R.plurals.play_count, t.plays)).joinToString(" · "),
                     index = i,
                     count = s.topSongs.size,
-                    onClick = { vm.play(t) },
+                    onClick = { onPlay(t) },
                     art = covers[t.albumId],
                     artSize = 44.dp,
                     leading = { Rank(i) },
@@ -177,7 +210,7 @@ fun StatsScreen(
                     index = i,
                     count = s.topAlbums.size,
                     onClick = { a.albumId?.let(onAlbum) },
-                    art = vm.smallArt(a.artKey),
+                    art = smallArt(a.artKey),
                     artSize = 44.dp,
                     leading = { Rank(i) },
                     modifier = Modifier.padding(horizontal = 12.dp),

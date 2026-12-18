@@ -134,7 +134,6 @@ class RecapViewModel @AssistedInject constructor(
 
     val covers: StateFlow<Covers> = library.covers
     fun largeArt(key: String?): File? = library.largeArt(key)
-    fun smallArt(key: String?): File? = library.smallArt(key)
 
     @AssistedFactory interface Factory { fun create(year: Int): RecapViewModel }
 }
