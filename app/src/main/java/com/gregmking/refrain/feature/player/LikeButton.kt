@@ -48,7 +48,7 @@ internal fun LikeButton(songId: Long?, tint: Color, modifier: Modifier = Modifie
         onClick = {
             if (songId != null) {
                 val nowLiked = !liked
-                if (nowLiked) haptics.like() else haptics.toggle(false)
+                haptics.like(nowLiked)
                 vm.setLiked(songId, nowLiked)
             }
         },
