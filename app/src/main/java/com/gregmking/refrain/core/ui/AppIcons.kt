@@ -69,5 +69,4 @@ object AppIcons {
     @DrawableRes val OpenInNew = R.drawable.ic_open_in_new
     @DrawableRes val Insights = R.drawable.ic_insights
     @DrawableRes val Recap = R.drawable.ic_auto_awesome
-    @DrawableRes val Upload = R.drawable.ic_upload
 }

@@ -1,16 +1,5 @@
 package com.gregmking.refrain.feature.settings
 
-import androidx.compose.material3.LargeFlexibleTopAppBar
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
-import com.gregmking.refrain.core.design.page
-import com.gregmking.refrain.core.ui.segmentedColors
-import com.gregmking.refrain.feature.lyrics.LyricsFolder
 import android.content.ActivityNotFoundException
 import android.net.Uri
 import android.os.Build
@@ -53,15 +42,19 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,23 +62,28 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -94,6 +92,7 @@ import com.gregmking.refrain.BuildConfig
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.design.ThemeMode
 import com.gregmking.refrain.core.design.listItem
+import com.gregmking.refrain.core.design.page
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.ui.AppIcons
@@ -101,14 +100,19 @@ import com.gregmking.refrain.core.ui.SegmentGap
 import com.gregmking.refrain.core.ui.count
 import com.gregmking.refrain.core.ui.formatNumber
 import com.gregmking.refrain.core.ui.segmentShape
+import com.gregmking.refrain.core.ui.segmentedColors
+import com.gregmking.refrain.feature.actions.LocalSnackbars
+import com.gregmking.refrain.feature.lyrics.LyricsFolder
+import com.gregmking.refrain.library.HistoryFile
 import com.gregmking.refrain.library.scan.ScanState
 import com.gregmking.refrain.playback.Equalizer
 import com.gregmking.refrain.settings.MAX_CROSSFADE_SECONDS
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
+import kotlin.math.roundToInt
 
 private const val PRIVACY_POLICY_URL = "https://github.com/gregmking/Refrain/blob/main/PRIVACY.md"
 
@@ -130,7 +134,7 @@ private fun feedbackUrl(): String {
 /** Whole hours, rounding to the nearest. */
 private fun hours(ms: Long) = ((ms + 1_800_000) / 3_600_000).toInt()
 
-/** Settings: Library, Appearance, Playback, About. */
+/** Settings: Library, Listening history, Appearance, Playback, About. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsScreen(
@@ -155,6 +159,37 @@ fun SettingsScreen(
     val haptics = rememberHaptics()
     val all = folders.orEmpty()
     val on = all.filter { it.enabled }
+    val snackbars = LocalSnackbars.current
+    val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
+    // From a scope of its own, so the message outlives the file picker's result.
+    fun tell(text: String) = scope.launch {
+        snackbars.currentSnackbarData?.dismiss()
+        snackbars.showSnackbar(text)
+    }
+    val exportHistory = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(HistoryFile.MIME)) { uri ->
+        if (uri != null) vm.exportHistory(uri) { n ->
+            tell(
+                when (n) {
+                    null -> resources.getString(R.string.export_history_failed)
+                    0 -> resources.getString(R.string.export_history_nothing)
+                    else -> resources.getQuantityString(R.plurals.exported_history, n, formatNumber(n))
+                },
+            )
+        }
+    }
+    val importHistory = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importHistory(uri) { n ->
+            if (n != null && n > 0) haptics.confirm()
+            tell(
+                when (n) {
+                    null -> resources.getString(R.string.import_history_failed)
+                    0 -> resources.getString(R.string.import_history_none)
+                    else -> resources.getQuantityString(R.plurals.imported_history, n, formatNumber(n))
+                },
+            )
+        }
+    }
 
     SubScreen(stringResource(R.string.settings), onBack) {
         group(R.string.settings_library)
@@ -202,6 +237,30 @@ fun SettingsScreen(
                 index = 2, count = 3,
                 onClick = { if (!scanning) { haptics.press(); vm.rescan() } },
                 trailing = { if (scanning) LoadingIndicator(Modifier.size(36.dp)) },
+            )
+        }
+
+        group(R.string.listening_history)
+        item {
+            SettingRow(
+                icon = AppIcons.Download, title = stringResource(R.string.export_history),
+                subtitle = stringResource(R.string.export_history_summary),
+                index = 0, count = 2,
+                onClick = {
+                    val name = "refrain-listening-history-${java.time.LocalDate.now()}.json"
+                    try { exportHistory.launch(name) } catch (_: ActivityNotFoundException) { tell(resources.getString(R.string.export_history_failed)) }
+                },
+            )
+        }
+        item {
+            SettingRow(
+                icon = AppIcons.FileOpen, title = stringResource(R.string.import_history),
+                subtitle = stringResource(R.string.import_history_summary),
+                index = 1, count = 2,
+                onClick = {
+                    // Picked files rarely carry a reliable type, so any file can be picked.
+                    try { importHistory.launch(arrayOf("*/*")) } catch (_: ActivityNotFoundException) { tell(resources.getString(R.string.import_history_failed)) }
+                },
             )
         }
 

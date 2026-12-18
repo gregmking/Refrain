@@ -60,6 +60,12 @@ data class PlayEntity(
     val durationMs: Long? = null,
 )
 
+/** A listen and its file's [com.gregmking.refrain.library.model.SongKeys.path], if known. */
+data class PlayWithPath(
+    @Embedded val play: PlayEntity,
+    val path: String?,
+)
+
 @Entity(tableName = "playlist")
 data class PlaylistEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -132,6 +138,10 @@ interface UserDataDao {
 
     @Query("SELECT * FROM play ORDER BY playedAt")
     suspend fun allPlays(): List<PlayEntity>
+
+    /** Every listen with where its file is, when that's known, for a history file. */
+    @Query("SELECT p.*, k.pathKey AS path FROM play p LEFT JOIN song_key k ON k.songId = p.songId ORDER BY p.playedAt")
+    suspend fun allPlaysWithPaths(): List<PlayWithPath>
 
 
     @Query(
