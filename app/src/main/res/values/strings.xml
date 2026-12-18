@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2" xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name" translatable="false">Refrain</string>
 
     <!-- Shared -->
@@ -61,7 +61,6 @@
     <string name="view_list">List</string>
     <!-- Heading above the songs of one disc on an album page. -->
     <string name="disc_number">Disc <xliff:g id="disc" example="2">%1$d</xliff:g></string>
-    <string name="open_album">Open album</string>
 
     <!-- Search -->
     <string name="clear">Clear</string>
@@ -399,10 +398,10 @@
         <item quantity="other"><xliff:g id="minutes" example="240">%1$s</xliff:g> minutes this week</item>
     </plurals>
     <string name="stats_summary_empty">Stats and your yearly recap</string>
-    <string name="recap_ready">Your <xliff:g id="year" example="2026">%1$d</xliff:g> Recap is ready</string>
+    <string name="recap_ready" tools:ignore="PluralsCandidate">Your <xliff:g id="year" example="2026">%1$d</xliff:g> Recap is ready</string>
 
     <!-- Recap: a year in music, as a set of full-screen cards. -->
-    <string name="recap_title">Your <xliff:g id="year" example="2026">%1$d</xliff:g> Recap</string>
+    <string name="recap_title" tools:ignore="PluralsCandidate">Your <xliff:g id="year" example="2026">%1$d</xliff:g> Recap</string>
     <string name="recap_card_summary">Your year in music, in a few cards</string>
     <string name="recap_intro">Your year in music</string>
     <string name="recap_you_listened_for">You listened for</string>
@@ -432,7 +431,6 @@
     <string name="recap_clock_night">You\'re a night owl</string>
     <!-- The month with the most listening, such as "March was your biggest month". -->
     <string name="recap_biggest_month"><xliff:g id="month" example="March">%1$s</xliff:g> was your biggest month</string>
-    <string name="recap_summary_heading">Your year</string>
     <string name="recap_share">Share</string>
     <string name="recap_share_title">My <xliff:g id="year" example="2026">%1$d</xliff:g> in music</string>
     <string name="recap_next">Next</string>

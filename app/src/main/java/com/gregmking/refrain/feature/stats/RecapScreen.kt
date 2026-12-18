@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -451,12 +452,13 @@ private fun ClockCard(s: ListeningSummary) {
             Icon(painterResource(AppIcons.Headphones), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(56.dp))
         }
         BigName(stringResource(persona))
-        val peakText = stringResource(R.string.stats_peak_hour, hourLabel(context, peak))
+        val locale = LocalLocale.current.platformLocale
+        val peakText = stringResource(R.string.stats_peak_hour, hourLabel(context, peak, locale))
         Text(peakText, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ListenBars(
             values = s.patterns.byHour,
             highlight = peak,
-            labels = remember(context) { hourAxis(context) },
+            labels = remember(context, locale) { hourAxis(context, locale) },
             description = peakText,
             height = 120.dp,
             modifier = Modifier.padding(top = 8.dp),
@@ -469,12 +471,13 @@ private fun MonthsCard(s: ListeningSummary) {
     val p = s.patterns
     val peak = p.peakMonth ?: return
     Column(Modifier.fillMaxWidth().widthIn(max = 480.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        val heading = stringResource(R.string.recap_biggest_month, monthName(peak))
+        val locale = LocalLocale.current.platformLocale
+        val heading = stringResource(R.string.recap_biggest_month, monthName(peak, locale))
         BigName(heading)
         ListenBars(
             values = p.byMonth,
             highlight = peak - 1,
-            labels = remember { monthAxis() },
+            labels = remember(locale) { monthAxis(locale) },
             description = heading,
             height = 160.dp,
         )

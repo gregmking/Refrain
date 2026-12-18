@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -68,7 +69,6 @@ import java.io.File
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.temporal.WeekFields
-import java.util.Locale
 
 /**
  * Your listening: minutes, top artists, songs and albums, and when you listen, for this week,
@@ -314,12 +314,13 @@ private fun Patterns(p: ListenPatterns) {
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val peak = p.peakHour
-            val peakText = peak?.let { stringResource(R.string.stats_peak_hour, hourLabel(context, it)) }
+            val locale = LocalLocale.current.platformLocale
+            val peakText = peak?.let { stringResource(R.string.stats_peak_hour, hourLabel(context, it, locale)) }
             if (peakText != null) Text(peakText, style = MaterialTheme.typography.titleMedium)
             ListenBars(
                 values = p.byHour,
                 highlight = peak,
-                labels = remember(context) { hourAxis(context) },
+                labels = remember(context, locale) { hourAxis(context, locale) },
                 description = peakText.orEmpty(),
             )
             Text(
@@ -328,10 +329,10 @@ private fun Patterns(p: ListenPatterns) {
                 modifier = Modifier.padding(top = 12.dp),
             )
             // In the order this phone's weeks run.
-            val firstDay = WeekFields.of(Locale.getDefault()).firstDayOfWeek
+            val firstDay = WeekFields.of(locale).firstDayOfWeek
             val days = remember(firstDay) { List(7) { firstDay.plus(it.toLong()) } }
             val values = days.map { p.byWeekday[it.value - 1] }
-            val axis = remember { weekdayAxis() }
+            val axis = remember(locale) { weekdayAxis(locale) }
             ListenBars(
                 values = values,
                 highlight = values.indices.maxByOrNull { values[it] }?.takeIf { values[it] > 0 },
@@ -350,7 +351,7 @@ private fun Patterns(p: ListenPatterns) {
                     val busiest = p.busiestDay
                     if (busiest != null) {
                         val day = remember(busiest) {
-                            busiest.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.getDefault()))
+                            busiest.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
                         }
                         Text(
                             stringResource(R.string.stats_busiest_day, day, runningTime(p.busiestDayMs)),
