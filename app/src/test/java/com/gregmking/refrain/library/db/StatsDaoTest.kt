@@ -100,6 +100,20 @@ class StatsDaoTest {
         assertNull(albums.last().albumId)
     }
 
+    @Test fun topArtistsRankByTimePlayed() = runBlocking {
+        db.userData().insertPlays(
+            listOf(
+                // More listens, but less time.
+                play(1, 100, 40_000), play(1, 200, 40_000), play(1, 300, 40_000),
+                play(60, 400, 150_000, title = "Elsewhere", albumArtist = "Harbor Lights"),
+            ),
+        )
+        val artists = stats.topArtists(0, Long.MAX_VALUE, 5)
+        assertEquals(listOf("Harbor Lights", "Juniper Vale"), artists.map { it.name })
+        assertEquals(listOf(150_000L, 120_000L), artists.map { it.ms })
+        assertEquals("Harbor Lights", stats.topArtists(0, Long.MAX_VALUE, 1).single().name)
+    }
+
     @Test fun newArtistsAreThoseFirstHeardInTheRange() = runBlocking {
         db.userData().insertPlays(
             listOf(play(1, 100, 1), play(1, 1_000, 1), play(60, 1_100, 1, title = "Elsewhere", albumArtist = "Harbor Lights")),

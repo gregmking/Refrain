@@ -82,12 +82,13 @@ interface StatsDao {
     )
     suspend fun topSongs(from: Long, to: Long, limit: Int): List<TopSong>
 
+    // Artists rank by time, the figure shown beside each; songs and albums by plays, as theirs is.
     @Query(
         """SELECT p.albumArtist AS name, COUNT(*) AS plays, SUM(COALESCE(p.msPlayed, p.durationMs, 0)) AS ms,
              a.id AS artistId, a.artKey AS artKey
            FROM play p LEFT JOIN artist a ON a.name = p.albumArtist COLLATE NOCASE
            WHERE p.playedAt >= :from AND p.playedAt < :to AND p.albumArtist IS NOT NULL
-           GROUP BY p.albumArtist COLLATE NOCASE ORDER BY plays DESC, ms DESC LIMIT :limit""",
+           GROUP BY p.albumArtist COLLATE NOCASE ORDER BY ms DESC, plays DESC LIMIT :limit""",
     )
     suspend fun topArtists(from: Long, to: Long, limit: Int): List<TopArtist>
 
