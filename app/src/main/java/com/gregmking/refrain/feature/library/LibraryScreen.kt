@@ -55,9 +55,10 @@ import com.gregmking.refrain.core.ui.formatNumber
 import com.gregmking.refrain.library.scan.ScanState
 
 /**
- * Shared frame for the Artists / Albums / Songs tabs: pinned search pill, then a scrolling
- * big title + Shuffle, then the tab's content. One adaptive lazy grid (at least 2 columns on
- * phones, more on landscape/tablets), so the Albums grid and full-width list rows share state.
+ * Shared frame for the library tabs: pinned search pill, then a scrolling big title (plus
+ * Shuffle on Artists / Albums / Songs), then the tab's content. One adaptive lazy grid (at
+ * least 2 columns on phones, more on landscape/tablets), so the Albums grid and full-width
+ * list rows share state.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -69,7 +70,8 @@ fun LibraryScaffold(
     emptyMessage: String,
     contentPadding: PaddingValues,
     onSettings: () -> Unit,
-    onShuffle: () -> Unit,
+    /** Shuffles the whole library. Null hides the button (Playlists, where it would read as shuffling a playlist). */
+    onShuffle: (() -> Unit)?,
     /** Controls on a second line beside the count (Albums: tiles/list). Without them the count sits under the title. */
     subtitleActions: (@Composable () -> Unit)? = null,
     /** Fast-scroller letter for a content item (index excludes the header). */
@@ -118,14 +120,15 @@ fun LibraryScaffold(
                         )
                     }
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        // Same height with or without Shuffle, so the title sits in the same place on every tab.
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.Bottom,
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(title, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
                         }
-                        Button(
+                        if (onShuffle != null) Button(
                             onClick = { haptics.press(); onShuffle() },
                             shapes = ButtonDefaults.shapes(),
                             enabled = empty == false,

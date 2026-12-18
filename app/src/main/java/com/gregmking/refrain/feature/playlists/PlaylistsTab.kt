@@ -108,7 +108,7 @@ fun PlaylistsTab(
         emptyMessage = "",
         contentPadding = padding,
         onSettings = onSettings,
-        onShuffle = library::shuffleAll,
+        onShuffle = null,
     ) {
         val smart = listOf(
             Triple(SmartList.Liked, AppIcons.FavoriteFilled, R.string.liked_songs),
