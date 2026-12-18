@@ -45,6 +45,9 @@ class UserDataRepository @Inject constructor(private val db: RefrainDatabase) {
         SmartList.RecentlyAdded -> db.songs().observeRecentlyAdded(RECENT_LIMIT)
     }
 
+    /** An artist's liked songs, most recently liked first. */
+    fun likedBy(artistId: Long): Flow<List<SongEntity>> = dao.observeLikedSongsBy(artistId)
+
     /** A smart list's song count, without loading or sorting the songs. */
     fun songCount(list: SmartList): Flow<Int> = when (list) {
         SmartList.Liked -> dao.observeLikedCount()

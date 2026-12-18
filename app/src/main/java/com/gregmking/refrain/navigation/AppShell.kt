@@ -112,6 +112,7 @@ import com.gregmking.refrain.feature.browse.FolderScreen
 import com.gregmking.refrain.feature.browse.GenreScreen
 import com.gregmking.refrain.feature.browse.GenresScreen
 import com.gregmking.refrain.feature.detail.AlbumScreen
+import com.gregmking.refrain.feature.detail.ArtistLikedScreen
 import com.gregmking.refrain.feature.detail.ArtistScreen
 import com.gregmking.refrain.feature.library.AlbumsTab
 import com.gregmking.refrain.feature.library.ArtistsTab
@@ -531,7 +532,10 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
                 entry<SettingsRoute> { SettingsScreen(onBack = ::pop, onFolders = { push(FoldersRoute) }, onLicenses = { push(LicensesRoute) }) }
                 entry<LicensesRoute> { LicensesScreen(onBack = ::pop) }
                 entry<FoldersRoute> { FoldersScreen(onBack = ::pop) }
-                entry<ArtistRoute> { key -> ArtistScreen(key.id, padding, onBack = ::pop, onAlbum = { push(AlbumRoute(it)) }) }
+                entry<ArtistRoute> { key ->
+                    ArtistScreen(key.id, padding, onBack = ::pop, onAlbum = { push(AlbumRoute(it)) }, onLiked = { push(ArtistLikedRoute(key.id)) })
+                }
+                entry<ArtistLikedRoute> { key -> ArtistLikedScreen(key.artistId, padding, onBack = ::pop) }
                 entry<AlbumRoute> { key -> AlbumScreen(key.id, padding, onBack = ::pop, onArtist = { push(ArtistRoute(it)) }) }
             },
         )
@@ -604,6 +608,7 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
             onArtist = { id -> nowPlaying = false; if (backStack.lastOrNull() != ArtistRoute(id)) push(ArtistRoute(id)) },
             onPlaylist = { id -> nowPlaying = false; if (backStack.lastOrNull() != PlaylistRoute(id)) push(PlaylistRoute(id)) },
             onGenre = { id -> nowPlaying = false; if (backStack.lastOrNull() != GenreRoute(id)) push(GenreRoute(id)) },
+            onArtistLiked = { id -> nowPlaying = false; if (backStack.lastOrNull() != ArtistLikedRoute(id)) push(ArtistLikedRoute(id)) },
             onFolder = { path -> nowPlaying = false; if (backStack.lastOrNull() != FolderRoute(path)) push(FolderRoute(path)) },
         )
     }

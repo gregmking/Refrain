@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.carousel.CarouselDefaults
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -35,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gregmking.refrain.R
+import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.CoverArt
 import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.LocalNowPlaying
@@ -46,7 +49,7 @@ import com.gregmking.refrain.core.ui.trackLength
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalMediaActions
 
-/** Artist page: portrait, counts, Play/Shuffle, album carousel, songs. */
+/** Artist page: portrait, counts, Play/Shuffle, liked songs, album carousel, songs. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ArtistScreen(
@@ -54,11 +57,14 @@ fun ArtistScreen(
     contentPadding: PaddingValues,
     onBack: () -> Unit,
     onAlbum: (Long) -> Unit,
+    /** Opens all of the artist's liked songs. */
+    onLiked: () -> Unit,
     vm: ArtistViewModel = hiltViewModel<ArtistViewModel, ArtistViewModel.Factory>(key = "artist-$id") { it.create(id) },
 ) {
     val artist by vm.artist.collectAsStateWithLifecycle()
     val albums by vm.albums.collectAsStateWithLifecycle()
     val songs by vm.songs.collectAsStateWithLifecycle()
+    val liked by vm.liked.collectAsStateWithLifecycle()
     val albumArt = albums.associate { it.id to it.artKey }
     val albumTitle = albums.associate { it.id to it.title }
     val actions = LocalMediaActions.current
@@ -90,6 +96,53 @@ fun ArtistScreen(
                 }
             }
             PlayShuffleButtons(onPlay = vm::play, onShuffle = vm::shuffle, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp))
+        }
+
+        // A short preview of the songs you've liked by this artist; none liked, no section.
+        if (liked.isNotEmpty()) {
+            val preview = liked.take(LIKED_PREVIEW)
+            val seeAll = liked.size > LIKED_PREVIEW
+            val rows = preview.size + if (seeAll) 1 else 0
+            item(key = "liked-title", contentType = "title") { SectionTitle(stringResource(R.string.liked_songs)) }
+            itemsIndexed(preview, key = { _, s -> "liked-${s.id}" }, contentType = { _, _ -> "song" }) { i, s ->
+                MediaRow(
+                    title = s.title,
+                    subtitle = albumTitle[s.albumId] ?: s.album,
+                    index = i,
+                    count = rows,
+                    onClick = { vm.playLiked(s.id) },
+                    onLongClick = {
+                        actions(ActionTarget.Song(s.id, s.albumId, s.artistId, s.title, albumTitle[s.albumId] ?: s.album, vm.smallArt(albumArt[s.albumId])))
+                    },
+                    art = vm.smallArt(albumArt[s.albumId]),
+                    current = now.isCurrent(s.id),
+                    playing = now.playing,
+                    // Every song here is liked, so no heart on each row.
+                    artSize = 44.dp,
+                    trailing = trackLength(s.durationMs),
+                    modifier = Modifier.animateItem().padding(horizontal = 12.dp),
+                )
+            }
+            if (seeAll) {
+                item(key = "liked-all", contentType = "see-all") {
+                    MediaRow(
+                        title = count(R.plurals.see_all_liked, liked.size),
+                        subtitle = null,
+                        index = rows - 1,
+                        count = rows,
+                        onClick = onLiked,
+                        showArt = false,
+                        action = {
+                            Icon(
+                                painterResource(AppIcons.ChevronRight),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                        modifier = Modifier.animateItem().padding(horizontal = 12.dp),
+                    )
+                }
+            }
         }
 
         if (albums.isNotEmpty()) {
@@ -165,6 +218,9 @@ fun ArtistScreen(
         }
     }
 }
+
+/** Liked songs shown on the artist page before "See all". */
+private const val LIKED_PREVIEW = 3
 
 @Composable
 internal fun SectionTitle(text: String) {
