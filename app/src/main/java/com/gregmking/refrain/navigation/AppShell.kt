@@ -28,9 +28,9 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -73,9 +73,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -95,10 +95,10 @@ import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.motion.ThresholdLatch
 import com.gregmking.refrain.core.motion.rememberExitFadeNavEntryDecorator
 import com.gregmking.refrain.core.motion.rubberBand
-import com.gregmking.refrain.core.ui.RefrainSnackbarHost
 import com.gregmking.refrain.core.ui.FitText
 import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.LocalNowPlaying
+import com.gregmking.refrain.core.ui.RefrainSnackbarHost
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalAddToPlaylist
 import com.gregmking.refrain.feature.actions.LocalMediaActions
@@ -136,6 +136,8 @@ import com.gregmking.refrain.feature.search.SearchViewModel
 import com.gregmking.refrain.feature.settings.FoldersScreen
 import com.gregmking.refrain.feature.settings.LicensesScreen
 import com.gregmking.refrain.feature.settings.SettingsScreen
+import com.gregmking.refrain.feature.stats.RecapScreen
+import com.gregmking.refrain.feature.stats.StatsScreen
 import com.gregmking.refrain.library.LibraryRepository
 import com.gregmking.refrain.library.SmartList
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -199,7 +201,7 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     val currentTab = backStack.asReversed().firstNotNullOfOrNull { key -> Tab.entries.firstOrNull { it.route == key } }
         ?: Tab.Artists
     // The bar stays on library pages and their detail pages; full-screen pages hide it.
-    val showNav = current !is SettingsRoute && current !is FoldersRoute && current !is LicensesRoute
+    val showNav = current !is SettingsRoute && current !is FoldersRoute && current !is LicensesRoute && current !is RecapRoute
     // One library view model shared by the three tabs.
     val library: LibraryViewModel = hiltViewModel()
     // Search: one bar state and query for every tab (see LibrarySearch).
@@ -530,7 +532,20 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
                         library, playlistsVm, padding, { push(SettingsRoute) }, { push(PlaylistRoute(it)) },
                         onGenres = { push(GenresRoute) },
                         onFolders = { push(FolderRoute("")) },
+                        onStats = { push(StatsRoute) },
                     )
+                }
+                entry<StatsRoute> {
+                    StatsScreen(
+                        padding,
+                        onBack = ::pop,
+                        onArtist = { push(ArtistRoute(it)) },
+                        onAlbum = { push(AlbumRoute(it)) },
+                        onRecap = { push(RecapRoute(it)) },
+                    )
+                }
+                entry<RecapRoute> { key ->
+                    RecapScreen(key.year, onClose = ::pop, onArtist = { push(ArtistRoute(it)) }, onAlbum = { push(AlbumRoute(it)) })
                 }
                 entry<GenresRoute> { GenresScreen(padding, onBack = ::pop, onGenre = { push(GenreRoute(it)) }) }
                 entry<GenreRoute> { key -> GenreScreen(key.id, padding, onBack = ::pop) }

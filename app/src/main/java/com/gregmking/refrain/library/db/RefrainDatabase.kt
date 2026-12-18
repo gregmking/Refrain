@@ -137,4 +137,5 @@ abstract class RefrainDatabase : RoomDatabase() {
     abstract fun artists(): ArtistDao
     abstract fun search(): SearchDao
     abstract fun userData(): UserDataDao
+    abstract fun stats(): StatsDao
 }

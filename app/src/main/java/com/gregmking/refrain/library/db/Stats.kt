@@ -1,0 +1,120 @@
+package com.gregmking.refrain.library.db
+
+import androidx.room.Dao
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+/*
+ * Listening stats, read from the play history. Every query takes a time range in epoch
+ * milliseconds, [from] inclusive and [to] exclusive. Songs, artists and albums are told apart by
+ * the names each listen copied in (PlayEntity), so a song whose file has since gone still counts;
+ * the joins to the library only add what's needed to show and open it, when it's still there.
+ * A listen from before its length was kept counts as the whole song.
+ */
+
+/** Totals over a range. */
+data class ListenTotals(
+    val plays: Int,
+    val ms: Long,
+    val songs: Int,
+    val artists: Int,
+    /** Some listens predate timing, so [ms] is partly an estimate. */
+    val estimated: Boolean,
+)
+
+/** A song's listens over a range; [albumId] is null when it's no longer in the library. */
+data class TopSong(
+    val songId: Long,
+    val title: String,
+    val artist: String?,
+    val plays: Int,
+    val ms: Long,
+    val albumId: Long?,
+    /** When it was last played: breaks ties, and picks which listen's names to show. */
+    val lastPlayed: Long,
+)
+
+/** An artist's listens over a range; [artistId] is null when they're no longer in the library. */
+data class TopArtist(
+    val name: String,
+    val plays: Int,
+    val ms: Long,
+    val artistId: Long?,
+    val artKey: String?,
+)
+
+/** An album's listens over a range; [albumId] is null when it's no longer in the library. */
+data class TopAlbum(
+    val title: String,
+    val artist: String?,
+    val plays: Int,
+    val ms: Long,
+    val albumId: Long?,
+    val artKey: String?,
+    val seedColor: Int?,
+)
+
+/** When a listen began, and how long it played. */
+data class ListenTime(val playedAt: Long, val ms: Long)
+
+@Dao
+interface StatsDao {
+    /** How many listens there are: changes with each new one, so stats can follow along. */
+    @Query("SELECT COUNT(*) FROM play")
+    fun observeCount(): Flow<Int>
+
+    @Query(
+        """SELECT COUNT(*) AS plays, COALESCE(SUM(COALESCE(msPlayed, durationMs, 0)), 0) AS ms,
+             COUNT(DISTINCT songId) AS songs, COUNT(DISTINCT LOWER(albumArtist)) AS artists,
+             COALESCE(MAX(msPlayed IS NULL), 0) AS estimated
+           FROM play WHERE playedAt >= :from AND playedAt < :to""",
+    )
+    suspend fun totals(from: Long, to: Long): ListenTotals
+
+    // The bare title and artist come from the latest listen in each group (SQLite's MAX rule),
+    // so a song retagged since shows as it's named now.
+    @Query(
+        """SELECT p.songId AS songId, p.title AS title, p.artist AS artist, MAX(p.playedAt) AS lastPlayed,
+             COUNT(*) AS plays, SUM(COALESCE(p.msPlayed, p.durationMs, 0)) AS ms, s.albumId AS albumId
+           FROM play p LEFT JOIN song s ON s.id = p.songId
+           WHERE p.playedAt >= :from AND p.playedAt < :to AND p.title IS NOT NULL
+           GROUP BY p.songId ORDER BY plays DESC, ms DESC, lastPlayed DESC LIMIT :limit""",
+    )
+    suspend fun topSongs(from: Long, to: Long, limit: Int): List<TopSong>
+
+    @Query(
+        """SELECT p.albumArtist AS name, COUNT(*) AS plays, SUM(COALESCE(p.msPlayed, p.durationMs, 0)) AS ms,
+             a.id AS artistId, a.artKey AS artKey
+           FROM play p LEFT JOIN artist a ON a.name = p.albumArtist COLLATE NOCASE
+           WHERE p.playedAt >= :from AND p.playedAt < :to AND p.albumArtist IS NOT NULL
+           GROUP BY p.albumArtist COLLATE NOCASE ORDER BY plays DESC, ms DESC LIMIT :limit""",
+    )
+    suspend fun topArtists(from: Long, to: Long, limit: Int): List<TopArtist>
+
+    @Query(
+        """SELECT p.album AS title, p.albumArtist AS artist, COUNT(*) AS plays,
+             SUM(COALESCE(p.msPlayed, p.durationMs, 0)) AS ms, al.id AS albumId, al.artKey AS artKey,
+             al.seedColor AS seedColor
+           FROM play p LEFT JOIN album al ON al.title = p.album COLLATE NOCASE AND al.artistName = p.albumArtist COLLATE NOCASE
+           WHERE p.playedAt >= :from AND p.playedAt < :to AND p.album IS NOT NULL
+           GROUP BY p.album COLLATE NOCASE, p.albumArtist COLLATE NOCASE ORDER BY plays DESC, ms DESC LIMIT :limit""",
+    )
+    suspend fun topAlbums(from: Long, to: Long, limit: Int): List<TopAlbum>
+
+    @Query(
+        """SELECT playedAt, COALESCE(msPlayed, durationMs, 0) AS ms FROM play
+           WHERE playedAt >= :from AND playedAt < :to ORDER BY playedAt""",
+    )
+    suspend fun times(from: Long, to: Long): List<ListenTime>
+
+    /** Artists first heard in the range. */
+    @Query(
+        """SELECT COUNT(*) FROM (SELECT MIN(playedAt) AS firstAt FROM play WHERE albumArtist IS NOT NULL
+             GROUP BY albumArtist COLLATE NOCASE) WHERE firstAt >= :from AND firstAt < :to""",
+    )
+    suspend fun newArtists(from: Long, to: Long): Int
+
+    /** When the first listen was, or null with none. */
+    @Query("SELECT MIN(playedAt) FROM play")
+    fun observeFirstPlay(): Flow<Long?>
+}

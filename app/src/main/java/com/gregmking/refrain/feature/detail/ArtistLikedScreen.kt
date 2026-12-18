@@ -32,14 +32,14 @@ import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.CoverArt
 import com.gregmking.refrain.core.ui.LocalNowPlaying
 import com.gregmking.refrain.core.ui.MediaRow
-import com.gregmking.refrain.core.ui.rememberMagneticStackState
 import com.gregmking.refrain.core.ui.PlayShuffleButtons
 import com.gregmking.refrain.core.ui.count
+import com.gregmking.refrain.core.ui.rememberMagneticStackState
 import com.gregmking.refrain.core.ui.runningTime
 import com.gregmking.refrain.core.ui.trackLength
 import com.gregmking.refrain.feature.actions.ActionTarget
-import com.gregmking.refrain.feature.actions.SongSwipeRow
 import com.gregmking.refrain.feature.actions.LocalMediaActions
+import com.gregmking.refrain.feature.actions.SongSwipeRow
 import com.gregmking.refrain.feature.playlists.IconTile
 
 /**

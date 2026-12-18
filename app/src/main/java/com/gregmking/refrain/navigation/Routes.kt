@@ -2,8 +2,8 @@ package com.gregmking.refrain.navigation
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import com.gregmking.refrain.R
 import androidx.navigation3.runtime.NavKey
+import com.gregmking.refrain.R
 import com.gregmking.refrain.core.ui.AppIcons
 import kotlinx.serialization.Serializable
 
@@ -28,6 +28,10 @@ sealed interface Route : NavKey
 @Serializable data class GenreRoute(val id: Long) : Route
 /** A folder by its relative path ("Music/Band/"); "" is the top. */
 @Serializable data class FolderRoute(val path: String) : Route
+/** Listening stats. */
+@Serializable data object StatsRoute : Route
+/** A year's recap, full screen. */
+@Serializable data class RecapRoute(val year: Int) : Route
 
 /** The bottom-nav tabs, in order. Artists is where the app opens. */
 enum class Tab(

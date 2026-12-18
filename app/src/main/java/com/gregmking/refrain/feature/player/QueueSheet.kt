@@ -57,10 +57,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.gregmking.refrain.core.ui.RefrainSnackbarHost
-import com.gregmking.refrain.core.ui.GroupedMenu
-import com.gregmking.refrain.core.ui.MenuAction
-import kotlin.math.roundToInt
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -71,9 +67,12 @@ import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.ui.AppIcons
+import com.gregmking.refrain.core.ui.GroupedMenu
 import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.MagneticSwipeRow
 import com.gregmking.refrain.core.ui.MediaRow
+import com.gregmking.refrain.core.ui.MenuAction
+import com.gregmking.refrain.core.ui.RefrainSnackbarHost
 import com.gregmking.refrain.core.ui.SwipeActions
 import com.gregmking.refrain.core.ui.rememberMagneticStackState
 import com.gregmking.refrain.core.ui.rememberStackRowShape
@@ -84,6 +83,7 @@ import com.gregmking.refrain.playback.playOrder
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import kotlin.math.roundToInt
 
 /** One queued song. [key] stays unique when a song is queued twice. */
 private class QueueEntry(val key: String, val windowIndex: Int, val item: MediaItem)
