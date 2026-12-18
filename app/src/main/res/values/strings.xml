@@ -85,6 +85,13 @@
     <string name="removed_from_liked">Removed from Liked songs</string>
     <string name="playlists">Playlists</string>
     <string name="liked_songs">Liked songs</string>
+    <!-- Where playback came from: an artist's liked songs. -->
+    <string name="liked_songs_by">Liked songs · <xliff:g id="artist" example="Juniper Vale">%1$s</xliff:g></string>
+    <!-- The last row of an artist's liked songs preview, opening all of them. -->
+    <plurals name="see_all_liked">
+        <item quantity="one">See <xliff:g id="count" example="12">%1$s</xliff:g> liked song</item>
+        <item quantity="other">See all <xliff:g id="count" example="12">%1$s</xliff:g> liked songs</item>
+    </plurals>
     <string name="recently_added">Recently added</string>
     <string name="recently_played">Recently played</string>
     <string name="your_playlists">Your playlists</string>

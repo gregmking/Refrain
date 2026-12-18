@@ -43,6 +43,7 @@ class QueueBuilder @Inject constructor(
             PlayContext.AllSongs -> Sorting.songs(db.songs().observeAll().first(), settings.songSort.first())
             is PlayContext.Album -> db.songs().forAlbum(playContext.id)
             is PlayContext.Artist -> db.songs().observeForArtist(playContext.id).first()
+            is PlayContext.LikedByArtist -> userData.likedBy(playContext.artistId).first()
             is PlayContext.Playlist -> SmartList.of(playContext.id)?.let { userData.songs(it).first() }
                 ?: userData.playlistSongs(playContext.id)
             is PlayContext.Genre -> Genres.one(db.songs().getAll(), playContext.id)?.songs.orEmpty()
@@ -71,6 +72,8 @@ class QueueBuilder @Inject constructor(
             PlayContext.AllSongs -> R.string.playing_from to context.getString(R.string.songs)
             is PlayContext.Album -> R.string.playing_from_album to (db.albums().observe(playContext.id).first()?.title ?: "")
             is PlayContext.Artist -> R.string.playing_from_artist to (db.artists().observe(playContext.id).first()?.name ?: "")
+            is PlayContext.LikedByArtist -> R.string.playing_from to
+                context.getString(R.string.liked_songs_by, db.artists().observe(playContext.artistId).first()?.name ?: "")
             is PlayContext.Playlist -> when (SmartList.of(playContext.id)) {
                 SmartList.Liked -> R.string.playing_from to context.getString(R.string.liked_songs)
                 SmartList.RecentlyAdded -> R.string.playing_from to context.getString(R.string.recently_added)

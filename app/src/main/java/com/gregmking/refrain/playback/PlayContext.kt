@@ -10,6 +10,8 @@ sealed interface PlayContext {
     data object AllSongs : PlayContext
     data class Album(val id: Long) : PlayContext
     data class Artist(val id: Long) : PlayContext
+    /** An artist's liked songs, most recently liked first. */
+    data class LikedByArtist(val artistId: Long) : PlayContext
     /** A playlist; a negative id is a [com.gregmking.refrain.library.SmartList]. */
     data class Playlist(val id: Long) : PlayContext
     /** A genre, by [com.gregmking.refrain.library.model.Genres.id]. */
@@ -21,6 +23,7 @@ sealed interface PlayContext {
         AllSongs -> KIND_SONGS
         is Album -> KIND_ALBUM
         is Artist -> KIND_ARTIST
+        is LikedByArtist -> KIND_LIKED_BY_ARTIST
         is Playlist -> KIND_PLAYLIST
         is Genre -> KIND_GENRE
         is Folder -> KIND_FOLDER
@@ -29,6 +32,7 @@ sealed interface PlayContext {
         AllSongs -> 0
         is Album -> id
         is Artist -> id
+        is LikedByArtist -> artistId
         is Playlist -> id
         is Genre -> id
         is Folder -> id
@@ -38,6 +42,7 @@ sealed interface PlayContext {
         const val KIND_SONGS = "songs"
         const val KIND_ALBUM = "album"
         const val KIND_ARTIST = "artist"
+        const val KIND_LIKED_BY_ARTIST = "liked_artist"
         const val KIND_PLAYLIST = "playlist"
         const val KIND_GENRE = "genre"
         const val KIND_FOLDER = "folder"
@@ -46,6 +51,7 @@ sealed interface PlayContext {
             KIND_SONGS -> AllSongs
             KIND_ALBUM -> Album(id)
             KIND_ARTIST -> Artist(id)
+            KIND_LIKED_BY_ARTIST -> LikedByArtist(id)
             KIND_PLAYLIST -> Playlist(id)
             KIND_GENRE -> Genre(id)
             KIND_FOLDER -> Folder(id)

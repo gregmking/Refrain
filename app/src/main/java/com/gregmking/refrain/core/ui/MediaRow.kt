@@ -200,11 +200,13 @@ fun MediaRow(
     artSize: Dp = 56.dp,
     leading: (@Composable () -> Unit)? = null,
     trailing: String? = null,
+    action: (@Composable () -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     current: Boolean = false,
     playing: Boolean = false,
     liked: Boolean = false,
 ) = MediaRow(
     AnnotatedString(title), subtitle?.let(::AnnotatedString), index, count, onClick, modifier,
-    art, showArt, circleArt, artSize, leading, trailing, onLongClick = onLongClick, current = current, playing = playing, liked = liked,
+    art, showArt, circleArt, artSize, leading, trailing,
+    action = action, onLongClick = onLongClick, current = current, playing = playing, liked = liked,
 )

@@ -18,6 +18,8 @@ sealed interface Route : NavKey
 @Serializable data object LicensesRoute : Route
 @Serializable data class ArtistRoute(val id: Long) : Route
 @Serializable data class AlbumRoute(val id: Long) : Route
+/** An artist's liked songs. */
+@Serializable data class ArtistLikedRoute(val artistId: Long) : Route
 /** A playlist, or with a negative id a smart list. */
 @Serializable data class PlaylistRoute(val id: Long) : Route
 @Serializable data object GenresRoute : Route
