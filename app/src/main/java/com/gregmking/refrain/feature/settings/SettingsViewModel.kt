@@ -1,11 +1,12 @@
 package com.gregmking.refrain.feature.settings
 
-import com.gregmking.refrain.feature.lyrics.LyricsFolder
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gregmking.refrain.core.design.ThemeMode
+import com.gregmking.refrain.feature.lyrics.LyricsFolder
 import com.gregmking.refrain.library.LibraryRepository
+import com.gregmking.refrain.library.ListeningHistory
 import com.gregmking.refrain.library.db.FolderEntity
 import com.gregmking.refrain.library.db.LibraryStats
 import com.gregmking.refrain.library.scan.ScanState
@@ -25,7 +26,14 @@ class SettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val playback: PlayerConnection,
     private val lyricsFolder: LyricsFolder,
+    private val history: ListeningHistory,
 ) : ViewModel() {
+    /** Saves the listening history to [uri]; [then] gets how many listens, or null on failure. */
+    fun exportHistory(uri: Uri, then: (Int?) -> Unit) = viewModelScope.launch { then(history.export(uri)) }
+
+    /** Adds the listens in [uri]; [then] gets how many were new, or null if it isn't a history file. */
+    fun importHistory(uri: Uri, then: (Int?) -> Unit) = viewModelScope.launch { then(history.import(uri)) }
+
     /** The folder .lrc files are read from, if the user granted one. */
     val lyricsFiles: StateFlow<Uri?> = lyricsFolder.uri
     fun setLyricsFolder(tree: Uri) = lyricsFolder.set(tree)

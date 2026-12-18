@@ -93,6 +93,17 @@
             android:exported="true"
             tools:ignore="ExportedContentProvider" />
 
+        <!-- Images the app shares, such as a year's recap; read only by the app they're shared with. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
+
         <!-- Headset and Bluetooth buttons when the app isn't running: resumes the last session. -->
         <receiver
             android:name="androidx.media3.session.MediaButtonReceiver"

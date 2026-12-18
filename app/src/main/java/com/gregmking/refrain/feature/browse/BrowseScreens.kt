@@ -27,12 +27,15 @@ import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.CoverArt
 import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.LocalNowPlaying
+import com.gregmking.refrain.core.ui.MagneticStackState
 import com.gregmking.refrain.core.ui.MediaRow
 import com.gregmking.refrain.core.ui.PlayShuffleButtons
 import com.gregmking.refrain.core.ui.count
+import com.gregmking.refrain.core.ui.rememberMagneticStackState
 import com.gregmking.refrain.core.ui.runningTime
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalMediaActions
+import com.gregmking.refrain.feature.actions.SongSwipeRow
 import com.gregmking.refrain.feature.detail.DetailScaffold
 import com.gregmking.refrain.feature.detail.loadingItem
 import com.gregmking.refrain.feature.playlists.IconTile
@@ -85,6 +88,7 @@ fun GenreScreen(
     val genre = found?.value
     val songs = genre?.songs.orEmpty()
     val covers by vm.covers.collectAsStateWithLifecycle()
+    val stack = rememberMagneticStackState()
     DetailScaffold(onBack, contentPadding) {
         item(contentType = "header") {
             PageHeader(
@@ -97,7 +101,7 @@ fun GenreScreen(
             )
         }
         loadingItem(found == null)
-        songRows(songs, covers, vm::playSong)
+        songRows(songs, covers, stack, vm::playSong)
     }
 }
 
@@ -116,6 +120,7 @@ fun FolderScreen(
     val total = page?.total ?: 0
     val folders = contents?.folders.orEmpty()
     val covers by vm.covers.collectAsStateWithLifecycle()
+    val stack = rememberMagneticStackState()
     DetailScaffold(onBack, contentPadding) {
         item(contentType = "header") {
             PageHeader(
@@ -149,7 +154,7 @@ fun FolderScreen(
         if (folders.isNotEmpty() && contents?.songs?.isNotEmpty() == true) {
             item(key = "gap") { androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 16.dp)) }
         }
-        songRows(contents?.songs.orEmpty(), covers, vm::playSong)
+        songRows(contents?.songs.orEmpty(), covers, stack, vm::playSong)
     }
 }
 
@@ -202,24 +207,27 @@ private fun PageHeader(
 }
 
 /** Song rows with covers; a tap plays from that song, a long press opens the actions sheet. */
-private fun LazyListScope.songRows(songs: List<SongEntity>, covers: Covers, play: (Long) -> Unit) {
+private fun LazyListScope.songRows(songs: List<SongEntity>, covers: Covers, stack: MagneticStackState, play: (Long) -> Unit) {
     itemsIndexed(songs, key = { _, s -> "song-${s.id}" }) { i, s ->
         val actions = LocalMediaActions.current
         val now = LocalNowPlaying.current
         val likedIds = LocalLikedIds.current
         val cover = covers[s.albumId]
-        MediaRow(
-            title = s.title,
-            subtitle = s.artist,
-            index = i,
-            count = songs.size,
-            onClick = { play(s.id) },
-            onLongClick = { actions(ActionTarget.Song(s.id, s.albumId, s.artistId, s.title, s.artist, cover)) },
-            art = cover,
-            current = now.isCurrent(s.id),
-            playing = now.playing,
-            liked = s.id in likedIds,
-            modifier = Modifier.animateItem(fadeInSpec = Motion.fade(), placementSpec = null, fadeOutSpec = null).padding(horizontal = 12.dp),
-        )
+        val target = ActionTarget.Song(s.id, s.albumId, s.artistId, s.title, s.artist, cover)
+        SongSwipeRow(target, stack, i, songs.size, Modifier.animateItem(fadeInSpec = Motion.fade(), placementSpec = null, fadeOutSpec = null).padding(horizontal = 12.dp)) { shape ->
+            MediaRow(
+                title = s.title,
+                subtitle = s.artist,
+                index = i,
+                count = songs.size,
+                onClick = { play(s.id) },
+                onLongClick = { actions(target) },
+                art = cover,
+                current = now.isCurrent(s.id),
+                playing = now.playing,
+                liked = s.id in likedIds,
+                shape = shape,
+            )
+        }
     }
 }

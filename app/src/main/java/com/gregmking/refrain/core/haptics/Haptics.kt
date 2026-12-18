@@ -15,8 +15,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
  * The app's haptic vocabulary. Screens call these by meaning, never raw constants,
  * so the mapping lives in exactly one place.
  *
- * Standard interactions use Compose [HapticFeedbackType]. Three signature moments
- * ([detach], [reattach], [like]) use Pixel-grade [VibrationEffect.Composition] primitives
+ * Standard interactions use Compose [HapticFeedbackType]. Two signature moments
+ * ([detach], [reattach]) use Pixel-grade [VibrationEffect.Composition] primitives
  * with [VibrationAttributes.USAGE_TOUCH] (which honors Android 13+'s system "Touch feedback"
  * setting natively) and fall back cleanly to standard haptics when unsupported (never firing both).
  */
@@ -54,22 +54,6 @@ class Haptics(
             }
     }.getOrNull()
 
-    private val likeEffect: VibrationEffect? = runCatching {
-        vibrator
-            ?.takeIf {
-                it.hasVibrator() && it.areAllPrimitivesSupported(
-                    VibrationEffect.Composition.PRIMITIVE_QUICK_RISE,
-                    VibrationEffect.Composition.PRIMITIVE_TICK,
-                )
-            }
-            ?.let {
-                VibrationEffect.startComposition()
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.35f)
-                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.65f, 15)
-                    .compose()
-            }
-    }.getOrNull()
-
     /** A button press: play/pause, skip, Play and Shuffle. */
     fun press() = feedback.performHapticFeedback(HapticFeedbackType.VirtualKey)
 
@@ -100,10 +84,8 @@ class Haptics(
         if (!playSignature(reattachEffect)) tick()
     }
 
-    /** Liking a song: a short rising pop synced with the heart fill. */
-    fun like() {
-        if (!playSignature(likeEffect)) toggle(true)
-    }
+    /** Liking or unliking a song: the same crisp click as a switch. */
+    fun like(on: Boolean) = toggle(on)
 
     /** Something finished successfully (permission granted, scan complete). */
     fun confirm() = feedback.performHapticFeedback(HapticFeedbackType.Confirm)

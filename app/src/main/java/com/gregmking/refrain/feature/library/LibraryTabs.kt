@@ -43,9 +43,11 @@ import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.LocalNowPlaying
 import com.gregmking.refrain.core.ui.MediaRow
 import com.gregmking.refrain.core.ui.count
+import com.gregmking.refrain.core.ui.rememberMagneticStacks
 import com.gregmking.refrain.core.ui.sectionLetter
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalMediaActions
+import com.gregmking.refrain.feature.actions.SongSwipeRow
 import com.gregmking.refrain.library.model.AlbumSort
 import com.gregmking.refrain.library.model.ArtistSort
 import com.gregmking.refrain.library.model.SongSort
@@ -199,6 +201,7 @@ fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSettings: () -> Uni
     val actions = LocalMediaActions.current
     val now = LocalNowPlaying.current
     val likedIds = LocalLikedIds.current
+    val stacks = rememberMagneticStacks()
     val scan by vm.scan.collectAsStateWithLifecycle()
     val sort by vm.songSort.collectAsStateWithLifecycle()
     val items = page?.items.orEmpty()
@@ -248,19 +251,23 @@ fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSettings: () -> Uni
                     val s = item.song
                     val subtitle = stringResource(R.string.two_parts, s.artist, s.album)
                     val art = covers[s.albumId]
-                    MediaRow(
-                        title = s.title,
-                        subtitle = subtitle,
-                        index = item.index,
-                        count = item.count,
-                        onClick = { vm.playSong(s.id) },
-                        art = art,
-                        artSize = 44.dp,
-                        onLongClick = { actions(ActionTarget.Song(s.id, s.albumId, s.artistId, s.title, subtitle, art)) },
-                        current = now.isCurrent(s.id),
-                        playing = now.playing,
-                        liked = s.id in likedIds,
-                    )
+                    val target = ActionTarget.Song(s.id, s.albumId, s.artistId, s.title, subtitle, art)
+                    SongSwipeRow(target, stacks.of(item.letter.orEmpty()), item.index, item.count) { shape ->
+                        MediaRow(
+                            title = s.title,
+                            subtitle = subtitle,
+                            index = item.index,
+                            count = item.count,
+                            onClick = { vm.playSong(s.id) },
+                            art = art,
+                            artSize = 44.dp,
+                            onLongClick = { actions(target) },
+                            current = now.isCurrent(s.id),
+                            playing = now.playing,
+                            liked = s.id in likedIds,
+                            shape = shape,
+                        )
+                    }
                 }
             }
         }

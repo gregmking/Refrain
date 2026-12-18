@@ -53,6 +53,7 @@ import com.gregmking.refrain.core.ui.MagneticSwipeRow
 import com.gregmking.refrain.core.ui.MediaRow
 import com.gregmking.refrain.core.ui.MenuAction
 import com.gregmking.refrain.core.ui.PlayShuffleButtons
+import com.gregmking.refrain.core.ui.SwipeActions
 import com.gregmking.refrain.core.ui.count
 import com.gregmking.refrain.core.ui.rememberMagneticStackState
 import com.gregmking.refrain.core.ui.rememberStackRowShape
@@ -62,6 +63,7 @@ import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalMediaActions
 import com.gregmking.refrain.feature.actions.LocalSnackbars
 import com.gregmking.refrain.feature.actions.PlaylistSlot
+import com.gregmking.refrain.feature.actions.SongSwipeRow
 import com.gregmking.refrain.feature.detail.DetailScaffold
 import com.gregmking.refrain.library.SmartList
 import com.gregmking.refrain.library.db.PlaylistTrack
@@ -239,12 +241,13 @@ fun PlaylistScreen(
                     val moveUp = stringResource(R.string.move_up)
                     val moveDown = stringResource(R.string.move_down)
                     val removeLabel = stringResource(R.string.remove_from_playlist)
+                    val remove = SwipeActions.remove(AppIcons.RemoveFromQueue) { removeTrack(t) }
                     MagneticSwipeRow(
                         stack = stack,
                         index = i,
                         shape = shape,
-                        dismissIcon = AppIcons.RemoveFromQueue,
-                        onDismiss = { removeTrack(t) },
+                        startAction = remove,
+                        endAction = remove,
                         enabled = !lifted && !removing,
                         modifier = Modifier
                             .padding(horizontal = 12.dp)
@@ -297,12 +300,15 @@ fun PlaylistScreen(
                     }
                 }
             } else {
-                TrackRow(
-                    t, i, tracks.size, art, now.isCurrent(s.id), now.playing, showLiked && s.id in likedIds,
-                    onClick = { vm.playSong(s.id) },
-                    onLongClick = { actions(target) },
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                )
+                // Smart lists: the swipes every song list has.
+                SongSwipeRow(target, stack, i, tracks.size, Modifier.padding(horizontal = 12.dp)) { shape ->
+                    TrackRow(
+                        t, i, tracks.size, art, now.isCurrent(s.id), now.playing, showLiked && s.id in likedIds,
+                        onClick = { vm.playSong(s.id) },
+                        onLongClick = { actions(target) },
+                        shape = shape,
+                    )
+                }
             }
         }
     }
@@ -336,7 +342,7 @@ private fun TrackRow(
     liked: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    modifier: Modifier,
+    modifier: Modifier = Modifier,
     shape: Shape = segmentShape(index, count),
     handle: (@Composable () -> Unit)? = null,
 ) {

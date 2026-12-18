@@ -17,7 +17,7 @@ import com.gregmking.refrain.library.model.TagNormalizer
     // and artists are a cache of the device's music, so a migration may just recreate those
     // tables and let the next scan refill them, but it must keep the folders table and the
     // tables in UserData.kt: those are the user's choices.
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 abstract class RefrainDatabase : RoomDatabase() {
@@ -103,7 +103,32 @@ abstract class RefrainDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+        /**
+         * 11: each listen keeps how long it played and a copy of the song's names, for listening
+         * stats. Earlier listens get the names of songs still in the library; how long they
+         * played stays unknown.
+         */
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE play ADD COLUMN msPlayed INTEGER")
+                for (column in listOf("title", "artist", "albumArtist", "album")) {
+                    db.execSQL("ALTER TABLE play ADD COLUMN $column TEXT")
+                }
+                db.execSQL("ALTER TABLE play ADD COLUMN durationMs INTEGER")
+                db.execSQL(
+                    """UPDATE play SET
+                         title = (SELECT s.title FROM song s WHERE s.id = play.songId),
+                         artist = (SELECT s.artist FROM song s WHERE s.id = play.songId),
+                         albumArtist = (SELECT COALESCE(a.name, s.artist) FROM song s LEFT JOIN artist a ON a.id = s.artistId WHERE s.id = play.songId),
+                         album = (SELECT s.album FROM song s WHERE s.id = play.songId),
+                         durationMs = (SELECT s.durationMs FROM song s WHERE s.id = play.songId)""",
+                )
+            }
+        }
+
+        val MIGRATIONS = arrayOf(
+            MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
+        )
     }
 
     abstract fun folders(): FolderDao
@@ -112,4 +137,5 @@ abstract class RefrainDatabase : RoomDatabase() {
     abstract fun artists(): ArtistDao
     abstract fun search(): SearchDao
     abstract fun userData(): UserDataDao
+    abstract fun stats(): StatsDao
 }

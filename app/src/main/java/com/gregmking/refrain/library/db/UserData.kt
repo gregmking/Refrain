@@ -36,12 +36,34 @@ data class LikedEntity(
     val likedAt: Long,
 )
 
-/** One listen: counted once a song has played for 30 seconds, or half its length if shorter. */
+/**
+ * One listen: counted once a song has played for 30 seconds, or half its length if shorter.
+ *
+ * The rest is what listening stats and the yearly recap need. [msPlayed] is how long it actually
+ * played, growing until the next song; null on listens from before it was kept, which stats
+ * estimate from [durationMs]. The song's names are copied in when it's counted, so a listen
+ * still means something after its file is gone; null where the song was already gone when the
+ * copy was made (listens from before version 11).
+ */
 @Entity(tableName = "play", indices = [Index("songId"), Index("playedAt")])
 data class PlayEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val songId: Long,
     val playedAt: Long,
+    val msPlayed: Long? = null,
+    val title: String? = null,
+    /** The track artist, as shown under the title. */
+    val artist: String? = null,
+    /** The artist whose page the song is on (the album's artist), which stats rank. */
+    val albumArtist: String? = null,
+    val album: String? = null,
+    val durationMs: Long? = null,
+)
+
+/** A listen and its file's [com.gregmking.refrain.library.model.SongKeys.path], if known. */
+data class PlayWithPath(
+    @Embedded val play: PlayEntity,
+    val path: String?,
 )
 
 @Entity(tableName = "playlist")
@@ -98,7 +120,29 @@ interface UserDataDao {
     fun observeLikedSongsBy(artistId: Long): Flow<List<SongEntity>>
 
     // Play history
-    @Insert suspend fun insertPlay(play: PlayEntity)
+    @Insert suspend fun insertPlay(play: PlayEntity): Long
+
+    @Insert suspend fun insertPlays(plays: List<PlayEntity>)
+
+    /** A new listen of [songId] with its names copied in from the library; null if it isn't there. */
+    @Query(
+        """SELECT 0 AS id, s.id AS songId, :playedAt AS playedAt, :msPlayed AS msPlayed, s.title, s.artist,
+             COALESCE(a.name, s.artist) AS albumArtist, s.album, s.durationMs
+           FROM song s LEFT JOIN artist a ON a.id = s.artistId WHERE s.id = :songId""",
+    )
+    suspend fun newPlayOf(songId: Long, playedAt: Long, msPlayed: Long): PlayEntity?
+
+    /** A listen went on: never shrinks, so a late write of an older total can't undo a newer one. */
+    @Query("UPDATE play SET msPlayed = MAX(COALESCE(msPlayed, 0), :msPlayed) WHERE id = :id")
+    suspend fun extendPlay(id: Long, msPlayed: Long)
+
+    @Query("SELECT * FROM play ORDER BY playedAt")
+    suspend fun allPlays(): List<PlayEntity>
+
+    /** Every listen with where its file is, when that's known, for a history file. */
+    @Query("SELECT p.*, k.pathKey AS path FROM play p LEFT JOIN song_key k ON k.songId = p.songId ORDER BY p.playedAt")
+    suspend fun allPlaysWithPaths(): List<PlayWithPath>
+
 
     @Query(
         """SELECT song.* FROM song

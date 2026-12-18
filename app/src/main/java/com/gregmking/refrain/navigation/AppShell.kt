@@ -28,9 +28,9 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -45,7 +45,6 @@ import androidx.compose.material3.SearchBarValue
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
@@ -74,9 +73,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -99,9 +98,11 @@ import com.gregmking.refrain.core.motion.rubberBand
 import com.gregmking.refrain.core.ui.FitText
 import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.LocalNowPlaying
+import com.gregmking.refrain.core.ui.RefrainSnackbarHost
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalAddToPlaylist
 import com.gregmking.refrain.feature.actions.LocalMediaActions
+import com.gregmking.refrain.feature.actions.LocalRunMediaAction
 import com.gregmking.refrain.feature.actions.LocalSnackbars
 import com.gregmking.refrain.feature.actions.MediaAction
 import com.gregmking.refrain.feature.actions.MediaActionsSheet
@@ -135,6 +136,8 @@ import com.gregmking.refrain.feature.search.SearchViewModel
 import com.gregmking.refrain.feature.settings.FoldersScreen
 import com.gregmking.refrain.feature.settings.LicensesScreen
 import com.gregmking.refrain.feature.settings.SettingsScreen
+import com.gregmking.refrain.feature.stats.RecapScreen
+import com.gregmking.refrain.feature.stats.StatsScreen
 import com.gregmking.refrain.library.LibraryRepository
 import com.gregmking.refrain.library.SmartList
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -198,7 +201,7 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     val currentTab = backStack.asReversed().firstNotNullOfOrNull { key -> Tab.entries.firstOrNull { it.route == key } }
         ?: Tab.Artists
     // The bar stays on library pages and their detail pages; full-screen pages hide it.
-    val showNav = current !is SettingsRoute && current !is FoldersRoute && current !is LicensesRoute
+    val showNav = current !is SettingsRoute && current !is FoldersRoute && current !is LicensesRoute && current !is RecapRoute
     // One library view model shared by the three tabs.
     val library: LibraryViewModel = hiltViewModel()
     // Search: one bar state and query for every tab (see LibrarySearch).
@@ -347,7 +350,6 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     val snackbars = remember { SnackbarHostState() }
     val playingNext = stringResource(R.string.playing_next)
     val addedToQueue = stringResource(R.string.added_to_queue)
-    val addedToLiked = stringResource(R.string.added_to_liked)
     val removedFromLiked = stringResource(R.string.removed_from_liked)
     val songDeleted = stringResource(R.string.song_deleted)
     val removedFromPlaylist = stringResource(R.string.removed_from_playlist)
@@ -368,11 +370,16 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
         when (action) {
             MediaAction.ToggleLike -> (target as? ActionTarget.Song)?.let { song ->
                 val like = song.id !in likedIds
-                if (like) haptics.like() else haptics.toggle(false)
+                haptics.like(like)
                 playerVm.setLiked(song.id, like)
-                scope.launch {
+                // The heart shows a like, so it needs no message; but unliking on a page of liked
+                // songs takes the song off the page, which deserves a way back.
+                val page = backStack.lastOrNull()
+                val leavesPage = page == PlaylistRoute(SmartList.Liked.id) || page is ArtistLikedRoute || page is ArtistRoute
+                if (!like && leavesPage) scope.launch {
                     snackbars.currentSnackbarData?.dismiss()
-                    snackbars.showSnackbar(if (like) addedToLiked else removedFromLiked)
+                    val result = snackbars.showSnackbar(removedFromLiked, actionLabel = undo, duration = SnackbarDuration.Short)
+                    if (result == SnackbarResult.ActionPerformed) playerVm.setLiked(song.id, true)
                 }
             }
             MediaAction.PlayNext, MediaAction.AddToQueue -> {
@@ -408,6 +415,7 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     val nowPlayingSong = rememberNowPlaying(player)
     CompositionLocalProvider(
         LocalMediaActions provides { actionTarget = it },
+        LocalRunMediaAction provides ::act,
         LocalAddToPlaylist provides { addTarget = it },
         LocalSnackbars provides snackbars,
         LocalNowPlaying provides nowPlayingSong,
@@ -450,7 +458,7 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
         // The rail already keeps clear of the side the system bars or cutout are on.
         modifier = if (wide && showNav) Modifier.consumeWindowInsets(barInsets.only(WindowInsetsSides.Start)) else Modifier,
         // While Now Playing is open its own host shows them, above the sheet (see below).
-        snackbarHost = { if (!nowPlaying) SnackbarHost(snackbars) },
+        snackbarHost = { if (!nowPlaying) RefrainSnackbarHost(snackbars) },
         bottomBar = {
             AnimatedVisibility(
                 visible = showNav,
@@ -524,7 +532,20 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
                         library, playlistsVm, padding, { push(SettingsRoute) }, { push(PlaylistRoute(it)) },
                         onGenres = { push(GenresRoute) },
                         onFolders = { push(FolderRoute("")) },
+                        onStats = { push(StatsRoute) },
                     )
+                }
+                entry<StatsRoute> {
+                    StatsScreen(
+                        padding,
+                        onBack = ::pop,
+                        onArtist = { push(ArtistRoute(it)) },
+                        onAlbum = { push(AlbumRoute(it)) },
+                        onRecap = { push(RecapRoute(it)) },
+                    )
+                }
+                entry<RecapRoute> { key ->
+                    RecapScreen(key.year, onClose = ::pop, onArtist = { push(ArtistRoute(it)) }, onAlbum = { push(AlbumRoute(it)) })
                 }
                 entry<GenresRoute> { GenresScreen(padding, onBack = ::pop, onGenre = { push(GenreRoute(it)) }) }
                 entry<GenreRoute> { key -> GenreScreen(key.id, padding, onBack = ::pop) }
@@ -616,7 +637,7 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     }
     // Snackbars raised from Now Playing ("Added to playlist") would otherwise sit under it, unseen.
     if (nowPlaying) {
-        SnackbarHost(
+        RefrainSnackbarHost(
             snackbars,
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
         )

@@ -44,10 +44,12 @@ import com.gregmking.refrain.core.ui.MediaRow
 import com.gregmking.refrain.core.ui.NowPlayingBars
 import com.gregmking.refrain.core.ui.PlayShuffleButtons
 import com.gregmking.refrain.core.ui.count
+import com.gregmking.refrain.core.ui.rememberMagneticStacks
 import com.gregmking.refrain.core.ui.runningTime
 import com.gregmking.refrain.core.ui.trackLength
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalMediaActions
+import com.gregmking.refrain.feature.actions.SongSwipeRow
 
 /** Album page: big cover, title, artist link, Play/Shuffle, numbered tracks by disc. */
 @Composable
@@ -66,6 +68,7 @@ fun AlbumScreen(
     val actions = LocalMediaActions.current
     val now = LocalNowPlaying.current
     val likedIds = LocalLikedIds.current
+    val stacks = rememberMagneticStacks()
     val art = album?.let { vm.smallArt(it.artKey) }
 
     AlbumTheme(album?.seedColor) {
@@ -117,46 +120,49 @@ fun AlbumScreen(
                 }
             }
             itemsIndexed(tracks, key = { _, s -> s.id }, contentType = { _, _ -> "track" }) { i, s ->
-                MediaRow(
-                    title = s.title,
-                    subtitle = if (s.artist != album?.artistName) s.artist else null,
-                    index = i,
-                    count = tracks.size,
-                    onClick = { vm.playSong(s.id) },
-                    onLongClick = { actions(ActionTarget.Song(s.id, s.albumId, s.artistId, s.title, s.artist, art)) },
-                    showArt = false,
-                    current = now.isCurrent(s.id),
-                    playing = now.playing,
-                    liked = s.id in likedIds,
-                    leading = {
-                        Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
-                            // The current song's number smoothly gives way to the now-playing bars.
-                            val fade = Motion.fade<Float>()
-                            val pop = Motion.component<Float>()
-                            AnimatedContent(
-                                targetState = now.isCurrent(s.id),
-                                contentAlignment = Alignment.Center,
-                                transitionSpec = {
-                                    ((fadeIn(fade) + scaleIn(pop, initialScale = 0.7f)) togetherWith fadeOut(fade))
-                                        .using(SizeTransform(clip = false))
-                                },
-                                label = "track-indicator",
-                            ) { active ->
-                                if (active) {
-                                    NowPlayingBars(now.playing, MaterialTheme.colorScheme.primary, size = 16.dp)
-                                } else {
-                                    Text(
-                                        (s.trackNo ?: (i + 1)).toString(),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                val target = ActionTarget.Song(s.id, s.albumId, s.artistId, s.title, s.artist, art)
+                SongSwipeRow(target, stacks.of(disc), i, tracks.size, Modifier.padding(horizontal = 12.dp)) { shape ->
+                    MediaRow(
+                        title = s.title,
+                        subtitle = if (s.artist != album?.artistName) s.artist else null,
+                        index = i,
+                        count = tracks.size,
+                        onClick = { vm.playSong(s.id) },
+                        onLongClick = { actions(target) },
+                        showArt = false,
+                        current = now.isCurrent(s.id),
+                        playing = now.playing,
+                        liked = s.id in likedIds,
+                        leading = {
+                            Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+                                // The current song's number smoothly gives way to the now-playing bars.
+                                val fade = Motion.fade<Float>()
+                                val pop = Motion.component<Float>()
+                                AnimatedContent(
+                                    targetState = now.isCurrent(s.id),
+                                    contentAlignment = Alignment.Center,
+                                    transitionSpec = {
+                                        ((fadeIn(fade) + scaleIn(pop, initialScale = 0.7f)) togetherWith fadeOut(fade))
+                                            .using(SizeTransform(clip = false))
+                                    },
+                                    label = "track-indicator",
+                                ) { active ->
+                                    if (active) {
+                                        NowPlayingBars(now.playing, MaterialTheme.colorScheme.primary, size = 16.dp)
+                                    } else {
+                                        Text(
+                                            (s.trackNo ?: (i + 1)).toString(),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                             }
-                        }
-                    },
-                    trailing = trackLength(s.durationMs),
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                )
+                        },
+                        trailing = trackLength(s.durationMs),
+                        shape = shape,
+                    )
+                }
             }
         }
     }

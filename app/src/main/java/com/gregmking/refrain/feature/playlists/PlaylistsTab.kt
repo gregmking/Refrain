@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.ui.AppIcons
@@ -51,6 +52,7 @@ import com.gregmking.refrain.core.ui.count
 import com.gregmking.refrain.feature.actions.LocalSnackbars
 import com.gregmking.refrain.feature.library.LibraryScaffold
 import com.gregmking.refrain.feature.library.LibraryViewModel
+import com.gregmking.refrain.feature.stats.ListeningRowViewModel
 import com.gregmking.refrain.library.SmartList
 import kotlinx.coroutines.launch
 import java.io.File
@@ -69,7 +71,10 @@ fun PlaylistsTab(
     onPlaylist: (Long) -> Unit,
     onGenres: () -> Unit,
     onFolders: () -> Unit,
+    onStats: () -> Unit,
+    listening: ListeningRowViewModel = hiltViewModel(),
 ) {
+    val listeningLine by listening.line.collectAsStateWithLifecycle()
     val genres by vm.genreCount.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val counts by vm.smartCounts.collectAsStateWithLifecycle()
@@ -133,12 +138,30 @@ fun PlaylistsTab(
                 modifier = Modifier.padding(start = 8.dp, top = 24.dp, bottom = 12.dp).semantics { heading() },
             )
         }
+        item(key = "listening", span = { GridItemSpan(maxLineSpan) }) {
+            val line = listeningLine
+            MediaRow(
+                title = stringResource(R.string.your_listening),
+                subtitle = when (line) {
+                    is ListeningRowViewModel.Line.Minutes -> count(R.plurals.minutes_this_week, line.minutes.toInt())
+                    is ListeningRowViewModel.Line.RecapReady -> stringResource(R.string.recap_ready, line.year)
+                    ListeningRowViewModel.Line.Nothing -> stringResource(R.string.stats_summary_empty)
+                    null -> null
+                },
+                index = 0,
+                count = 3,
+                // Opens the stats page, which leads with the recap while it's new.
+                onClick = onStats,
+                showArt = false,
+                leading = { IconTile(if (line is ListeningRowViewModel.Line.RecapReady) AppIcons.Recap else AppIcons.Insights, 56.dp) },
+            )
+        }
         item(key = "genres", span = { GridItemSpan(maxLineSpan) }) {
             MediaRow(
                 title = stringResource(R.string.genres),
                 subtitle = genres?.let { count(R.plurals.genre_count, it) },
-                index = 0,
-                count = 2,
+                index = 1,
+                count = 3,
                 onClick = onGenres,
                 showArt = false,
                 leading = { IconTile(AppIcons.Genre, 56.dp) },
@@ -148,8 +171,8 @@ fun PlaylistsTab(
             MediaRow(
                 title = stringResource(R.string.folders),
                 subtitle = stringResource(R.string.browse_folders_summary),
-                index = 1,
-                count = 2,
+                index = 2,
+                count = 3,
                 onClick = onFolders,
                 showArt = false,
                 leading = { IconTile(AppIcons.Folder, 56.dp) },
@@ -237,6 +260,8 @@ fun IconTile(@DrawableRes icon: Int, size: Dp) {
         AppIcons.NewReleases -> MaterialShapes.Clover4Leaf.toShape()
         AppIcons.History -> MaterialShapes.Cookie12Sided.toShape()
         AppIcons.Genre -> MaterialShapes.Cookie6Sided.toShape()
+        AppIcons.Insights -> MaterialShapes.Pill.toShape()
+        AppIcons.Recap -> MaterialShapes.Sunny.toShape()
         else -> MaterialShapes.Square.toShape()
     }
     Box(

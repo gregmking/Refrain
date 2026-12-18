@@ -33,7 +33,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SearchBarState
 import androidx.compose.material3.SearchBarValue
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -63,9 +62,12 @@ import com.gregmking.refrain.core.ui.CoverArt
 import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.LocalNowPlaying
 import com.gregmking.refrain.core.ui.MediaRow
+import com.gregmking.refrain.core.ui.RefrainSnackbarHost
 import com.gregmking.refrain.core.ui.count
+import com.gregmking.refrain.core.ui.rememberMagneticStackState
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalMediaActions
+import com.gregmking.refrain.feature.actions.SongSwipeRow
 import kotlinx.coroutines.launch
 
 /**
@@ -115,7 +117,7 @@ fun LibrarySearchView(
         Box(Modifier.fillMaxSize()) {
             SearchResults(vm, onArtist, onAlbum, onGenre, onPlaylist)
             // The view covers the app, so messages from its actions ("Added to queue") show here.
-            SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter))
+            RefrainSnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter))
         }
     }
 }
@@ -168,6 +170,7 @@ private fun SearchResults(
     val actions = LocalMediaActions.current
     val now = LocalNowPlaying.current
     val likedIds = LocalLikedIds.current
+    val songStack = rememberMagneticStackState()
     val keyboard = LocalSoftwareKeyboardController.current
     val words = remember(ui.query) { queryWords(ui.query) }
     val hit = MaterialTheme.colorScheme.onSurface
@@ -260,23 +263,19 @@ private fun SearchResults(
             itemsIndexed(r.songs, key = { _, s -> "song-${s.id}" }) { i, s ->
                 val plainSubtitle = stringResource(R.string.two_parts, s.artist, s.album)
                 val art = covers[s.albumId]
-                MediaRow(
-                    title = highlight(s.title, words, hit),
-                    subtitle = highlight(plainSubtitle, words, hit),
-                    index = i, count = r.songs.size,
-                    onClick = { keyboard?.hide(); vm.playSong(s) },
-                    onLongClick = {
-                        keyboard?.hide()
-                        actions(
-                            ActionTarget.Song(
-                                s.id, s.albumId, s.artistId, s.title,
-                                plainSubtitle, art,
-                            ),
-                        )
-                    },
-                    art = art, artSize = 44.dp,
-                    current = now.isCurrent(s.id), playing = now.playing, liked = s.id in likedIds,
-                )
+                val target = ActionTarget.Song(s.id, s.albumId, s.artistId, s.title, plainSubtitle, art)
+                SongSwipeRow(target, songStack, i, r.songs.size) { shape ->
+                    MediaRow(
+                        title = highlight(s.title, words, hit),
+                        subtitle = highlight(plainSubtitle, words, hit),
+                        index = i, count = r.songs.size,
+                        onClick = { keyboard?.hide(); vm.playSong(s) },
+                        onLongClick = { keyboard?.hide(); actions(target) },
+                        art = art, artSize = 44.dp,
+                        current = now.isCurrent(s.id), playing = now.playing, liked = s.id in likedIds,
+                        shape = shape,
+                    )
+                }
             }
         }
         if (ui.query.isNotEmpty() && ui.isEmpty) {
