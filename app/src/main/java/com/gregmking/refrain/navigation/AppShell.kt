@@ -112,6 +112,7 @@ import com.gregmking.refrain.feature.browse.FolderScreen
 import com.gregmking.refrain.feature.browse.GenreScreen
 import com.gregmking.refrain.feature.browse.GenresScreen
 import com.gregmking.refrain.feature.detail.AlbumScreen
+import com.gregmking.refrain.feature.detail.ArtistAlbumsScreen
 import com.gregmking.refrain.feature.detail.ArtistLikedScreen
 import com.gregmking.refrain.feature.detail.ArtistScreen
 import com.gregmking.refrain.feature.library.AlbumsTab
@@ -533,9 +534,10 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
                 entry<LicensesRoute> { LicensesScreen(onBack = ::pop) }
                 entry<FoldersRoute> { FoldersScreen(onBack = ::pop) }
                 entry<ArtistRoute> { key ->
-                    ArtistScreen(key.id, padding, onBack = ::pop, onAlbum = { push(AlbumRoute(it)) }, onLiked = { push(ArtistLikedRoute(key.id)) })
+                    ArtistScreen(key.id, padding, onBack = ::pop, onAlbum = { push(AlbumRoute(it)) }, onLiked = { push(ArtistLikedRoute(key.id)) }, onAllAlbums = { push(ArtistAlbumsRoute(key.id)) })
                 }
                 entry<ArtistLikedRoute> { key -> ArtistLikedScreen(key.artistId, padding, onBack = ::pop) }
+                entry<ArtistAlbumsRoute> { key -> ArtistAlbumsScreen(key.artistId, padding, onBack = ::pop, onAlbum = { push(AlbumRoute(it)) }) }
                 entry<AlbumRoute> { key -> AlbumScreen(key.id, padding, onBack = ::pop, onArtist = { push(ArtistRoute(it)) }) }
             },
         )

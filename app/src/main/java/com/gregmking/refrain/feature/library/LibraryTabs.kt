@@ -267,12 +267,12 @@ fun SongsTab(vm: LibraryViewModel, padding: PaddingValues, onSettings: () -> Uni
     }
 }
 
-/** Album grid tile with a subtle spring press scale. */
+/** Album grid tile with a subtle spring press scale. [subtitle]: the artist, or the year on an artist's own grid. */
 @Composable
-private fun AlbumTile(
+internal fun AlbumTile(
     art: File?,
     title: String,
-    artist: String,
+    subtitle: String,
     modifier: Modifier = Modifier,
     onLongClick: () -> Unit,
     onClick: () -> Unit,
@@ -311,7 +311,7 @@ private fun AlbumTile(
                 modifier = Modifier.padding(start = 4.dp, top = 10.dp),
             )
             Text(
-                artist,
+                subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
