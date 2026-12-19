@@ -11,10 +11,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -71,27 +69,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.GraphicsLayerScope
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
@@ -104,18 +93,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withLink
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -124,7 +105,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.compose.state.ProgressStateWithTickInterval
 import androidx.media3.ui.compose.state.rememberCurrentMediaItemState
 import androidx.media3.ui.compose.state.rememberNextButtonState
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
@@ -135,13 +115,11 @@ import androidx.media3.ui.compose.state.rememberShuffleButtonState
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.design.AlbumTheme
 import com.gregmking.refrain.core.design.ArtColor
-import com.gregmking.refrain.core.design.ArtEdges
 import com.gregmking.refrain.core.design.isDark
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.CoverArt
-import com.gregmking.refrain.core.ui.trackLength
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.lyrics.LyricsRequest
 import com.gregmking.refrain.feature.lyrics.LyricsView
@@ -150,8 +128,6 @@ import com.gregmking.refrain.navigation.WIDE_WINDOW
 import com.gregmking.refrain.playback.PlayContext
 import com.gregmking.refrain.playback.PlaybackExtras
 import kotlin.coroutines.cancellation.CancellationException
-import kotlin.math.floor
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
@@ -766,36 +742,6 @@ fun NowPlayingScreen(
     }
 }
 
-/** Snapshot of the title, artist and album block so AnimatedContent crossfades cleanly on track changes. */
-internal data class TrackHeading(
-    val songId: String?,
-    val title: String,
-    val artist: String,
-    val artistId: Long?,
-    val album: String,
-    val albumId: Long?,
-)
-
-/**
- * "Artist · Album" under the title, each a link to its page when it's in the library. One line
- * that's cut short at its end, so a long line loses the album's name before the artist's.
- */
-internal fun byline(
-    heading: TrackHeading,
-    separator: Color,
-    pressed: Color,
-    onArtist: (Long) -> Unit,
-    onAlbum: (Long) -> Unit,
-): AnnotatedString = buildAnnotatedString {
-    val styles = TextLinkStyles(pressedStyle = SpanStyle(background = pressed))
-    fun part(text: String, id: Long?, open: (Long) -> Unit) {
-        if (id == null) append(text) else withLink(LinkAnnotation.Clickable(text, styles) { open(id) }) { append(text) }
-    }
-    if (heading.artist.isNotEmpty()) part(heading.artist, heading.artistId, onArtist)
-    if (heading.artist.isNotEmpty() && heading.album.isNotEmpty()) withStyle(SpanStyle(color = separator)) { append(" · ") }
-    if (heading.album.isNotEmpty()) part(heading.album, heading.albumId, onAlbum)
-}
-
 /** How strongly the page color covers the backdrop while lyrics show, and blur in wide mode. */
 private const val LYRICS_SCRIM = 0.84f
 private val LYRICS_BLUR = 40.dp
@@ -813,7 +759,6 @@ private val SKIP_WIDTH = 72.dp
 private val PLAY_WIDTH = 120.dp
 private val PLAY_WIDTH_PAUSED = 104.dp
 private val TRANSPORT_WIDTH = SKIP_WIDTH * 2 + PLAY_WIDTH + 16.dp
-private val MODE_BUTTON = 48.dp
 
 /** Card geometry, outline, shadow, and ambient backdrop constants. */
 private val CARD_INSET = 24.dp
@@ -825,194 +770,4 @@ private const val SHADOW_DARKEN = 0.45f
 private const val CARD_VEIL_TOP = 0.24f
 private val VEIL_HEIGHT = 120.dp
 private const val VEIL_TINT = 0.25f
-private val CARD_BLUR = 90.dp
-private const val DRIFT_MS = 22_000
 
-private val CARD_SATURATION = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(ArtEdges.CARD_SATURATION_FACTOR) })
-
-/**
- * Shuffle or repeat: a plain icon when off, and on, Material's selected-state pair
- * (secondaryContainer / onSecondaryContainer) from the album's scheme, as a navigation bar's active tab.
- */
-@Composable
-private fun ModeButton(icon: Int, label: String, on: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val c = MaterialTheme.colorScheme
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val corner by animateDpAsState(
-        when {
-            pressed -> 12.dp
-            on -> 16.dp
-            else -> 24.dp
-        },
-        Motion.component(),
-        label = "mode-corner",
-    )
-    val containerColor by animateColorAsState(if (on) c.secondaryContainer else Color.Transparent, Motion.fade(), label = "mode-bg")
-    val contentColor by animateColorAsState(if (on) c.onSecondaryContainer else c.onSurfaceVariant, Motion.fade(), label = "mode-fg")
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(corner),
-        color = containerColor,
-        contentColor = contentColor,
-        interactionSource = source,
-        modifier = Modifier.size(MODE_BUTTON),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), contentDescription = label)
-        }
-    }
-}
-
-/**
- * Previous / next transport button: a filled tonal button (secondaryContainer / onSecondaryContainer
- * from the album's scheme), Material's default for a medium-emphasis action.
- */
-@Composable
-private fun SkipButton(
-    icon: Int,
-    label: String,
-    enabled: Boolean,
-    width: Dp,
-    pressed: Boolean,
-    source: MutableInteractionSource,
-    onClick: () -> Unit,
-) {
-    val c = MaterialTheme.colorScheme
-    val corner by animateDpAsState(if (pressed) 16.dp else 26.dp, Motion.component(), label = "skip-corner")
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(corner),
-        color = c.secondaryContainer,
-        contentColor = c.onSecondaryContainer,
-        interactionSource = source,
-        modifier = Modifier.size(width, 76.dp),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), contentDescription = label, modifier = Modifier.size(32.dp))
-        }
-    }
-}
-
-private fun GraphicsLayerScope.blurBy(radius: Dp) {
-    val r = radius.toPx()
-    renderEffect = BlurEffect(r, r, TileMode.Clamp)
-}
-
-/**
- * Full-screen ambient backdrop for [look]: the cover blurred into a saturated chromatic field,
- * toned toward [surface] as far as the controls' text needs (see ArtEdges.cardToning), and
- * drifting slowly while [drift] is true (unless system animations are off).
- */
-@Composable
-private fun CardBackdrop(look: ArtLook, surface: () -> Color, dark: Boolean, drift: Boolean, alpha: () -> Float) {
-    val image = look.image ?: return
-    val edges = look.edges ?: return
-    // 0 to 2 and round again: out over one sweep, back over the next. Held where it is while paused.
-    val phase = remember { Animatable(0f) }
-    LaunchedEffect(drift) {
-        val motionScale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
-        if (!drift || motionScale == 0f) return@LaunchedEffect
-        while (true) {
-            if (phase.value >= 2f) phase.snapTo(phase.value - 2f)
-            val end = floor(phase.value) + 1f
-            phase.animateTo(end, tween(((end - phase.value) * DRIFT_MS).roundToInt().coerceAtLeast(1), easing = LinearEasing))
-        }
-    }
-    Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha() }) {
-        // The blur sits in its own static composable under the moving layer, clipped to page bounds
-        // so the scaled/rotated layer never overdraws outside the viewport or re-blurs on crossfades.
-        Box(Modifier.fillMaxSize().clipToBounds()) {
-            Box(
-                Modifier.fillMaxSize().graphicsLayer {
-                    val p = phase.value
-                    val sweep = if (p <= 1f) p else 2f - p
-                    val k = sweep * sweep * (3 - 2 * sweep)
-                    val scale = 1.08f + 0.14f * k
-                    scaleX = scale
-                    scaleY = scale
-                    rotationZ = 3f * k
-                    translationX = -10.dp.toPx() * k
-                    translationY = 14.dp.toPx() * k
-                    transformOrigin = TransformOrigin(0.5f, 0.4f)
-                },
-            ) {
-                StaticCardBlur(image)
-            }
-        }
-        val toning = edges.cardToning(dark)
-        Spacer(
-            Modifier.fillMaxSize().drawBehind {
-                val s = surface()
-                drawRect(s.copy(alpha = toning))
-                val mid = size.height / 2
-                val rampEnd = mid + (size.height - mid) * 0.45f
-                drawRect(
-                    Brush.verticalGradient(0f to s.copy(alpha = 0f), 1f to s.copy(alpha = 0.34f), startY = mid, endY = rampEnd),
-                    topLeft = Offset(0f, mid), size = Size(size.width, (rampEnd - mid).coerceAtLeast(0f)),
-                )
-                val rest = (size.height - rampEnd).coerceAtLeast(0f)
-                if (rest > 0f) drawRect(s.copy(alpha = 0.34f), topLeft = Offset(0f, rampEnd), size = Size(size.width, rest))
-            },
-        )
-    }
-}
-
-/** Isolated so [CardBackdrop]'s animating [surface] and drift never recompose or re-blur the cover. */
-@Composable
-private fun StaticCardBlur(image: ImageBitmap) {
-    Spacer(
-        Modifier.fillMaxSize().graphicsLayer { blurBy(CARD_BLUR) }.drawBehind {
-            val s = minOf(image.width, image.height)
-            val side = size.height.roundToInt()
-            drawImage(
-                image, IntOffset((image.width - s) / 2, (image.height - s) / 2), IntSize(s, s),
-                IntOffset(((size.width - side) / 2).roundToInt(), 0), IntSize(side, side),
-                colorFilter = CARD_SATURATION,
-            )
-        },
-    )
-}
-
-/**
- * The seek bar and its times. The position changes ten times a second: the bar reads it while
- * drawing, and the elapsed time only recomposes this when the second it shows changes.
- */
-@Composable
-private fun SeekSection(
-    player: Player,
-    progress: ProgressStateWithTickInterval,
-    metadataDurationMs: Long?,
-    playing: Boolean,
-    onScrubbing: (Boolean) -> Unit,
-    timeColor: Color,
-) {
-    val duration = progress.durationMs.takeIf { it > 0 } ?: metadataDurationMs ?: 0L
-    var scrub by remember { mutableStateOf<Float?>(null) }
-    val currentDuration by rememberUpdatedState(duration)
-    val elapsed by remember(progress) {
-        derivedStateOf { trackLength(scrub?.let { (it * currentDuration).toLong() } ?: progress.currentPositionMs) }
-    }
-    Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp)) {
-        WavySeekBar(
-            progress = { if (duration > 0) progress.currentPositionMs.toFloat() / duration else 0f },
-            playing = playing,
-            onSeek = { player.seekTo((it * duration).toLong()) },
-            onScrub = { scrub = it },
-            onTouch = onScrubbing,
-            valueText = stringResource(R.string.position_of_duration, elapsed, trackLength(duration)),
-        )
-        val elapsedColor by animateColorAsState(
-            if (scrub != null) MaterialTheme.colorScheme.primary else timeColor,
-            Motion.fade(),
-            label = "elapsed-color",
-        )
-        val timeStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, fontFeatureSettings = "tnum")
-        Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(elapsed, style = timeStyle, color = elapsedColor)
-            Text(trackLength(duration), style = timeStyle, color = timeColor)
-        }
-    }
-}
