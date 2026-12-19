@@ -15,6 +15,7 @@ Features
 • Gapless playback, and optional crossfade
 • Optional volume normalization, using ReplayGain tags when your files have them
 • Sleep timer
+• Back up your likes, playlists, listening history and settings to a file, and restore them on a new phone
 • Android Auto, with voice search
 • A home screen widget
 • Layouts for tablets, foldables and landscape
