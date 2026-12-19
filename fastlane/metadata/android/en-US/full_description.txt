@@ -8,12 +8,15 @@ Features
 • Playlists, liked songs, and Recently added and Recently played
 • Import playlists from .m3u files and export them as .m3u8
 • A queue you can reorder, with Play next and Add to queue
+• Swipe a song right to like it, or left to add it to the queue
+• Your listening: minutes, top artists, songs and albums by week, month, year or all time, plus a yearly Recap you can share. It all stays on your phone
 • Synced lyrics, from the song file, local .lrc files or looked up on LRCLIB
 • Open with Refrain: play audio files directly from your Files app or downloads
 • Gapless playback, and optional crossfade
 • Optional volume normalization, using ReplayGain tags when your files have them
 • Sleep timer
-• Android Auto
+• Android Auto, with voice search
+• A home screen widget
 • Layouts for tablets, foldables and landscape
 • Light and dark theme, dynamic color and a themed icon
 
