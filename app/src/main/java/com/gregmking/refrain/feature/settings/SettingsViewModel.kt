@@ -5,8 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gregmking.refrain.core.design.ThemeMode
 import com.gregmking.refrain.feature.lyrics.LyricsFolder
+import com.gregmking.refrain.library.Backup
+import com.gregmking.refrain.library.BackupContents
 import com.gregmking.refrain.library.LibraryRepository
 import com.gregmking.refrain.library.ListeningHistory
+import com.gregmking.refrain.library.RestoreResult
 import com.gregmking.refrain.library.db.FolderEntity
 import com.gregmking.refrain.library.db.LibraryStats
 import com.gregmking.refrain.library.scan.ScanState
@@ -27,7 +30,21 @@ class SettingsViewModel @Inject constructor(
     private val playback: PlayerConnection,
     private val lyricsFolder: LyricsFolder,
     private val history: ListeningHistory,
+    private val backup: Backup,
 ) : ViewModel() {
+    /** Saves the backup to [uri]; [then] gets what it holds, or null on failure. */
+    fun backUp(uri: Uri, then: (BackupContents?) -> Unit) = viewModelScope.launch { then(backup.export(uri)) }
+
+    /**
+     * Restores the backup in [uri], switching folders as the file had them (which rescans);
+     * [then] gets what was added, or null if it isn't a backup file.
+     */
+    fun restore(uri: Uri, then: (RestoreResult?) -> Unit) = viewModelScope.launch {
+        val result = backup.import(uri)
+        result?.folderChanges?.forEach { library.setFolderEnabled(it.path, it.enabled) }
+        then(result)
+    }
+
     /** Saves the listening history to [uri]; [then] gets how many listens, or null on failure. */
     fun exportHistory(uri: Uri, then: (Int?) -> Unit) = viewModelScope.launch { then(history.export(uri)) }
 

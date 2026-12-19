@@ -49,21 +49,24 @@ object HistoryFile {
             w.name("format").value(FORMAT)
             w.name("version").value(VERSION.toLong())
             w.name("plays").beginArray()
-            for (e in entries) {
-                w.beginObject()
-                w.name("playedAt").value(e.playedAt)
-                e.msPlayed?.let { w.name("msPlayed").value(it) }
-                e.title?.let { w.name("title").value(it) }
-                e.artist?.let { w.name("artist").value(it) }
-                e.albumArtist?.let { w.name("albumArtist").value(it) }
-                e.album?.let { w.name("album").value(it) }
-                e.durationMs?.let { w.name("durationMs").value(it) }
-                e.path?.let { w.name("path").value(it) }
-                w.endObject()
-            }
+            for (e in entries) writeEntry(w, e)
             w.endArray()
             w.endObject()
         }
+    }
+
+    /** One listen as an object; the backup file holds them the same way. */
+    internal fun writeEntry(w: JsonWriter, e: HistoryEntry) {
+        w.beginObject()
+        w.name("playedAt").value(e.playedAt)
+        e.msPlayed?.let { w.name("msPlayed").value(it) }
+        e.title?.let { w.name("title").value(it) }
+        e.artist?.let { w.name("artist").value(it) }
+        e.albumArtist?.let { w.name("albumArtist").value(it) }
+        e.album?.let { w.name("album").value(it) }
+        e.durationMs?.let { w.name("durationMs").value(it) }
+        e.path?.let { w.name("path").value(it) }
+        w.endObject()
     }
 
     /** The listens in [input]; throws if it isn't a history file of a version this app reads. */
@@ -90,7 +93,7 @@ object HistoryFile {
     }
 
     /** A listen, or null for one without a time, which can't be placed. */
-    private fun readEntry(r: JsonReader): HistoryEntry? {
+    internal fun readEntry(r: JsonReader): HistoryEntry? {
         var playedAt: Long? = null
         var msPlayed: Long? = null
         var title: String? = null
@@ -188,10 +191,20 @@ internal class SongMatcher(songs: List<SongEntity>) {
         for (s in songs) putIfAbsent(names(s.title, s.artist, s.album), s.id)
     }
 
-    operator fun invoke(e: HistoryEntry): Long {
-        e.path?.let(byPath::get)?.let { return it }
-        val names = names(e.title.orEmpty(), e.artist.orEmpty(), e.album.orEmpty())
-        return byNames[names] ?: -(names.hashCode().toLong() and 0x7fffffffL) - 1
+    operator fun invoke(e: HistoryEntry): Long = invoke(e.path, e.title, e.artist, e.album)
+
+    /**
+     * The song at [path] (SongKeys.path), else the one with these names. A song that isn't here
+     * is named by its names, or by its path when it has none (a like of a song that was already
+     * gone when the backup was made), so two such songs don't share an id.
+     */
+    operator fun invoke(path: String?, title: String?, artist: String?, album: String?): Long {
+        path?.let(byPath::get)?.let { return it }
+        val names = names(title.orEmpty(), artist.orEmpty(), album.orEmpty())
+        byNames[names]?.let { return it }
+        val nameless = title.isNullOrBlank() && artist.isNullOrBlank() && album.isNullOrBlank()
+        val key = if (nameless && path != null) path else names
+        return -(key.hashCode().toLong() and 0x7fffffffL) - 1
     }
 
     private fun names(title: String, artist: String, album: String) =

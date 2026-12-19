@@ -6,6 +6,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Upsert
@@ -84,6 +85,21 @@ data class PlaylistSongEntity(
     val playlistId: Long,
     val position: Int,
     val songId: Long,
+)
+
+/**
+ * A like or a playlist place as a backup file holds it: the song's names, when it's in the
+ * library, and where its file is, when that's known. [at] is when it was liked, or the place in
+ * the playlist; [listId] is the playlist, 0 for a like.
+ */
+data class BackupSongRow(
+    val listId: Long,
+    val at: Long,
+    val title: String?,
+    val artist: String?,
+    val album: String?,
+    val durationMs: Long?,
+    val path: String?,
 )
 
 /** A playlist with what its row needs: songs still in the library, and the first one's album for art. */
@@ -194,6 +210,32 @@ interface UserDataDao {
 
     @Query("DELETE FROM playlist_song WHERE playlistId = :id")
     suspend fun clearPlaylist(id: Long)
+
+    // Backup
+    @Query(
+        """SELECT 0 AS listId, l.likedAt AS at, s.title, s.artist, s.album, s.durationMs, k.pathKey AS path
+           FROM liked l LEFT JOIN song s ON s.id = l.songId LEFT JOIN song_key k ON k.songId = l.songId
+           ORDER BY l.likedAt""",
+    )
+    suspend fun likesForBackup(): List<BackupSongRow>
+
+    @Query(
+        """SELECT ps.playlistId AS listId, ps.position AS at, s.title, s.artist, s.album, s.durationMs, k.pathKey AS path
+           FROM playlist_song ps LEFT JOIN song s ON s.id = ps.songId LEFT JOIN song_key k ON k.songId = ps.songId
+           ORDER BY ps.playlistId, ps.position""",
+    )
+    suspend fun playlistSongsForBackup(): List<BackupSongRow>
+
+    @Query("SELECT * FROM playlist ORDER BY createdAt")
+    suspend fun allPlaylists(): List<PlaylistEntity>
+
+    @Query("SELECT songId FROM liked")
+    suspend fun likedIds(): List<Long>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun likeIfNew(likes: List<LikedEntity>): List<Long>
+
+    /** Keys for songs a backup named that aren't here yet; never replaces a key the library wrote. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun addKeys(keys: List<SongKeyEntity>)
 
     // Following songs to new ids
     @Upsert suspend fun upsertKeys(keys: List<SongKeyEntity>)

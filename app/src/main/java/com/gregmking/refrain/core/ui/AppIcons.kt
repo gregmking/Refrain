@@ -27,6 +27,8 @@ object AppIcons {
     @DrawableRes val Add = R.drawable.ic_add
     @DrawableRes val FileOpen = R.drawable.ic_file_open
     @DrawableRes val Download = R.drawable.ic_download
+    @DrawableRes val Save = R.drawable.ic_save
+    @DrawableRes val Restore = R.drawable.ic_settings_backup_restore
     @DrawableRes val Share = R.drawable.ic_share
     @DrawableRes val Delete = R.drawable.ic_delete
     @DrawableRes val Bedtime = R.drawable.ic_bedtime

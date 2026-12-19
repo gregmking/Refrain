@@ -140,6 +140,33 @@ class SettingsRepository @Inject constructor(
         }
     }
 
+    /**
+     * The user's choices, by their key's name, for a backup file: everything in [store] this
+     * version knows. Booleans, numbers and text only.
+     */
+    suspend fun choices(): Map<String, Any> {
+        val prefs = store.data.first()
+        return buildMap {
+            for (key in BOOLEAN_CHOICES) prefs[key]?.let { put(key.name, it) }
+            for (key in INT_CHOICES) prefs[key]?.let { put(key.name, it) }
+            for (key in STRING_CHOICES) prefs[key]?.let { put(key.name, it) }
+        }
+    }
+
+    /**
+     * Puts back choices from a backup file. Only the keys this version knows, with a value of the
+     * right kind, are taken; the rest of [values] is left alone, and a setting the file doesn't
+     * name keeps its value here.
+     */
+    suspend fun restoreChoices(values: Map<String, Any?>) {
+        store.edit { prefs ->
+            for (key in BOOLEAN_CHOICES) (values[key.name] as? Boolean)?.let { prefs[key] = it }
+            for (key in INT_CHOICES) (values[key.name] as? Number)?.let { prefs[key] = it.toInt() }
+            for (key in STRING_CHOICES) (values[key.name] as? String)?.let { prefs[key] = it }
+            prefs[CROSSFADE]?.let { prefs[CROSSFADE] = it.coerceIn(0, MAX_CROSSFADE_SECONDS) }
+        }
+    }
+
     companion object {
         /**
          * Moves the keys that now live in the device store out of [settings], where earlier
@@ -179,6 +206,11 @@ class SettingsRepository @Inject constructor(
         private val ARTIST_SORT = stringPreferencesKey("sort_artists")
         private val ALBUM_SORT = stringPreferencesKey("sort_albums")
         private val SONG_SORT = stringPreferencesKey("sort_songs")
+
+        /** What a backup file carries: every key of [store]. A new setting must be added here too. */
+        private val BOOLEAN_CHOICES = listOf(ALBUMS_GRID, MATCH_COVER_BRIGHTNESS, NORMALIZE, LYRICS_ONLINE)
+        private val INT_CHOICES = listOf(REPEAT_MODE, CROSSFADE)
+        private val STRING_CHOICES = listOf(THEME, ARTIST_SORT, ALBUM_SORT, SONG_SORT)
 
         /** Kept in [device]: true of this phone only. */
         private val DEVICE_KEYS: Set<Preferences.Key<*>> =
