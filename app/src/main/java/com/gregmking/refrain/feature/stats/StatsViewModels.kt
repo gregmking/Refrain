@@ -21,7 +21,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import java.io.File
@@ -70,8 +69,9 @@ class StatsViewModel @Inject constructor(
         }
         .state(null)
 
-    val recapYears: StateFlow<List<Int>> = stats.firstPlay
-        .map { recapYears(it, LocalDate.now(), ZoneId.systemDefault()) }
+    val recapYears: StateFlow<List<Int>> = combine(stats.firstPlay, today()) { first, today ->
+        recapYears(first, today, ZoneId.systemDefault())
+    }
         .state(emptyList())
 
     fun play(song: TopSong) = playback.playTop(song)
@@ -96,10 +96,9 @@ class ListeningRowViewModel @Inject constructor(stats: ListeningStats) : ViewMod
         data object Nothing : Line
     }
 
-    val line: StateFlow<Line?> = combine(stats.changes, stats.firstPlay) { _, first -> first }
-        .mapLatest { first ->
+    val line: StateFlow<Line?> = combine(stats.changes, stats.firstPlay, today()) { _, first, today -> first to today }
+        .mapLatest { (first, today) ->
             val zone = ZoneId.systemDefault()
-            val today = LocalDate.now(zone)
             val years = recapYears(first, today, zone)
             when {
                 first == null -> Line.Nothing
