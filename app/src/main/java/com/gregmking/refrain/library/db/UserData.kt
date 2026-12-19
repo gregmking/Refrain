@@ -232,6 +232,9 @@ interface UserDataDao {
     @Query("SELECT songId FROM liked")
     suspend fun likedIds(): List<Long>
 
+    @Query("SELECT * FROM song_key")
+    suspend fun allKeys(): List<SongKeyEntity>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun likeIfNew(likes: List<LikedEntity>): List<Long>
 
     /** Keys for songs a backup named that aren't here yet; never replaces a key the library wrote. */

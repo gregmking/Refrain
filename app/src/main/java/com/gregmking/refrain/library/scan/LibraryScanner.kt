@@ -43,6 +43,7 @@ class LibraryScanner @Inject constructor(
     private val source: MediaStoreSource,
     private val tags: TagReader,
     private val art: ArtworkStore,
+    private val pendingFolders: PendingFolderChoices,
 ) {
     private val _state = MutableStateFlow<ScanState>(ScanState.Idle)
     val state: StateFlow<ScanState> = _state.asStateFlow()
@@ -125,16 +126,24 @@ class LibraryScanner @Inject constructor(
      * In one transaction, so a folder the user switches on or off while a scan runs keeps that
      * choice: the switch lands either before this reads the folders or after it writes them.
      */
-    private suspend fun updateFolders(rows: List<AudioRow>): Set<String> = db.withTransaction {
-        val counts = rows.groupingBy { FolderRules.folderKey(it.relativePath) }.eachCount()
-        val known = db.folders().getAll().associateBy { it.path }
-        val folders = counts.map { (path, count) ->
-            FolderEntity(path, known[path]?.enabled ?: FolderRules.enabledByDefault(path), count)
+    private suspend fun updateFolders(rows: List<AudioRow>): Set<String> {
+        val pending = pendingFolders.pendingFolders()
+        val taken = HashSet<String>()
+        val enabled = db.withTransaction {
+            val counts = rows.groupingBy { FolderRules.folderKey(it.relativePath) }.eachCount()
+            val known = db.folders().getAll().associateBy { it.path }
+            val folders = counts.map { (path, count) ->
+                // A folder new to this phone takes the switch a restored backup had for it.
+                val on = known[path]?.enabled ?: pending[path]?.also { taken.add(path) } ?: FolderRules.enabledByDefault(path)
+                FolderEntity(path, on, count)
+            }
+            // Only real changes, so Settings › Music folders isn't re-queried on every scan.
+            db.folders().upsertAll(folders.filter { known[it.path] != it })
+            if (known.keys.any { it !in counts }) db.folders().deleteAllExcept(folders.map { it.path })
+            folders.filter { it.enabled }.mapTo(HashSet()) { it.path }
         }
-        // Only real changes, so Settings › Music folders isn't re-queried on every scan.
-        db.folders().upsertAll(folders.filter { known[it.path] != it })
-        if (known.keys.any { it !in counts }) db.folders().deleteAllExcept(folders.map { it.path })
-        folders.filter { it.enabled }.mapTo(HashSet()) { it.path }
+        if (taken.isNotEmpty()) pendingFolders.forgetPendingFolders(taken)
+        return enabled
     }
 
     private suspend fun readTags(rows: List<AudioRow>): List<SongEntity> = coroutineScope {

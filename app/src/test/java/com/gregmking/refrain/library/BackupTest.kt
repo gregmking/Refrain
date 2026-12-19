@@ -145,5 +145,32 @@ class BackupTest {
             emptyList(), emptyList(), emptyList(),
         )
         assertEquals(listOf(FolderChoice("Podcasts", false)), phone.backup.restore(file).folderChanges)
+        // A folder that isn't on this phone yet keeps its switch for the scan that finds it.
+        assertEquals(mapOf("Elsewhere" to false), phone.settings.pendingFolders())
+        phone.settings.forgetPendingFolders(setOf("Elsewhere"))
+        assertEquals(emptyMap<String, Boolean>(), phone.settings.pendingFolders())
+    }
+
+    @Test fun aRepeatModeThePlayerDoesntKnowIsDropped() = runBlocking {
+        val phone = Phone("phone")
+        phone.settings.setRepeatMode(2)
+        phone.backup.restore(BackupContents(0, mapOf("repeat_mode" to 3L, "crossfade_seconds" to 99L), emptyList(), emptyList(), emptyList(), emptyList()))
+        assertEquals(0, phone.settings.repeatMode.first())
+        assertEquals(12, phone.settings.crossfadeSeconds.first())
+        phone.backup.restore(BackupContents(0, mapOf("repeat_mode" to 1L), emptyList(), emptyList(), emptyList(), emptyList()))
+        assertEquals(1, phone.settings.repeatMode.first())
+    }
+
+    @Test fun restoringOnThePhoneThatMadeIt_addsNothing_evenForSongsThatAreGoneForNow() = runBlocking {
+        val phone = Phone("phone")
+        phone.scan(song(1, "a.flac", "Lanternlight"), song(2, "b.flac", "Moth"))
+        phone.db.userData().like(LikedEntity(2, 200))
+        val evening = phone.db.userData().insertPlaylist(com.gregmking.refrain.library.db.PlaylistEntity(name = "Evening", createdAt = 10, updatedAt = 20))
+        phone.db.userData().insertPlaylistSongs(listOf(1L, 2L).mapIndexed { i, id -> com.gregmking.refrain.library.db.PlaylistSongEntity(evening, i, id) })
+        // Moth's folder is switched off: it leaves the library, but its key stays.
+        phone.db.songs().deleteByIds(listOf(2L))
+        val file = roundTrip(phone.backup.collect())
+        assertEquals(RestoreResult(0, 0, 0, settings = false, folderChanges = emptyList()), phone.backup.restore(file))
+        assertEquals(1, phone.db.userData().allPlaylists().size)
     }
 }

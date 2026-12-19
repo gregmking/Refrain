@@ -251,7 +251,8 @@ object BackupFile {
 
 /**
  * What a restore added. [folderChanges] are the file's folder switches that differ here, for the
- * caller to apply through LibraryRepository, which rescans.
+ * caller to apply through LibraryRepository, which rescans. Switches for folders that aren't on
+ * this phone yet are kept for the scan that finds them (PendingFolderChoices).
  */
 data class RestoreResult(
     val likes: Int,
@@ -327,11 +328,16 @@ class Backup @Inject constructor(
     internal suspend fun restore(b: BackupContents): RestoreResult {
         val result = db.withTransaction {
             val match = SongMatcher(db.songs().getAll())
+            // Songs that are gone for now but still known here (a folder switched off, a card
+            // out), so restoring on the phone that made the file finds them under their own ids.
+            val known = HashMap<String, Long>().apply { for (k in dao.allKeys()) putIfAbsent(k.pathKey, k.songId) }
             val keys = HashMap<Long, SongKeyEntity>()
             fun idOf(s: SongRef): Long {
-                val id = match(s.path, s.title, s.artist, s.album)
-                if (id < 0 && s.path != null) keys.getOrPut(id) { keyOf(id, s) }
-                return id
+                val found = match(s.path, s.title, s.artist, s.album)
+                if (found >= 0 || s.path == null) return found
+                known[s.path]?.let { return it }
+                keys.getOrPut(found) { keyOf(found, s) }
+                return found
             }
 
             val liked = dao.likedIds().toHashSet()
@@ -359,6 +365,8 @@ class Backup @Inject constructor(
             RestoreResult(likes.size, playlists, plays, settings = b.settings.isNotEmpty(), folderChanges)
         }
         if (b.settings.isNotEmpty()) settings.restoreChoices(b.settings)
+        val here = db.folders().getAll().mapTo(HashSet()) { it.path }
+        settings.addPendingFolders(b.folders.filter { it.path !in here }.associate { it.path to it.enabled })
         return result
     }
 

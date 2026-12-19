@@ -8,9 +8,11 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.gregmking.refrain.core.design.ThemeMode
 import com.gregmking.refrain.di.DeviceState
 import com.gregmking.refrain.library.model.AlbumSort
+import com.gregmking.refrain.library.scan.PendingFolderChoices
 import com.gregmking.refrain.library.model.ArtistSort
 import com.gregmking.refrain.library.model.SongSort
 import kotlinx.coroutines.flow.Flow
@@ -37,7 +39,30 @@ const val MAX_CROSSFADE_SECONDS = 12
 class SettingsRepository @Inject constructor(
     private val store: DataStore<Preferences>,
     @param:DeviceState private val device: DataStore<Preferences>,
-) {
+) : PendingFolderChoices {
+    /** Keeps restored folder switches for folders not on this phone yet; see [PendingFolderChoices]. */
+    suspend fun addPendingFolders(choices: Map<String, Boolean>) {
+        if (choices.isEmpty()) return
+        device.edit { prefs ->
+            val on = prefs[PENDING_FOLDERS_ON].orEmpty() - choices.keys + choices.filterValues { it }.keys
+            val off = prefs[PENDING_FOLDERS_OFF].orEmpty() - choices.keys + choices.filterValues { !it }.keys
+            prefs[PENDING_FOLDERS_ON] = on
+            prefs[PENDING_FOLDERS_OFF] = off
+        }
+    }
+
+    override suspend fun pendingFolders(): Map<String, Boolean> {
+        val prefs = device.data.first()
+        return prefs[PENDING_FOLDERS_OFF].orEmpty().associateWith { false } + prefs[PENDING_FOLDERS_ON].orEmpty().associateWith { true }
+    }
+
+    override suspend fun forgetPendingFolders(paths: Set<String>) {
+        device.edit { prefs ->
+            prefs[PENDING_FOLDERS_ON] = prefs[PENDING_FOLDERS_ON].orEmpty() - paths
+            prefs[PENDING_FOLDERS_OFF] = prefs[PENDING_FOLDERS_OFF].orEmpty() - paths
+        }
+    }
+
 
     /** Epoch millis of the last completed scan, or null if never. */
     val lastSyncedAt: Flow<Long?> = device.data.map { it[LAST_SYNCED] }.distinctUntilChanged()
@@ -161,9 +186,13 @@ class SettingsRepository @Inject constructor(
     suspend fun restoreChoices(values: Map<String, Any?>) {
         store.edit { prefs ->
             for (key in BOOLEAN_CHOICES) (values[key.name] as? Boolean)?.let { prefs[key] = it }
-            for (key in INT_CHOICES) (values[key.name] as? Number)?.let { prefs[key] = it.toInt() }
+            for (key in INT_CHOICES) (values[key.name] as? Number)?.toLong()?.let { n ->
+                if (n in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()) prefs[key] = n.toInt()
+            }
             for (key in STRING_CHOICES) (values[key.name] as? String)?.let { prefs[key] = it }
             prefs[CROSSFADE]?.let { prefs[CROSSFADE] = it.coerceIn(0, MAX_CROSSFADE_SECONDS) }
+            // Player.REPEAT_MODE_OFF, ONE or ALL; the player throws on anything else.
+            if (prefs[REPEAT_MODE]?.let { it in 0..2 } == false) prefs.remove(REPEAT_MODE)
         }
     }
 
@@ -206,6 +235,8 @@ class SettingsRepository @Inject constructor(
         private val ARTIST_SORT = stringPreferencesKey("sort_artists")
         private val ALBUM_SORT = stringPreferencesKey("sort_albums")
         private val SONG_SORT = stringPreferencesKey("sort_songs")
+        private val PENDING_FOLDERS_ON = stringSetPreferencesKey("pending_folders_on")
+        private val PENDING_FOLDERS_OFF = stringSetPreferencesKey("pending_folders_off")
 
         /** What a backup file carries: every key of [store]. A new setting must be added here too. */
         private val BOOLEAN_CHOICES = listOf(ALBUMS_GRID, MATCH_COVER_BRIGHTNESS, NORMALIZE, LYRICS_ONLINE)
