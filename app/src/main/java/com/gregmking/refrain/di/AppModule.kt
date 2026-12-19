@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
 import com.gregmking.refrain.library.db.RefrainDatabase
+import com.gregmking.refrain.library.scan.PendingFolderChoices
 import com.gregmking.refrain.settings.SettingsRepository
 import dagger.Module
 import dagger.Provides
@@ -50,6 +51,9 @@ object AppModule {
             .addMigrations(*RefrainDatabase.MIGRATIONS)
             .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
             .build()
+
+    @Provides
+    fun pendingFolderChoices(settings: SettingsRepository): PendingFolderChoices = settings
 
     @Provides @Singleton
     fun dataStore(@ApplicationContext context: Context): DataStore<Preferences> =

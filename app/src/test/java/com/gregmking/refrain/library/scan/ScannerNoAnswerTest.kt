@@ -71,7 +71,7 @@ class ScannerNoAnswerTest {
             ),
         )
         val resolver = context.contentResolver
-        val scanner = LibraryScanner(db, MediaStoreSource(resolver), TagReader(context), ArtworkStore(context, resolver))
+        val scanner = LibraryScanner(db, MediaStoreSource(resolver), TagReader(context), ArtworkStore(context, resolver), PendingFolderChoices.None)
         val failed = runCatching { scanner.scan() }.exceptionOrNull()
         assertTrue(failed is IOException)
         assertEquals(1, db.songs().count())

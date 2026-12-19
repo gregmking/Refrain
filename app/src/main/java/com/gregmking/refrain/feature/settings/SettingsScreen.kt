@@ -103,6 +103,7 @@ import com.gregmking.refrain.core.ui.segmentShape
 import com.gregmking.refrain.core.ui.segmentedColors
 import com.gregmking.refrain.feature.actions.LocalSnackbars
 import com.gregmking.refrain.feature.lyrics.LyricsFolder
+import com.gregmking.refrain.library.BackupFile
 import com.gregmking.refrain.library.HistoryFile
 import com.gregmking.refrain.library.scan.ScanState
 import com.gregmking.refrain.playback.Equalizer
@@ -134,7 +135,7 @@ private fun feedbackUrl(): String {
 /** Whole hours, rounding to the nearest. */
 private fun hours(ms: Long) = ((ms + 1_800_000) / 3_600_000).toInt()
 
-/** Settings: Library, Listening history, Appearance, Playback, About. */
+/** Settings: Library, Backup, Listening history, Appearance, Playback, About. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsScreen(
@@ -191,6 +192,37 @@ fun SettingsScreen(
         }
     }
 
+    // "120 likes · 4 playlists · 3,402 listens", leaving out what there's none of.
+    fun parts(likes: Int, playlists: Int, plays: Int) = listOf(
+        R.plurals.backup_likes to likes, R.plurals.backup_playlists to playlists, R.plurals.backup_listens to plays,
+    ).filter { it.second > 0 }.joinToString(" · ") { (id, n) -> resources.getQuantityString(id, n, formatNumber(n)) }
+    val backUp = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BackupFile.MIME)) { uri ->
+        if (uri != null) vm.backUp(uri) { b ->
+            val what = b?.let { parts(it.likes.size, it.playlists.size, it.plays.size) }
+            tell(
+                when {
+                    b == null -> resources.getString(R.string.back_up_failed)
+                    what.isNullOrEmpty() -> resources.getString(R.string.backed_up_settings)
+                    else -> resources.getString(R.string.backed_up, what)
+                },
+            )
+        }
+    }
+    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.restore(uri) { r ->
+            val what = r?.let { parts(it.likes, it.playlists, it.plays) }
+            if (r != null && (!what.isNullOrEmpty() || r.settings)) haptics.confirm()
+            tell(
+                when {
+                    r == null -> resources.getString(R.string.restore_failed)
+                    !what.isNullOrEmpty() -> resources.getString(R.string.restored, what)
+                    r.settings -> resources.getString(R.string.restored_settings_only)
+                    else -> resources.getString(R.string.restore_nothing_new)
+                },
+            )
+        }
+    }
+
     SubScreen(stringResource(R.string.settings), onBack) {
         group(R.string.settings_library)
         item {
@@ -237,6 +269,30 @@ fun SettingsScreen(
                 index = 2, count = 3,
                 onClick = { if (!scanning) { haptics.press(); vm.rescan() } },
                 trailing = { if (scanning) LoadingIndicator(Modifier.size(36.dp)) },
+            )
+        }
+
+        group(R.string.backup)
+        item {
+            SettingRow(
+                icon = AppIcons.Save, title = stringResource(R.string.back_up),
+                subtitle = stringResource(R.string.back_up_summary),
+                index = 0, count = 2,
+                onClick = {
+                    val name = "refrain-backup-${java.time.LocalDate.now()}.json"
+                    try { backUp.launch(name) } catch (_: ActivityNotFoundException) { tell(resources.getString(R.string.back_up_failed)) }
+                },
+            )
+        }
+        item {
+            SettingRow(
+                icon = AppIcons.Restore, title = stringResource(R.string.restore),
+                subtitle = stringResource(R.string.restore_summary),
+                index = 1, count = 2,
+                onClick = {
+                    // Picked files rarely carry a reliable type, so any file can be picked.
+                    try { restore.launch(arrayOf("*/*")) } catch (_: ActivityNotFoundException) { tell(resources.getString(R.string.restore_failed)) }
+                },
             )
         }
 
