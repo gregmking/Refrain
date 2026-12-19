@@ -458,4 +458,32 @@
     <string name="import_history_failed">Couldn\'t read that file. Pick one Refrain exported.</string>
     <string name="export_history_failed">Couldn\'t save the file</string>
     <string name="export_history_nothing">No listens to export yet</string>
+
+    <!-- Settings › Backup. -->
+    <string name="backup">Backup</string>
+    <string name="back_up">Back up to a file</string>
+    <string name="back_up_summary">Likes, playlists, listening history and settings in one file, to keep or to bring to a new phone</string>
+    <string name="restore">Restore from a backup</string>
+    <string name="restore_summary">Add back what a Refrain backup holds. Nothing here is removed.</string>
+    <!-- After a backup is saved; the list is made of backup_likes, backup_playlists and backup_listens, joined by " · ". -->
+    <string name="backed_up">Backed up <xliff:g id="what" example="120 likes · 4 playlists · 3,402 listens">%1$s</xliff:g></string>
+    <!-- After a restore; the list is what was added, as in backed_up. -->
+    <string name="restored">Restored <xliff:g id="what" example="120 likes · 4 playlists · 3,402 listens">%1$s</xliff:g></string>
+    <plurals name="backup_likes">
+        <item quantity="one"><xliff:g id="count" example="1">%1$s</xliff:g> like</item>
+        <item quantity="other"><xliff:g id="count" example="120">%1$s</xliff:g> likes</item>
+    </plurals>
+    <plurals name="backup_playlists">
+        <item quantity="one"><xliff:g id="count" example="1">%1$s</xliff:g> playlist</item>
+        <item quantity="other"><xliff:g id="count" example="4">%1$s</xliff:g> playlists</item>
+    </plurals>
+    <plurals name="backup_listens">
+        <item quantity="one"><xliff:g id="count" example="1">%1$s</xliff:g> listen</item>
+        <item quantity="other"><xliff:g id="count" example="3,402">%1$s</xliff:g> listens</item>
+    </plurals>
+    <string name="backed_up_settings">Backed up your settings</string>
+    <string name="restored_settings_only">Settings restored. Everything else in that backup is already here.</string>
+    <string name="restore_nothing_new">Everything in that backup is already here</string>
+    <string name="back_up_failed">Couldn\'t save the backup</string>
+    <string name="restore_failed">Couldn\'t read that file. Pick a backup Refrain made.</string>
 </resources>
