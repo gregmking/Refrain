@@ -22,8 +22,6 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
-import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
-import androidx.media3.session.CommandButton
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
@@ -34,7 +32,6 @@ import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.gregmking.refrain.MainActivity
-import com.gregmking.refrain.R
 import com.gregmking.refrain.di.ApplicationScope
 import com.gregmking.refrain.library.UserDataRepository
 import com.gregmking.refrain.playback.loudness.AlbumTrack
@@ -43,7 +40,6 @@ import com.gregmking.refrain.playback.loudness.LoudnessStore
 import com.gregmking.refrain.playback.loudness.NormalizationProcessor
 import com.gregmking.refrain.playback.loudness.ReplayGainReader
 import com.gregmking.refrain.playback.widget.RefrainWidget
-import com.gregmking.refrain.playback.widget.WidgetState
 import com.gregmking.refrain.settings.LastSession
 import com.gregmking.refrain.settings.SettingsRepository
 import dagger.hilt.android.AndroidEntryPoint
@@ -59,7 +55,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlin.random.Random
 
@@ -109,16 +104,8 @@ class PlaybackService : MediaLibraryService() {
     /** Songs dropped in a row for being unplayable; past a few, the problem isn't the songs. */
     private var unplayableInARow = 0
 
-    /** Measures upcoming songs while normalization is on; one song at a time, in the background. */
-    private var measuring: Job? = null
-    private val measureDispatcher = Dispatchers.IO.limitedParallelism(1)
-
-    /**
-     * Files whose tags couldn't be read this session, by id and size. Not tried again until the
-     * app restarts, rather than at every song change. (Songs that couldn't be measured are kept
-     * by [LoudnessStore], which leaves them out of an album's loudness.)
-     */
-    private val unreadable = ConcurrentHashMap.newKeySet<String>()
+    /** Measures upcoming songs while normalization is on. */
+    private val measurer by lazy { UpcomingMeasurer(scope, loudness, analyzer, replayGain) }
     private val widgetDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     /** How long the current song has played, and whether that made it a listen yet. */
@@ -263,8 +250,8 @@ class PlaybackService : MediaLibraryService() {
         timeListen()
         saveListen()
         savingQueue?.cancel()
-        val queue = queueSnapshot()
-        val stoppedWidget = currentWidgetState(playing = false)
+        val queue = player.queueSnapshot()
+        val stoppedWidget = player.widgetState(playing = false, likedIds)
         val context = applicationContext
         appScope.launch(Dispatchers.IO) {
             last?.let { settings.setLastSession(it) }
@@ -293,7 +280,7 @@ class PlaybackService : MediaLibraryService() {
         }
         player.setMediaItems(queue.items, start, 0)
         player.playlistMetadata = queue.metadata
-        if (shuffle && player.shuffleModeEnabled) reshuffle() else player.shuffleModeEnabled = shuffle
+        if (shuffle && player.shuffleModeEnabled) player.reshuffle() else player.shuffleModeEnabled = shuffle
         player.prepare()
         player.play()
     }
@@ -351,20 +338,11 @@ class PlaybackService : MediaLibraryService() {
         return Restored(MediaSession.MediaItemsWithStartPosition(plan.items, plan.index, last.positionMs), metadata, plan.order, last.shuffle)
     }
 
-    /** The queue as it stands, for [queueStore]. */
-    private fun queueSnapshot(): SavedQueue? {
-        val count = player.mediaItemCount
-        if (count == 0) return null
-        val ids = (0 until count).mapNotNull { player.getMediaItemAt(it).mediaId.toLongOrNull() }
-        if (ids.size != count) return null
-        return SavedQueue(ids, if (player.shuffleModeEnabled) player.playOrder().toIntArray() else null)
-    }
-
     private fun saveQueueSoon() {
         savingQueue?.cancel()
         savingQueue = scope.launch {
             delay(300)
-            val queue = queueSnapshot() ?: return@launch
+            val queue = player.queueSnapshot() ?: return@launch
             withContext(queueDispatcher) { queueStore.save(queue) }
         }
     }
@@ -384,25 +362,14 @@ class PlaybackService : MediaLibraryService() {
             player.play()
             return
         }
-        if (!player.shuffleModeEnabled) {
-            player.addMediaItems(if (next) player.currentMediaItemIndex + 1 else player.mediaItemCount, items)
-            return
-        }
-        val before = player.playOrder()
-        val start = player.mediaItemCount
-        player.addMediaItems(items)
-        setOrder(QueueOrder.withAdded(before, player.currentMediaItemIndex, start, items.size, next))
+        player.addInPlayOrder(items, next)
     }
 
     /** A new shuffle order, or the saved one when a shuffled session is being restored. */
     private fun shuffleOrRestoreOrder() {
         val saved = pendingOrder
         pendingOrder = null
-        if (saved != null && saved.size == player.mediaItemCount) {
-            player.setShuffleOrder(DefaultShuffleOrder(saved, Random.nextLong()))
-        } else {
-            reshuffle()
-        }
+        player.shuffleOrRestore(saved)
     }
 
     /**
@@ -448,31 +415,6 @@ class PlaybackService : MediaLibraryService() {
         measureUpcoming()
     }
 
-    /** A new shuffle that starts at the current song; see [QueueOrder.shuffledFrom]. */
-    private fun reshuffle() {
-        if (player.mediaItemCount == 0) return
-        setOrder(QueueOrder.shuffledFrom(player.currentMediaItemIndex, player.mediaItemCount))
-    }
-
-    private fun setOrder(order: List<Int>) = player.setShuffleOrder(DefaultShuffleOrder(order.toIntArray(), Random.nextLong()))
-
-    /**
-     * Moves the song at play-order position [from] to [to]. Shuffled, the songs keep their places
-     * in the list and the shuffle order changes instead, so turning shuffle off still goes back
-     * to the album or list order.
-     */
-    private fun moveInQueue(from: Int, to: Int): Boolean {
-        val order = player.playOrder()
-        val reordered = QueueOrder.moved(order, from, to) ?: return false
-        if (from == to) return true
-        if (player.shuffleModeEnabled) {
-            setOrder(reordered)
-        } else {
-            player.moveMediaItem(from, to)
-        }
-        return true
-    }
-
     /**
      * An album playing unshuffled gets album gain; see [LoudnessStore.albumInOrder]. Returns
      * whether that album changed, so its songs can be measured.
@@ -492,66 +434,7 @@ class PlaybackService : MediaLibraryService() {
         return id != before
     }
 
-    /**
-     * With normalization on, reads ReplayGain tags for songs not yet looked at, and measures
-     * the ones without tags: the current one first, then the next [MEASURE_AHEAD] in the order
-     * they'll play (it runs again at every song change, so that's always enough). Each takes
-     * about a second and is remembered, so a library is measured once, a little at a time, as
-     * it's listened to. Songs already known cost nothing: their size comes with the queue.
-     */
-    private fun measureUpcoming() {
-        measuring?.cancel()
-        if (!loudness.enabled || player.currentTimeline.isEmpty) return
-        val timeline = player.currentTimeline
-        val window = Timeline.Window()
-        val order = ArrayList<MediaItem>()
-        var index = player.currentMediaItemIndex
-        while (index != C.INDEX_UNSET && order.size < minOf(timeline.windowCount, MEASURE_AHEAD + 1)) {
-            order += timeline.getWindow(index, window).mediaItem
-            index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
-        }
-        // Album gain needs every song of the album, wherever playing it started.
-        loudness.albumInOrder?.let { album ->
-            val queued = order.mapTo(HashSet()) { it.mediaId }
-            for (i in 0 until timeline.windowCount) {
-                val item = timeline.getWindow(i, window).mediaItem
-                if (item.mediaMetadata.extras?.getLong(PlaybackExtras.ALBUM_ID) == album && queued.add(item.mediaId)) order += item
-            }
-        }
-        measuring = scope.launch(measureDispatcher) {
-            for (item in order) {
-                val uri = item.localConfiguration?.uri ?: continue
-                // The same size the player looks gains up by (see NormalizationProcessor).
-                val size = item.mediaMetadata.extras?.getLong(PlaybackExtras.FILE_SIZE)?.takeIf { it > 0 }
-                    ?: analyzer.fileSize(uri) ?: continue
-                val key = "${item.mediaId}@$size"
-                if (loudness.needsTags(item.mediaId, size) && key !in unreadable) {
-                    val rg = replayGain.read(uri)
-                    if (rg == null) {
-                        unreadable += key
-                    } else {
-                        loudness.putTags(item.mediaId, size, rg)
-                        if (!rg.isEmpty) Log.i("Loudness", "Song ${item.mediaId}: ReplayGain $rg")
-                    }
-                }
-                if (loudness.hasTagGain(item.mediaId) || !loudness.needs(item.mediaId, size)) continue
-                val started = SystemClock.elapsedRealtime()
-                val measured = analyzer.measure(uri)
-                if (measured == null) {
-                    // Silent or very short, unreadable, or a decoder that stalled.
-                    loudness.putUnmeasurable(item.mediaId, size)
-                    continue
-                }
-                loudness.put(item.mediaId, size, measured)
-                Log.i(
-                    "Loudness",
-                    "Song ${item.mediaId}: %.1f LUFS, peak %.1f dBFS, gain %+.1f dB (%d ms)".format(
-                        measured.lufs, measured.peakDb, measured.gainDb, SystemClock.elapsedRealtime() - started,
-                    ),
-                )
-            }
-        }
-    }
+    private fun measureUpcoming() = measurer.measure(player)
 
     /** Starts the timer for [minutes], until the end of the song ([SleepArgs.END_OF_SONG]), or turns it off. */
     private fun setSleepTimer(minutes: Int) {
@@ -711,130 +594,19 @@ class PlaybackService : MediaLibraryService() {
         )
     }
 
-    /** Whether an error comes from the song's file (missing, unreadable, corrupt or unsupported). */
-    private fun PlaybackException.isTheSong(): Boolean = errorCode in 2000..2999 || // file and I/O
-        errorCode in 3000..3999 || // parsing
-        errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
-        errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ||
-        errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
-
-    /**
-     * Refrain itself and the system's trusted controllers (System UI, Bluetooth and car
-     * connections, apps the user allowed to control media) get everything. Any other app gets
-     * the standard playback controls only: not the app's own commands, and not the library.
-     */
-    private fun MediaSession.ControllerInfo.isOurs() = packageName == this@PlaybackService.packageName || isTrusted
-
-    /**
-     * Android Auto: may browse the library and play from it, plus shuffle and repeat, but gets
-     * none of the app's other commands. Checked to really be Auto (see [CarIds.isCar]).
-     */
-    private fun MediaSession.ControllerInfo.isCar() =
-        packageName in CarIds.CAR_PACKAGES && (isTrusted || CarIds.isCar(this@PlaybackService, packageName, uid))
-
-    /** Like, shuffle and repeat as custom buttons in the system media controls and Android Auto. */
     private fun updateMediaButtons() {
-        val buttons = ImmutableList.builder<CommandButton>()
-        val currentId = player.currentMediaItem?.mediaId?.toLongOrNull()
-        if (currentId != null) {
-            val liked = currentId in likedIds
-            buttons.add(
-                CommandButton.Builder(if (liked) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
-                    .setDisplayName(getString(if (liked) R.string.unlike else R.string.like))
-                    .setSessionCommand(SessionCommand(Commands.TOGGLE_LIKE, Bundle.EMPTY))
-                    .setSlots(CommandButton.SLOT_OVERFLOW)
-                    .build(),
-            )
-        }
-        val on = player.shuffleModeEnabled
-        val shuffle = CommandButton.Builder(if (on) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF)
-            .setDisplayName(getString(if (on) R.string.turn_shuffle_off else R.string.turn_shuffle_on))
-            .setSessionCommand(SessionCommand(Commands.TOGGLE_SHUFFLE, Bundle.EMPTY))
-            .setSlots(CommandButton.SLOT_OVERFLOW)
-            .build()
-        // Each button names what a tap does next: off -> all -> one -> off.
-        val (icon, label) = when (player.repeatMode) {
-            Player.REPEAT_MODE_ALL -> CommandButton.ICON_REPEAT_ALL to R.string.turn_repeat_one
-            Player.REPEAT_MODE_ONE -> CommandButton.ICON_REPEAT_ONE to R.string.turn_repeat_off
-            else -> CommandButton.ICON_REPEAT_OFF to R.string.turn_repeat_all
-        }
-        val repeat = CommandButton.Builder(icon)
-            .setDisplayName(getString(label))
-            .setSessionCommand(SessionCommand(Commands.CYCLE_REPEAT, Bundle.EMPTY))
-            .setSlots(CommandButton.SLOT_OVERFLOW)
-            .build()
-        buttons.add(shuffle, repeat)
-        session?.setMediaButtonPreferences(buttons.build())
+        session?.setMediaButtonPreferences(player.mediaButtons(this, likedIds))
     }
 
     /** Pushes the current track, play state and liked state to any pinned home-screen widgets. */
     private fun updateWidget(playing: Boolean = player.isPlaying) {
-        val state = currentWidgetState(playing)
+        val state = player.widgetState(playing, likedIds)
         scope.launch(widgetDispatcher) { RefrainWidget.updateAll(this@PlaybackService, state) }
     }
 
-    private fun currentWidgetState(playing: Boolean): WidgetState {
-        val item = player.currentMediaItem
-        val meta = item?.mediaMetadata
-        val songId = item?.mediaId?.toLongOrNull()
-        return WidgetState(
-            title = meta?.title?.toString(),
-            artist = meta?.artist?.toString(),
-            album = meta?.albumTitle?.toString(),
-            artPath = meta?.artworkUri?.takeIf { it.scheme == "file" }?.path,
-            playing = playing && item != null,
-            liked = songId != null && songId in likedIds,
-            canLike = songId != null,
-            shuffle = player.shuffleModeEnabled,
-            repeatMode = player.repeatMode,
-        )
-    }
-
-    /** Removes every item after the current song in play order (normal or shuffled). */
-    private fun clearUpNext() {
-        val current = player.currentMediaItemIndex
-        val indices = QueueOrder.upNextIndicesToRemove(player.playOrder(), current)
-        for (i in indices) {
-            if (i in 0 until player.mediaItemCount) player.removeMediaItem(i)
-        }
-    }
-
     private inner class Callback : MediaLibrarySession.Callback {
-        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-            if (!controller.isOurs()) {
-                // Auto shows the like, shuffle and repeat buttons (see updateMediaButtons) only if it may send them.
-                val commands = if (controller.isCar()) {
-                    MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
-                        .add(SessionCommand(Commands.TOGGLE_LIKE, Bundle.EMPTY))
-                        .add(SessionCommand(Commands.TOGGLE_SHUFFLE, Bundle.EMPTY))
-                        .add(SessionCommand(Commands.CYCLE_REPEAT, Bundle.EMPTY))
-                        .build()
-                } else {
-                    MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
-                }
-                return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
-                    // The standard playback controls (see isOurs), where Media3 would allow an app
-                    // the user hasn't trusted only to read the player.
-                    .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
-                    .setAvailableSessionCommands(commands)
-                    .build()
-            }
-            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
-                .add(SessionCommand(Commands.PLAY_CONTEXT, Bundle.EMPTY))
-                .add(SessionCommand(Commands.TOGGLE_LIKE, Bundle.EMPTY))
-                .add(SessionCommand(Commands.TOGGLE_SHUFFLE, Bundle.EMPTY))
-                .add(SessionCommand(Commands.CYCLE_REPEAT, Bundle.EMPTY))
-                .add(SessionCommand(Commands.MOVE_IN_QUEUE, Bundle.EMPTY))
-                .add(SessionCommand(Commands.CLEAR_UP_NEXT, Bundle.EMPTY))
-                .add(SessionCommand(Commands.ENQUEUE, Bundle.EMPTY))
-                .add(SessionCommand(Commands.RESTORE, Bundle.EMPTY))
-                .add(SessionCommand(Commands.SET_SLEEP_TIMER, Bundle.EMPTY))
-                .add(SessionCommand(Commands.PLAY_URI, Bundle.EMPTY))
-                .build()
-            return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
-                .setAvailableSessionCommands(commands)
-                .build()
-        }
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
+            connectionResult(this@PlaybackService, session, controller)
 
         override fun onCustomCommand(
             session: MediaSession,
@@ -881,7 +653,7 @@ class PlaybackService : MediaLibraryService() {
                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             Commands.CLEAR_UP_NEXT -> {
-                clearUpNext()
+                player.clearUpNext()
                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             Commands.ENQUEUE -> scope.future {
@@ -898,7 +670,7 @@ class PlaybackService : MediaLibraryService() {
                 SessionResult(SessionResult.RESULT_SUCCESS)
             }
             Commands.MOVE_IN_QUEUE -> {
-                val moved = moveInQueue(args.getInt(QueueArgs.FROM, -1), args.getInt(QueueArgs.TO, -1))
+                val moved = player.moveInPlayOrder(args.getInt(QueueArgs.FROM, -1), args.getInt(QueueArgs.TO, -1))
                 Futures.immediateFuture(SessionResult(if (moved) SessionResult.RESULT_SUCCESS else SessionError.ERROR_BAD_VALUE))
             }
             Commands.SET_SLEEP_TIMER -> {
@@ -931,7 +703,7 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<MediaItem>> {
-            if (!browser.isOurs() && !browser.isCar()) return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED))
+            if (!browser.mayUseLibrary(this@PlaybackService)) return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED))
             val id = if (params?.isRecent == true) RECENT_ROOT else ROOT
             val root = MediaItem.Builder()
                 .setMediaId(id)
@@ -949,7 +721,7 @@ class PlaybackService : MediaLibraryService() {
             pageSize: Int,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
-            if (!browser.isOurs() && !browser.isCar()) return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
+            if (!browser.mayUseLibrary(this@PlaybackService)) return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
             val items = if (parentId == RECENT_ROOT) {
                 player.currentMediaItem?.let { listOf(it) } ?: run {
                     val last = settings.lastSession.first()
@@ -958,7 +730,7 @@ class PlaybackService : MediaLibraryService() {
                         ?.let { listOf(it) }.orEmpty()
                 }
             } else car.children(parentId, page, pageSize)
-            val shown = if (browser.isCar()) items.map(car::forCar) else items
+            val shown = if (browser.isCar(this@PlaybackService)) items.map(car::forCar) else items
             LibraryResult.ofItemList(ImmutableList.copyOf(shown), params)
         }
 
@@ -967,7 +739,7 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             mediaId: String,
         ): ListenableFuture<LibraryResult<MediaItem>> = scope.future {
-            if (!browser.isOurs() && !browser.isCar()) return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
+            if (!browser.mayUseLibrary(this@PlaybackService)) return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
             car.item(mediaId)?.let { LibraryResult.ofItem(it, null) } ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
         }
 
@@ -985,7 +757,7 @@ class PlaybackService : MediaLibraryService() {
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
             // Other apps keep the standard controls (play, pause, skip), but may not load songs.
-            if (!controller.isOurs() && !controller.isCar()) throw SecurityException("Not allowed to set the queue")
+            if (!controller.mayUseLibrary(this@PlaybackService)) throw SecurityException("Not allowed to set the queue")
             queueGeneration++
             val request = mediaItems.singleOrNull() ?: error("One item at a time")
             val query = request.requestMetadata.searchQuery
@@ -1018,7 +790,7 @@ class PlaybackService : MediaLibraryService() {
             controller: MediaSession.ControllerInfo,
             mediaItems: MutableList<MediaItem>,
         ): ListenableFuture<MutableList<MediaItem>> = scope.future {
-            if (!controller.isOurs() && !controller.isCar()) throw SecurityException("Not allowed to add songs")
+            if (!controller.mayUseLibrary(this@PlaybackService)) throw SecurityException("Not allowed to add songs")
             mediaItems.mapNotNull { CarIds.song(it.mediaId)?.first }.let { queues.songs(it) }.toMutableList()
         }
     }
@@ -1029,7 +801,6 @@ class PlaybackService : MediaLibraryService() {
         const val MAX_UNPLAYABLE_IN_A_ROW = 5
         const val FADE_STEPS = 30
         const val FADE_MS = 4_000L
-        const val MEASURE_AHEAD = 25
         val MUSIC: AudioAttributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
     }
 }
