@@ -1,11 +1,15 @@
+@file:OptIn(UnstableApi::class)
+
 package com.gregmking.refrain.playback
 
 import android.os.SystemClock
 import android.util.Log
+import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.util.UnstableApi
 import com.gregmking.refrain.playback.loudness.LoudnessAnalyzer
 import com.gregmking.refrain.playback.loudness.LoudnessStore
 import com.gregmking.refrain.playback.loudness.ReplayGainReader
