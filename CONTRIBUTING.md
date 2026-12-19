@@ -63,6 +63,18 @@ Release builds are minified with R8 and signed with your own key. Android only i
 
 For each release, bump `versionName` in [`app/build.gradle.kts`](app/build.gradle.kts); `versionCode` is derived from it automatically.
 
+### Google Play bundle
+
+Google Play takes an Android App Bundle (`.aab`) rather than an APK. With `keystore.properties` in place, build it with:
+
+```powershell
+.\gradlew.bat bundleRelease
+```
+
+The signed bundle is `app/build/outputs/bundle/release/app-release.aab`. It carries R8's mapping file, so Play Console shows readable stack traces without a separate upload. Without `keystore.properties` the bundle is unsigned and Play Console rejects it.
+
+Play re-signs every app it delivers (Play App Signing), so choose its key with care: Play allows one later key upgrade, and that reaches only new installs. Play asks for the key while you prepare the **first release** (Create release, under app integrity), before you upload its bundle; if you upload without choosing, Google generates its own key. Choose to **use your own key** there and upload the existing release key with the PEPK tool that page links to. Play then signs with the same key as the APKs on GitHub Releases, so people can move between the two without reinstalling. Uploads can then be signed with that same key, or, for safety, with a separate upload key registered on the same page; Google can reset a lost upload key, but not a lost app signing key.
+
 ### Baseline profiles
 
 Release builds ship baseline and startup profiles (in `app/src/release/generated/baselineProfiles`), so the app starts and scrolls smoothly from its first launch. They're generated on an emulator by the `baselineprofile` module. After a change to start-up or the main screens, run the **Baseline profile** workflow from the Actions tab (or `./gradlew :app:generateReleaseBaselineProfile` on a computer that can run the Android emulator) and commit the new profiles.
