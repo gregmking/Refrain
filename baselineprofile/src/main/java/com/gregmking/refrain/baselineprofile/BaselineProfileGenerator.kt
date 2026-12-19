@@ -22,7 +22,8 @@ import java.util.regex.Pattern
 
 /**
  * Records the code Refrain runs on its common paths (start-up, the library tabs, an album,
- * playing a song, Now Playing, search and Settings) as its baseline and startup profiles.
+ * playing a song, Now Playing, listening stats, search and Settings) as its baseline and startup
+ * profiles.
  *
  * Run with ./gradlew :app:generateReleaseBaselineProfile; the profiles land in
  * app/src/release/generated/baselineProfiles.
@@ -45,6 +46,7 @@ class BaselineProfileGenerator {
         openLibrary()
         browseLibrary()
         nowPlaying()
+        listeningStats()
         search()
         openSettings()
     }
@@ -146,6 +148,28 @@ class BaselineProfileGenerator {
         device.pressBack() // the queue
         device.waitForIdle()
         device.pressBack() // Now Playing
+        device.wait(Until.hasObject(By.text("Artists")), 5_000)
+    }
+
+    /** Playlists › Your listening, through each time range. The few seconds played may not count yet. */
+    private fun MacrobenchmarkScope.listeningStats() {
+        tap(By.text("Playlists"))
+        device.waitForIdle()
+        // Its row is below the playlists, which may push it off a short screen.
+        try {
+            device.findObject(By.scrollable(true))
+                ?.scrollUntil(Direction.DOWN, Until.findObject(By.text("Your listening")))
+        } catch (_: StaleObjectException) {
+            // Redrawn while scrolling: the tap below still finds the row if it's on screen.
+        }
+        if (!tap(By.text("Your listening"))) return
+        if (!device.wait(Until.hasObject(By.text("Week")), 5_000)) return
+        for (range in listOf("Month", "Year", "All time", "Week")) {
+            tap(By.text(range))
+            device.waitForIdle()
+        }
+        flingList()
+        device.pressBack()
         device.wait(Until.hasObject(By.text("Artists")), 5_000)
     }
 

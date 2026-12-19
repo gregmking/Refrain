@@ -1,4 +1,4 @@
-# Lint, unit tests and a release build for every pull request and every push to main.
+# Lint, unit tests, a release build and a Play bundle for every pull request and every push to main.
 # The release build is unsigned here: the signing key never leaves the maintainer's machine.
 name: CI
 
@@ -29,8 +29,8 @@ jobs:
       # Also checks that the Gradle wrapper is the genuine one.
       - uses: gradle/actions/setup-gradle@v6
 
-      - name: Lint, unit tests, release build
-        run: ./gradlew lintRelease testDebugUnitTest assembleRelease --console=plain
+      - name: Lint, unit tests, release build and bundle
+        run: ./gradlew lintRelease testDebugUnitTest assembleRelease bundleRelease --console=plain
 
       - name: Keep reports
         if: failure()
