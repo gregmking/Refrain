@@ -73,7 +73,7 @@ Google Play takes an Android App Bundle (`.aab`) rather than an APK. With `keyst
 
 The signed bundle is `app/build/outputs/bundle/release/app-release.aab`. It carries R8's mapping file, so Play Console shows readable stack traces without a separate upload. Without `keystore.properties` the bundle is unsigned and Play Console rejects it.
 
-Play re-signs every app it delivers (Play App Signing), and the key it signs with can't be changed later. When creating the app in Play Console, choose to **use your own key** on the **Play app signing** page and upload the existing release key with the PEPK tool that page links to. Play then signs with the same key as the APKs on GitHub Releases, so people can move between the two without reinstalling. Uploads can then be signed with that same key, or, for safety, with a separate upload key registered on the same page; Google can reset a lost upload key, but not a lost app signing key.
+Play re-signs every app it delivers (Play App Signing), so choose its key with care: Play allows one later key upgrade, and that reaches only new installs. Play asks for the key while you prepare the **first release** (Create release, under app integrity), before you upload its bundle; if you upload without choosing, Google generates its own key. Choose to **use your own key** there and upload the existing release key with the PEPK tool that page links to. Play then signs with the same key as the APKs on GitHub Releases, so people can move between the two without reinstalling. Uploads can then be signed with that same key, or, for safety, with a separate upload key registered on the same page; Google can reset a lost upload key, but not a lost app signing key.
 
 ### Baseline profiles
 

@@ -155,22 +155,26 @@ class BaselineProfileGenerator {
     private fun MacrobenchmarkScope.listeningStats() {
         tap(By.text("Playlists"))
         device.waitForIdle()
-        // Its row is below the playlists, which may push it off a short screen.
+        // The row sits under the smart lists and the Browse heading, so a short screen can push it
+        // down behind the mini player. Scroll until Folders, two rows further, shows: the row is
+        // then clear of the mini player, and a tap can't open Now Playing instead.
         try {
             device.findObject(By.scrollable(true))
-                ?.scrollUntil(Direction.DOWN, Until.findObject(By.text("Your listening")))
+                ?.scrollUntil(Direction.DOWN, Until.findObject(By.text("Folders")))
         } catch (_: StaleObjectException) {
             // Redrawn while scrolling: the tap below still finds the row if it's on screen.
         }
         if (!tap(By.text("Your listening"))) return
-        if (!device.wait(Until.hasObject(By.text("Week")), 5_000)) return
+        // Past this point the app has left the library: fail rather than leave the rest of the
+        // journey to run on the wrong screen and quietly record nothing.
+        expect(device.wait(Until.hasObject(By.text("Week")), 10_000)) { "Your listening didn't open" }
         for (range in listOf("Month", "Year", "All time", "Week")) {
             tap(By.text(range))
             device.waitForIdle()
         }
         flingList()
         device.pressBack()
-        device.wait(Until.hasObject(By.text("Artists")), 5_000)
+        expect(device.wait(Until.hasObject(By.text("Artists")), 5_000)) { "Back didn't return to the library" }
     }
 
     private fun MacrobenchmarkScope.search() {
