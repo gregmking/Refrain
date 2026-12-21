@@ -1,0 +1,1 @@
+Add songs directly inside any playlist with multi-select search. Extend an active sleep timer by 5 or 15 minutes right from the timer sheet. Enjoy a two-pane split layout for playlists, artists, and albums on tablets and foldables. Renamed the fourth tab to Library, simplified Settings by removing redundant options, and refined Material 3 touch targets across the app.
