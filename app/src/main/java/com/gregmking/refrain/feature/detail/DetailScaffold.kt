@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -55,6 +56,8 @@ fun DetailScaffold(
     onMore: (() -> Unit)? = null,
     /** A menu under the ⋮ instead of [onMore]: groups of items, as [GroupedMenu] takes. */
     moreMenu: List<List<MenuAction>>? = null,
+    /** Optional action icons placed before ⋮ in the top bar. */
+    topActions: (@Composable RowScope.() -> Unit)? = null,
     state: LazyListState = rememberLazyListState(),
     content: LazyListScope.() -> Unit,
 ) {
@@ -73,6 +76,7 @@ fun DetailScaffold(
                 Icon(painterResource(AppIcons.ArrowBack), contentDescription = stringResource(R.string.back))
             }
             Spacer(Modifier.weight(1f))
+            topActions?.invoke(this)
             if (moreMenu != null) {
                 Box {
                     var open by remember { mutableStateOf(false) }

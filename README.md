@@ -27,7 +27,7 @@ Refrain plays the music you already own — MP3, FLAC, M4A, Ogg and other audio 
 - **Playlists & queue** — Create playlists, import `.m3u` or export `.m3u8` files, keep Liked songs plus Recently added and Recently played, and reorder your queue with Play next and Add to queue. Swipe any song right to like it or left to add it to the queue.
 - **Your listening & yearly Recap** — See your minutes, top artists, songs and albums, and when you listen, by week, month, year or all time, all kept on your phone. Every December, flip through your year's Recap and share it as an image.
 - **Back up & restore** — Save your likes, playlists, listening history and settings to one file, and restore them after a reinstall or on a new phone. Songs you haven't copied over yet find their places when they arrive.
-- **Now Playing & synced lyrics** — Album art framed over a color-matched ambient backdrop that adapts the player to each cover, with synced lyrics from embedded tags, local `.lrc` files or [LRCLIB](https://lrclib.net).
+- **Now Playing & synced lyrics** — Album art framed over a color-matched ambient backdrop that adapts the player to each cover, with synced lyrics from embedded tags or [LRCLIB](https://lrclib.net).
 - **Thoughtful playback** — Gapless playback, optional crossfade and ReplayGain-aware volume normalization, a sleep timer, **Open with Refrain** for any audio file, and instant resume right where you left off.
 - **Everywhere you listen** — Android Auto with voice search, lock screen and Bluetooth media controls, and adaptive layouts for tablets, foldables and landscape.
 - **Built for Android** — Light and dark themes, wallpaper-based dynamic color, a themed icon, and swipe gestures on the mini player.
@@ -42,7 +42,7 @@ Requires **Android 13 or newer**.
 
 Refrain has no accounts, ads, analytics or crash reporting. Your library, artwork, listening history, settings and playback state stay on your phone and are never sent anywhere.
 
-Refrain goes online for one optional feature only: when you open lyrics for a song that has no embedded or local `.lrc` lyrics, it queries [LRCLIB](https://lrclib.net) with the song's title, artist, album and length. You can disable this anytime in **Settings › Playback › Look up lyrics online** to keep Refrain completely offline. See the full [privacy policy](PRIVACY.md) for details.
+Refrain goes online for one optional feature only: when you open lyrics for a song that has no embedded lyrics, it queries [LRCLIB](https://lrclib.net) with the song's title, artist, album and length. You can disable this anytime in **Settings › Playback › Look up lyrics online** to keep Refrain completely offline. See the full [privacy policy](PRIVACY.md) for details.
 
 | Permission | Why it's needed |
 |---|---|

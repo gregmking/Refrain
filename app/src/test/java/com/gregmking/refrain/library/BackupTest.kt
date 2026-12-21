@@ -55,7 +55,7 @@ class BackupTest {
             PreferenceDataStoreFactory.create(scope = scope) { File(folder.root, "$name-settings.preferences_pb") },
             PreferenceDataStoreFactory.create(scope = scope) { File(folder.root, "$name-device.preferences_pb") },
         )
-        val backup = Backup(context, db, ListeningHistory(context, db), settings)
+        val backup = Backup(context, db, ListeningHistory(db), settings)
 
         /** Adds songs as a scan would: the rows and the keys to find them again. */
         suspend fun scan(vararg songs: SongEntity) {
@@ -97,10 +97,9 @@ class BackupTest {
         assertEquals(b, roundTrip(b))
     }
 
-    @Test fun aHistoryFileIsNotABackup() {
-        val out = ByteArrayOutputStream()
-        HistoryFile.write(out, emptyList())
-        assertTrue(runCatching { BackupFile.read(ByteArrayInputStream(out.toByteArray())) }.isFailure)
+    @Test fun anotherJsonFileIsNotABackup() {
+        val raw = """{"format":"other","version":1,"plays":[]}""".toByteArray()
+        assertTrue(runCatching { BackupFile.read(ByteArrayInputStream(raw)) }.isFailure)
     }
 
     @Test fun aNewPhoneGetsItAllBack_andSongsCopiedLaterFindTheirPlaces() = runBlocking {

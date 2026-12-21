@@ -21,10 +21,14 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,6 +38,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.clearText
@@ -48,6 +53,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.WideNavigationRail
 import androidx.compose.material3.WideNavigationRailDefaults
 import androidx.compose.material3.WideNavigationRailItem
@@ -70,11 +76,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -215,7 +223,6 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     val player by playerVm.player.collectAsStateWithLifecycle()
     val seeds by playerVm.seeds.collectAsStateWithLifecycle()
     val likedIds by playerVm.likedIds.collectAsStateWithLifecycle()
-    val matchCoverBrightness by playerVm.matchCoverBrightness.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { playerVm.connect() }
     var nowPlaying by rememberSaveable { mutableStateOf(false) }
     // Opening the app while music plays goes straight to Now Playing, already open on the first
@@ -550,16 +557,67 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
                 entry<GenresRoute> { GenresScreen(padding, onBack = ::pop, onGenre = { push(GenreRoute(it)) }) }
                 entry<GenreRoute> { key -> GenreScreen(key.id, padding, onBack = ::pop) }
                 entry<FolderRoute> { key -> FolderScreen(key.path, padding, onBack = ::pop, onFolder = { push(FolderRoute(it)) }) }
-                entry<PlaylistRoute> { key -> PlaylistScreen(key.id, padding, onBack = ::pop) }
+                entry<PlaylistRoute> { key ->
+                    val fromTab = remember(key) {
+                        val idx = backStack.lastIndexOf(key)
+                        idx > 0 && backStack[idx - 1] == PlaylistsRoute
+                    }
+                    SplitPane(
+                        enabled = fromTab,
+                        padding = padding,
+                        list = { listPadding ->
+                            PlaylistsTab(
+                                library, playlistsVm, listPadding, { push(SettingsRoute) },
+                                onPlaylist = { id ->
+                                    if (backStack.lastOrNull() == key && key.id != id) backStack[backStack.lastIndex] = PlaylistRoute(id)
+                                },
+                                onGenres = { push(GenresRoute) },
+                                onFolders = { push(FolderRoute("")) },
+                                onStats = { push(StatsRoute) },
+                            )
+                        },
+                        detail = { detailPadding -> PlaylistScreen(key.id, detailPadding, onBack = ::pop) },
+                    )
+                }
                 entry<SettingsRoute> { SettingsScreen(onBack = ::pop, onFolders = { push(FoldersRoute) }, onLicenses = { push(LicensesRoute) }) }
                 entry<LicensesRoute> { LicensesScreen(onBack = ::pop) }
                 entry<FoldersRoute> { FoldersScreen(onBack = ::pop) }
                 entry<ArtistRoute> { key ->
-                    ArtistScreen(key.id, padding, onBack = ::pop, onAlbum = { push(AlbumRoute(it)) }, onLiked = { push(ArtistLikedRoute(key.id)) }, onAllAlbums = { push(ArtistAlbumsRoute(key.id)) })
+                    val fromTab = remember(key) {
+                        val idx = backStack.lastIndexOf(key)
+                        idx > 0 && backStack[idx - 1] == ArtistsRoute
+                    }
+                    SplitPane(
+                        enabled = fromTab,
+                        padding = padding,
+                        list = { listPadding ->
+                            ArtistsTab(library, listPadding, { push(SettingsRoute) }) { id ->
+                                if (backStack.lastOrNull() == key && key.id != id) backStack[backStack.lastIndex] = ArtistRoute(id)
+                            }
+                        },
+                        detail = { detailPadding ->
+                            ArtistScreen(key.id, detailPadding, onBack = ::pop, onAlbum = { push(AlbumRoute(it)) }, onLiked = { push(ArtistLikedRoute(key.id)) }, onAllAlbums = { push(ArtistAlbumsRoute(key.id)) })
+                        },
+                    )
                 }
                 entry<ArtistLikedRoute> { key -> ArtistLikedScreen(key.artistId, padding, onBack = ::pop) }
                 entry<ArtistAlbumsRoute> { key -> ArtistAlbumsScreen(key.artistId, padding, onBack = ::pop, onAlbum = { push(AlbumRoute(it)) }) }
-                entry<AlbumRoute> { key -> AlbumScreen(key.id, padding, onBack = ::pop, onArtist = { push(ArtistRoute(it)) }) }
+                entry<AlbumRoute> { key ->
+                    val fromTab = remember(key) {
+                        val idx = backStack.lastIndexOf(key)
+                        idx > 0 && backStack[idx - 1] == AlbumsRoute
+                    }
+                    SplitPane(
+                        enabled = fromTab,
+                        padding = padding,
+                        list = { listPadding ->
+                            AlbumsTab(library, listPadding, { push(SettingsRoute) }) { id ->
+                                if (backStack.lastOrNull() == key && key.id != id) backStack[backStack.lastIndex] = AlbumRoute(id)
+                            }
+                        },
+                        detail = { detailPadding -> AlbumScreen(key.id, detailPadding, onBack = ::pop, onArtist = { push(ArtistRoute(it)) }) },
+                    )
+                }
             },
         )
     }
@@ -591,7 +649,6 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
             sheetPlayer,
             seeds,
             coversSystemBars = sheetCovers,
-            matchCoverBrightness = matchCoverBrightness,
             modifier = Modifier
                 // Before the offset, so drag deltas are measured against the screen, not the
                 // moving sheet. Off while closing, so it never catches touches meant for the page.
@@ -676,6 +733,46 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     }
     }
 }
+
+/** Shows the parent tab list beside the active detail page on unfolded foldables and tablets. */
+@Composable
+private fun SplitPane(
+    enabled: Boolean,
+    padding: PaddingValues,
+    list: @Composable (PaddingValues) -> Unit,
+    detail: @Composable (PaddingValues) -> Unit,
+) {
+    val layoutDirection = LocalLayoutDirection.current
+    val separating = currentWindowAdaptiveInfoV2().windowPosture.hingeList.any { it.isSeparating }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val split = enabled && showAlongsideLibrary(maxWidth, maxHeight, separating)
+        if (split) {
+            val listPadding = PaddingValues(
+                start = padding.calculateStartPadding(layoutDirection),
+                top = padding.calculateTopPadding(),
+                end = 0.dp,
+                bottom = padding.calculateBottomPadding(),
+            )
+            val detailPadding = PaddingValues(
+                start = 0.dp,
+                top = padding.calculateTopPadding(),
+                end = padding.calculateEndPadding(layoutDirection),
+                bottom = padding.calculateBottomPadding(),
+            )
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.width(360.dp)) { list(listPadding) }
+                VerticalDivider()
+                Box(Modifier.weight(1f)) { detail(detailPadding) }
+            }
+        } else {
+            detail(padding)
+        }
+    }
+}
+
+/** Available width excludes the navigation rail. Keep the detail pane usable when resized. */
+internal fun showAlongsideLibrary(width: Dp, height: Dp, separating: Boolean) =
+    width >= 736.dp && height >= 480.dp && !separating
 
 /** From this width a window counts as wide: Material's "medium" window size class and up. */
 val WIDE_WINDOW = WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp

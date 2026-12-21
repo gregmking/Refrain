@@ -8,8 +8,6 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.Uri
-import android.provider.DocumentsContract
-import android.provider.MediaStore
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
@@ -18,7 +16,6 @@ import androidx.media3.extractor.metadata.id3.BinaryFrame
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import androidx.media3.extractor.metadata.vorbis.VorbisComment
 import androidx.media3.inspector.MetadataRetriever
-import com.gregmking.refrain.library.PlaylistImporter
 import com.gregmking.refrain.library.model.TagNormalizer
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -61,16 +58,14 @@ sealed interface LyricsResult {
 }
 
 /**
- * Lyrics, best first: synced lyrics in an .lrc file next to the song (when the user has granted
- * its folder, see [LyricsFolder]), then embedded in the song file; then LRCLIB (lrclib.net, free,
+ * Lyrics, best first: synced lyrics embedded in the song file; then LRCLIB (lrclib.net, free,
  * no account), whose answers, including "none", are cached on the phone so each song is looked
- * up once; then plain lyrics from the .lrc file or the song file. Only artist, title, album and length are ever sent, and
- * nothing at all while online lookups are off in Settings.
+ * up once; then plain lyrics from the song file. Only artist, title, album and length are ever sent,
+ * and nothing at all while online lookups are off in Settings.
  */
 @Singleton
 class LyricsRepository @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val folder: LyricsFolder,
 ) {
     private val dir = File(context.filesDir, "lyrics")
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -96,12 +91,8 @@ class LyricsRepository @Inject constructor(
     }.distinctUntilChanged()
 
     suspend fun load(song: LyricsRequest, lookUpOnline: Boolean): LyricsResult = withContext(Dispatchers.IO) {
-        val beside = song.uri?.let { lrcFile(it) }
-        if (beside is Lyrics.Synced) return@withContext LyricsResult.Found(beside)
-        val inFile = song.uri?.let { embedded(it) }
-        if (inFile is Lyrics.Synced) return@withContext LyricsResult.Found(inFile)
-        // Plain lyrics already on the phone, used when LRCLIB has nothing synced.
-        val embedded = beside ?: inFile
+        val embedded = song.uri?.let { embedded(it) }
+        if (embedded is Lyrics.Synced) return@withContext LyricsResult.Found(embedded)
 
         val cacheFile = File(dir, "${key(song)}.json")
         val cached = readCache(cacheFile)
@@ -123,31 +114,6 @@ class LyricsRepository @Inject constructor(
         // An answer saved while lookups were on says nothing once they're off: then "none" means
         // "not looked up", not "LRCLIB doesn't have them".
         best?.let { LyricsResult.Found(it) } ?: if (lookUpOnline) LyricsResult.NotFound else LyricsResult.LookupOff
-    }
-
-    // --- An .lrc file next to the song ---
-
-    private fun lrcFile(song: Uri): Lyrics? {
-        val tree = folder.uri.value ?: return null
-        val resolver = context.contentResolver
-        return try {
-            val docId = resolver.query(
-                song, arrayOf(MediaStore.MediaColumns.VOLUME_NAME, MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DISPLAY_NAME),
-                null, null, null,
-            )?.use { c ->
-                if (!c.moveToFirst()) return null
-                LyricsFolder.lrcDocumentId(c.getString(0) ?: return null, c.getString(1) ?: return null, c.getString(2) ?: return null)
-            } ?: return null
-            // Opening checks it's inside the granted folder; a song elsewhere just has no file.
-            val bytes = resolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, docId))
-                ?.use { PlaylistImporter.readAtMost(it, MAX_LRC_BYTES) } ?: return null
-            PlaylistImporter.decode(bytes)?.let(Lrc::lyricsOf)
-        } catch (_: java.io.FileNotFoundException) {
-            null
-        } catch (e: Exception) { // SecurityException outside the folder, or a revoked grant
-            Log.w(TAG, "Couldn't read the .lrc file", e)
-            null
-        }
     }
 
     // --- Embedded lyrics: ID3 USLT (MP3), ©lyr (M4A), LYRICS comments (FLAC, Ogg) ---
@@ -321,7 +287,6 @@ class LyricsRepository @Inject constructor(
         val LYRIC_KEYS = setOf("LYRICS", "UNSYNCEDLYRICS", "SYNCEDLYRICS", "UNSYNCED LYRICS")
         val RETRY_NOT_FOUND_MS = TimeUnit.DAYS.toMillis(7)
         const val MAX_RESPONSE_BYTES = 1 shl 20
-        const val MAX_LRC_BYTES = 1 shl 20
         const val MAX_CACHED_SONGS = 5_000
     }
 }

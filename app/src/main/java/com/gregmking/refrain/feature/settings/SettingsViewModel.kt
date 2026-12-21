@@ -4,11 +4,9 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gregmking.refrain.core.design.ThemeMode
-import com.gregmking.refrain.feature.lyrics.LyricsFolder
 import com.gregmking.refrain.library.Backup
 import com.gregmking.refrain.library.BackupContents
 import com.gregmking.refrain.library.LibraryRepository
-import com.gregmking.refrain.library.ListeningHistory
 import com.gregmking.refrain.library.RestoreResult
 import com.gregmking.refrain.library.db.FolderEntity
 import com.gregmking.refrain.library.db.LibraryStats
@@ -28,8 +26,6 @@ class SettingsViewModel @Inject constructor(
     private val library: LibraryRepository,
     private val settings: SettingsRepository,
     private val playback: PlayerConnection,
-    private val lyricsFolder: LyricsFolder,
-    private val history: ListeningHistory,
     private val backup: Backup,
 ) : ViewModel() {
     /** Saves the backup to [uri]; [then] gets what it holds, or null on failure. */
@@ -45,22 +41,10 @@ class SettingsViewModel @Inject constructor(
         then(result)
     }
 
-    /** Saves the listening history to [uri]; [then] gets how many listens, or null on failure. */
-    fun exportHistory(uri: Uri, then: (Int?) -> Unit) = viewModelScope.launch { then(history.export(uri)) }
-
-    /** Adds the listens in [uri]; [then] gets how many were new, or null if it isn't a history file. */
-    fun importHistory(uri: Uri, then: (Int?) -> Unit) = viewModelScope.launch { then(history.import(uri)) }
-
-    /** The folder .lrc files are read from, if the user granted one. */
-    val lyricsFiles: StateFlow<Uri?> = lyricsFolder.uri
-    fun setLyricsFolder(tree: Uri) = lyricsFolder.set(tree)
-    fun clearLyricsFolder() = lyricsFolder.clear()
-
     val folders: StateFlow<List<FolderEntity>?> = library.folders.state(null)
     val lastSyncedAt: StateFlow<Long?> = library.lastSyncedAt.state(null)
     val scan: StateFlow<ScanState> = library.scanState
     val themeMode: StateFlow<ThemeMode> = settings.themeMode.state(ThemeMode.System)
-    val matchCoverBrightness: StateFlow<Boolean> = settings.matchCoverBrightness.state(false)
     val normalizeVolume: StateFlow<Boolean> = settings.normalizeVolume.state(false)
     val lyricsOnline: StateFlow<Boolean> = settings.lyricsOnline.state(true)
     val crossfadeSeconds: StateFlow<Int> = settings.crossfadeSeconds.state(0)
@@ -72,7 +56,6 @@ class SettingsViewModel @Inject constructor(
     fun rescan() = library.rescan()
     fun audioSession(): Int = playback.audioSession()
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { settings.setThemeMode(mode) }
-    fun setMatchCoverBrightness(on: Boolean) = viewModelScope.launch { settings.setMatchCoverBrightness(on) }
     fun setNormalizeVolume(on: Boolean) = viewModelScope.launch { settings.setNormalizeVolume(on) }
     fun setLyricsOnline(on: Boolean) = viewModelScope.launch { settings.setLyricsOnline(on) }
     fun setCrossfadeSeconds(seconds: Int) = viewModelScope.launch { settings.setCrossfadeSeconds(seconds) }

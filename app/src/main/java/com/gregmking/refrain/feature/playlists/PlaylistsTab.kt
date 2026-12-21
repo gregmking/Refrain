@@ -106,7 +106,7 @@ fun PlaylistsTab(
     val list = playlists.orEmpty()
     val ready = playlists != null && counts != null && genres != null
     LibraryScaffold(
-        title = stringResource(R.string.playlists),
+        title = stringResource(R.string.library),
         subtitle = playlists?.let { count(R.plurals.playlist_count, it.size) },
         isEmpty = if (ready) false else null,
         scan = scan,

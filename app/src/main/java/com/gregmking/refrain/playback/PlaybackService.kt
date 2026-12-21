@@ -441,11 +441,7 @@ class PlaybackService : MediaLibraryService() {
         sleeping?.cancel()
         sleeping = null
         player.pauseAtEndOfMediaItems = minutes == SleepArgs.END_OF_SONG
-        sleepTimer = when {
-            minutes == SleepArgs.END_OF_SONG -> SleepTimer(endOfSong = true)
-            minutes > 0 -> SleepTimer(endsAt = System.currentTimeMillis() + minutes * 60_000L)
-            else -> SleepTimer.OFF
-        }
+        sleepTimer = sleepTimer.next(minutes, System.currentTimeMillis())
         if (sleepTimer.endsAt > 0) {
             sleeping = scope.launch {
                 // Checks the clock rather than trusting one long delay, which stops while the phone sleeps.

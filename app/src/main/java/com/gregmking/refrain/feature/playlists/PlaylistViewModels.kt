@@ -14,6 +14,7 @@ import com.gregmking.refrain.library.UserDataRepository
 import com.gregmking.refrain.library.db.PlaylistEntity
 import com.gregmking.refrain.library.db.PlaylistSummary
 import com.gregmking.refrain.library.db.PlaylistTrack
+import com.gregmking.refrain.library.db.SongEntity
 import com.gregmking.refrain.library.model.Genres
 import com.gregmking.refrain.playback.PlayContext
 import com.gregmking.refrain.playback.PlayerConnection
@@ -104,10 +105,16 @@ class PlaylistViewModel @AssistedInject constructor(
             ?: userData.tracks(id)
         ).state(null)
     val covers: StateFlow<Covers> = library.covers
+    /** All library songs, sorted by title, for the Add songs picker on editable playlists. */
+    val librarySongs: StateFlow<List<SongEntity>> = (if (smart == null) library.songs else flowOf(emptyList())).state(emptyList())
 
     fun play() = playback.play(context)
     fun shuffle() = playback.play(context, shuffle = true)
     fun playSong(songId: Long) = playback.play(context, startSongId = songId)
+
+    fun addSongs(songIds: List<Long>, then: (Int) -> Unit) = viewModelScope.launch {
+        then(userData.addToPlaylist(id, songIds))
+    }
 
     fun rename(name: String) = viewModelScope.launch { userData.renamePlaylist(id, name) }
     fun delete() = viewModelScope.launch { userData.deletePlaylist(id) }

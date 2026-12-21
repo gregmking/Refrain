@@ -1,7 +1,5 @@
 package com.gregmking.refrain.library
 
-import android.content.Context
-import android.net.Uri
 import android.util.JsonReader
 import android.util.JsonToken
 import android.util.JsonWriter
@@ -11,11 +9,6 @@ import com.gregmking.refrain.library.db.RefrainDatabase
 import com.gregmking.refrain.library.db.SongEntity
 import com.gregmking.refrain.library.model.SongKeys
 import com.gregmking.refrain.library.model.TagNormalizer
-import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.InputStream
-import java.io.OutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -32,30 +25,9 @@ data class HistoryEntry(
     val path: String?,
 )
 
-/**
- * The listening history file: JSON, one object per listen, so it outlives the phone's media ids
- * and can be read by anything. Read and written as a stream, so years of listens never sit in
- * memory twice.
- */
+/** JSON entry serialization for listens inside a [BackupFile]. */
 object HistoryFile {
-    const val FORMAT = "refrain-listening-history"
-    const val VERSION = 1
-    const val MIME = "application/json"
-
-    fun write(out: OutputStream, entries: List<HistoryEntry>) {
-        JsonWriter(out.bufferedWriter()).use { w ->
-            w.setIndent("  ")
-            w.beginObject()
-            w.name("format").value(FORMAT)
-            w.name("version").value(VERSION.toLong())
-            w.name("plays").beginArray()
-            for (e in entries) writeEntry(w, e)
-            w.endArray()
-            w.endObject()
-        }
-    }
-
-    /** One listen as an object; the backup file holds them the same way. */
+    /** One listen as an object inside a backup file. */
     internal fun writeEntry(w: JsonWriter, e: HistoryEntry) {
         w.beginObject()
         w.name("playedAt").value(e.playedAt)
@@ -67,29 +39,6 @@ object HistoryFile {
         e.durationMs?.let { w.name("durationMs").value(it) }
         e.path?.let { w.name("path").value(it) }
         w.endObject()
-    }
-
-    /** The listens in [input]; throws if it isn't a history file of a version this app reads. */
-    fun read(input: InputStream): List<HistoryEntry> = JsonReader(input.bufferedReader()).use { r ->
-        var format: String? = null
-        var version = 0
-        val entries = mutableListOf<HistoryEntry>()
-        r.beginObject()
-        while (r.hasNext()) {
-            when (r.nextName()) {
-                "format" -> format = r.nextString()
-                "version" -> version = r.nextInt()
-                "plays" -> {
-                    r.beginArray()
-                    while (r.hasNext()) readEntry(r)?.let(entries::add)
-                    r.endArray()
-                }
-                else -> r.skipValue()
-            }
-        }
-        r.endObject()
-        require(format == FORMAT && version in 1..VERSION) { "Not a listening history file" }
-        entries
     }
 
     /** A listen, or null for one without a time, which can't be placed. */
@@ -123,38 +72,18 @@ object HistoryFile {
     }
 }
 
-/** Saves the listening history to a file the user picks, and adds listens back from one. */
+/** Merges listening history entries from a backup into the local database. */
 @Singleton
 class ListeningHistory @Inject constructor(
-    @param:ApplicationContext private val context: Context,
     private val db: RefrainDatabase,
 ) {
     private val dao = db.userData()
 
-    /** Writes every listen to [uri]; returns how many, or null if the file couldn't be written. */
-    suspend fun export(uri: Uri): Int? = withContext(Dispatchers.IO) {
-        val entries = dao.allPlaysWithPaths().map {
-            val p = it.play
-            HistoryEntry(p.playedAt, p.msPlayed, p.title, p.artist, p.albumArtist, p.album, p.durationMs, it.path)
-        }
-        runCatching {
-            context.contentResolver.openOutputStream(uri, "wt")?.use { HistoryFile.write(it, entries) } ?: return@runCatching null
-            entries.size
-        }.getOrNull()
-    }
-
     /**
-     * Adds the listens in [uri] that aren't here already; returns how many, or null if it isn't
-     * a history file. Each is matched to a song in the library by where its file is, then by its
-     * names; a song that isn't here keeps its names, so it still counts in stats.
+     * Adds the listens in [entries] that aren't here already; returns how many were added.
+     * Each is matched to a song in the library by where its file is, then by its names; a song
+     * that isn't here keeps its names, so it still counts in stats.
      */
-    suspend fun import(uri: Uri): Int? = withContext(Dispatchers.IO) {
-        val entries = runCatching { context.contentResolver.openInputStream(uri)?.use(HistoryFile::read) }.getOrNull()
-            ?: return@withContext null
-        add(entries)
-    }
-
-    /** See [import]; returns how many were added. */
     internal suspend fun add(entries: List<HistoryEntry>): Int = db.withTransaction {
         val have = dao.allPlays().mapTo(HashSet()) { sameListen(it.playedAt, it.title) }
         val match = SongMatcher(db.songs().getAll())

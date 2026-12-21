@@ -10,7 +10,6 @@ import com.gregmking.refrain.playback.EnqueueArgs
 import com.gregmking.refrain.playback.PlayContext
 import com.gregmking.refrain.playback.PlayerConnection
 import com.gregmking.refrain.playback.SleepTimer
-import com.gregmking.refrain.settings.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -23,11 +22,9 @@ class PlayerViewModel @Inject constructor(
     private val connection: PlayerConnection,
     library: LibraryRepository,
     private val userData: UserDataRepository,
-    settings: SettingsRepository,
 ) : ViewModel() {
     val likedIds: StateFlow<Set<Long>> = userData.likedIds.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
     fun setLiked(songId: Long, liked: Boolean) = viewModelScope.launch { userData.setLiked(songId, liked) }
-    val matchCoverBrightness: StateFlow<Boolean> = settings.matchCoverBrightness.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     fun saveQueueAsPlaylist(name: String, songIds: List<Long>, onDone: (Boolean) -> Unit) = viewModelScope.launch {
         val clean = name.trim()

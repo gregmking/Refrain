@@ -14,15 +14,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ListeningHistoryTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val db = Room.inMemoryDatabaseBuilder(context, RefrainDatabase::class.java).allowMainThreadQueries().build()
-    private val history = ListeningHistory(context, db)
+    private val history = ListeningHistory(db)
 
     @After fun tearDown() = db.close()
 
@@ -34,18 +32,6 @@ class ListeningHistoryTest {
 
     private fun entry(at: Long, title: String, path: String? = null) =
         HistoryEntry(at, 60_000, title, "Juniper Vale", "Juniper Vale", "Paper Lanterns", 200_000, path)
-
-    @Test fun aFileReadsBackAsItWasWritten() {
-        val entries = listOf(entry(1, "Lanternlight", "music/a.flac"), HistoryEntry(2, null, null, null, null, null, null, null))
-        val out = ByteArrayOutputStream()
-        HistoryFile.write(out, entries)
-        assertEquals(entries, HistoryFile.read(ByteArrayInputStream(out.toByteArray())))
-    }
-
-    @Test fun anotherJsonFileIsRefused() {
-        val result = runCatching { HistoryFile.read(ByteArrayInputStream("""{"plays": []}""".toByteArray())) }
-        assertTrue(result.isFailure)
-    }
 
     @Test fun importMatchesByPathThenNamesAndSkipsWhatsHere() = runBlocking {
         // On the new phone the songs have new ids, one in a new folder.

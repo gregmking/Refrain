@@ -82,6 +82,7 @@
     <string name="not_liked">Not liked</string>
     <string name="removed_from_liked">Removed from Liked songs</string>
     <string name="playlists">Playlists</string>
+    <string name="library">Library</string>
     <string name="liked_songs">Liked songs</string>
     <!-- Where playback came from: an artist's liked songs. -->
     <string name="liked_songs_by">Liked songs · <xliff:g id="artist" example="Juniper Vale">%1$s</xliff:g></string>
@@ -133,6 +134,17 @@
     <string name="delete_playlist">Delete playlist</string>
     <string name="delete_playlist_message">“<xliff:g id="playlist" example="Road trip">%1$s</xliff:g>” will be deleted. Its songs stay in your library.</string>
     <string name="add_to_playlist">Add to playlist</string>
+    <string name="add_songs">Add songs</string>
+    <string name="add">Add</string>
+    <plurals name="add_n_songs">
+        <item quantity="one">Add <xliff:g id="count" example="1">%1$s</xliff:g></item>
+        <item quantity="other">Add <xliff:g id="count" example="5">%1$s</xliff:g></item>
+    </plurals>
+    <plurals name="added_songs_to_playlist">
+        <item quantity="one">Added <xliff:g id="count" example="1">%1$s</xliff:g> song</item>
+        <item quantity="other">Added <xliff:g id="count" example="5">%1$s</xliff:g> songs</item>
+    </plurals>
+    <string name="all_songs_in_playlist">All of your songs are already in this playlist.</string>
     <string name="remove_from_playlist">Remove from playlist</string>
     <string name="added_to_playlist">Added to <xliff:g id="playlist" example="Road trip">%1$s</xliff:g></string>
     <string name="removed_from_playlist">Removed from playlist</string>
@@ -146,7 +158,7 @@
     <string name="empty_liked">Tap the heart in Now Playing to like a song.</string>
     <string name="empty_recently_played">Songs you listen to show up here.</string>
     <string name="empty_recently_added">New music shows up here.</string>
-    <string name="empty_playlist">Long-press a song and choose Add to playlist.</string>
+    <string name="empty_playlist">Add songs to start building this playlist.</string>
     <!-- Snackbar after importing a playlist file. -->
     <plurals name="imported_playlist">
         <item quantity="one">Imported <xliff:g id="matched" example="18">%1$d</xliff:g> of <xliff:g id="total" example="20">%2$d</xliff:g> song into <xliff:g id="playlist" example="Road trip">%3$s</xliff:g></item>
@@ -189,6 +201,8 @@
     <string name="sleep_timer_summary">Pause playback after a while</string>
     <!-- Sleep timer: time left before playback stops, as minutes:seconds. -->
     <string name="sleep_stops_in">Stops in <xliff:g id="time" example="14:59">%1$s</xliff:g></string>
+    <string name="sleep_stops_at">Stops at <xliff:g id="time" example="11:30 PM">%1$s</xliff:g></string>
+    <string name="extend_timer">+<xliff:g id="minutes" example="5">%1$d</xliff:g> min</string>
     <string name="sleep_after_this_song">Stops after this song</string>
     <plurals name="minutes">
         <item quantity="one"><xliff:g id="minutes" example="15">%1$d</xliff:g> minute</item>
@@ -329,19 +343,9 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_system">System</string>
-    <string name="match_cover_brightness">Match cover brightness</string>
-    <string name="match_cover_brightness_summary">Use light or dark colors in Now Playing based on each album cover</string>
     <string name="settings_playback">Playback</string>
     <string name="volume_normalization">Volume normalization</string>
     <string name="volume_normalization_summary">Plays every song at a similar loudness. Each song gets one fixed volume adjustment, with no compression. Uses ReplayGain tags when a song has them, and keeps an album\'s own levels when you play it in order.</string>
-    <!-- Settings row: lets the app read .lrc lyrics files that sit next to songs. -->
-    <string name="lyrics_files">Lyrics files</string>
-    <string name="lyrics_files_summary">Choose your music folder to show the .lrc files next to your songs</string>
-    <!-- Subtitle once a folder is chosen; %1$s is the folder, as "Music". -->
-    <string name="lyrics_files_from">Reading .lrc files in <xliff:g id="folder" example="Music">%1$s</xliff:g></string>
-    <!-- Stands in for the folder name when the whole phone storage was chosen. -->
-    <string name="lyrics_files_storage">your phone\'s storage</string>
-    <string name="lyrics_files_stop">Stop reading lyrics files</string>
     <string name="lyrics_online">Look up lyrics online</string>
     <string name="lyrics_online_summary">Finds lyrics on LRCLIB (lrclib.net) for songs that don\'t have them. Only the song\'s title, artist, album and length are sent.</string>
     <string name="settings_about">About</string>
@@ -358,7 +362,7 @@
     <string name="widget_empty_title">Refrain</string>
     <string name="widget_empty_subtitle">Tap to open your music</string>
 
-    <!-- Listening stats: the page under Playlists › Your listening. -->
+    <!-- Listening stats: the page under Library › Your listening. -->
     <string name="your_listening">Your listening</string>
     <string name="stats_week">Week</string>
     <string name="stats_month">Month</string>
@@ -392,7 +396,7 @@
     <!-- The day with the most listening and how long, such as "Busiest day: Sat, Mar 14 · 3 hr 10 min". -->
     <string name="stats_busiest_day">Busiest day: <xliff:g id="day" example="Sat, Mar 14">%1$s</xliff:g> · <xliff:g id="time" example="3 hr 10 min">%2$s</xliff:g></string>
     <string name="stats_empty">Nothing played in this time yet. A song counts once it has played for 30 seconds, or half its length if it\'s shorter.</string>
-    <!-- Playlists › Your listening: how much this week, or that the year's recap is out. -->
+    <!-- Library › Your listening: how much this week, or that the year's recap is out. -->
     <plurals name="minutes_this_week">
         <item quantity="one"><xliff:g id="minutes" example="1">%1$s</xliff:g> minute this week</item>
         <item quantity="other"><xliff:g id="minutes" example="240">%1$s</xliff:g> minutes this week</item>
@@ -439,25 +443,6 @@
     <!-- Which card is showing, for TalkBack, such as "Card 3 of 9". -->
     <string name="recap_card_position">Card <xliff:g id="position" example="3">%1$d</xliff:g> of <xliff:g id="count" example="9">%2$d</xliff:g></string>
     <string name="recap_empty">Nothing played in <xliff:g id="year" example="2026">%1$d</xliff:g>.</string>
-
-    <!-- Settings › Listening history. -->
-    <string name="listening_history">Listening history</string>
-    <string name="export_history">Export listening history</string>
-    <string name="export_history_summary">Save every listen to a file, to keep or to bring to a new phone</string>
-    <string name="import_history">Import listening history</string>
-    <string name="import_history_summary">Add listens from a file Refrain exported</string>
-    <plurals name="exported_history">
-        <item quantity="one">Exported <xliff:g id="count" example="1">%1$s</xliff:g> listen</item>
-        <item quantity="other">Exported <xliff:g id="count" example="4,210">%1$s</xliff:g> listens</item>
-    </plurals>
-    <plurals name="imported_history">
-        <item quantity="one">Added <xliff:g id="count" example="1">%1$s</xliff:g> listen</item>
-        <item quantity="other">Added <xliff:g id="count" example="4,210">%1$s</xliff:g> listens</item>
-    </plurals>
-    <string name="import_history_none">Every listen in that file is already here</string>
-    <string name="import_history_failed">Couldn\'t read that file. Pick one Refrain exported.</string>
-    <string name="export_history_failed">Couldn\'t save the file</string>
-    <string name="export_history_nothing">No listens to export yet</string>
 
     <!-- Settings › Backup. -->
     <string name="backup">Backup</string>
