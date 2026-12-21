@@ -215,7 +215,6 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     val player by playerVm.player.collectAsStateWithLifecycle()
     val seeds by playerVm.seeds.collectAsStateWithLifecycle()
     val likedIds by playerVm.likedIds.collectAsStateWithLifecycle()
-    val matchCoverBrightness by playerVm.matchCoverBrightness.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { playerVm.connect() }
     var nowPlaying by rememberSaveable { mutableStateOf(false) }
     // Opening the app while music plays goes straight to Now Playing, already open on the first
@@ -591,7 +590,6 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
             sheetPlayer,
             seeds,
             coversSystemBars = sheetCovers,
-            matchCoverBrightness = matchCoverBrightness,
             modifier = Modifier
                 // Before the offset, so drag deltas are measured against the screen, not the
                 // moving sheet. Off while closing, so it never catches touches meant for the page.

@@ -86,16 +86,6 @@ class SettingsRepository @Inject constructor(
         store.edit { it[THEME] = mode.name }
     }
 
-    /**
-     * When off (default), Now Playing takes its colors from the album cover while staying dark or
-     * light to match the app's theme. When on, light or dark covers decide Now Playing's brightness.
-     */
-    val matchCoverBrightness: Flow<Boolean> = store.data.map { it[MATCH_COVER_BRIGHTNESS] ?: false }.distinctUntilChanged()
-
-    suspend fun setMatchCoverBrightness(on: Boolean) {
-        store.edit { it[MATCH_COVER_BRIGHTNESS] = on }
-    }
-
     /** Volume normalization: every song played at a similar loudness. Off until turned on. */
     val normalizeVolume: Flow<Boolean> = store.data.map { it[NORMALIZE] ?: false }.distinctUntilChanged()
 
@@ -219,7 +209,6 @@ class SettingsRepository @Inject constructor(
         }
 
         private val THEME = stringPreferencesKey("theme")
-        private val MATCH_COVER_BRIGHTNESS = booleanPreferencesKey("match_cover_brightness")
         private val ONBOARDED = booleanPreferencesKey("onboarded")
         private val LAST_SYNCED = longPreferencesKey("last_synced_at")
         private val ALBUMS_GRID = booleanPreferencesKey("albums_grid")
@@ -239,7 +228,7 @@ class SettingsRepository @Inject constructor(
         private val PENDING_FOLDERS_OFF = stringSetPreferencesKey("pending_folders_off")
 
         /** What a backup file carries: every key of [store]. A new setting must be added here too. */
-        private val BOOLEAN_CHOICES = listOf(ALBUMS_GRID, MATCH_COVER_BRIGHTNESS, NORMALIZE, LYRICS_ONLINE)
+        private val BOOLEAN_CHOICES = listOf(ALBUMS_GRID, NORMALIZE, LYRICS_ONLINE)
         private val INT_CHOICES = listOf(REPEAT_MODE, CROSSFADE)
         private val STRING_CHOICES = listOf(THEME, ARTIST_SORT, ALBUM_SORT, SONG_SORT)
 

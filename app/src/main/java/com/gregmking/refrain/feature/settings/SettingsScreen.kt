@@ -102,9 +102,7 @@ import com.gregmking.refrain.core.ui.formatNumber
 import com.gregmking.refrain.core.ui.segmentShape
 import com.gregmking.refrain.core.ui.segmentedColors
 import com.gregmking.refrain.feature.actions.LocalSnackbars
-import com.gregmking.refrain.feature.lyrics.LyricsFolder
 import com.gregmking.refrain.library.BackupFile
-import com.gregmking.refrain.library.HistoryFile
 import com.gregmking.refrain.library.scan.ScanState
 import com.gregmking.refrain.playback.Equalizer
 import com.gregmking.refrain.settings.MAX_CROSSFADE_SECONDS
@@ -135,7 +133,7 @@ private fun feedbackUrl(): String {
 /** Whole hours, rounding to the nearest. */
 private fun hours(ms: Long) = ((ms + 1_800_000) / 3_600_000).toInt()
 
-/** Settings: Library, Backup, Listening history, Appearance, Playback, About. */
+/** Settings: Library, Backup, Appearance, Playback, About. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsScreen(
@@ -149,13 +147,12 @@ fun SettingsScreen(
     val stats by vm.stats.collectAsStateWithLifecycle()
     val scan by vm.scan.collectAsStateWithLifecycle()
     val theme by vm.themeMode.collectAsStateWithLifecycle()
-    val matchCoverBrightness by vm.matchCoverBrightness.collectAsStateWithLifecycle()
     val normalize by vm.normalizeVolume.collectAsStateWithLifecycle()
     val lyricsOnline by vm.lyricsOnline.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // The equalizer row only shows when there's one to open (MusicFX on Pixels, or an app).
     val hasEqualizer = remember { Equalizer.available(context) }
-    val playbackRows = if (hasEqualizer) 5 else 4
+    val playbackRows = if (hasEqualizer) 4 else 3
     val equalizer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
     val haptics = rememberHaptics()
     val all = folders.orEmpty()
@@ -167,29 +164,6 @@ fun SettingsScreen(
     fun tell(text: String) = scope.launch {
         snackbars.currentSnackbarData?.dismiss()
         snackbars.showSnackbar(text)
-    }
-    val exportHistory = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(HistoryFile.MIME)) { uri ->
-        if (uri != null) vm.exportHistory(uri) { n ->
-            tell(
-                when (n) {
-                    null -> resources.getString(R.string.export_history_failed)
-                    0 -> resources.getString(R.string.export_history_nothing)
-                    else -> resources.getQuantityString(R.plurals.exported_history, n, formatNumber(n))
-                },
-            )
-        }
-    }
-    val importHistory = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.importHistory(uri) { n ->
-            if (n != null && n > 0) haptics.confirm()
-            tell(
-                when (n) {
-                    null -> resources.getString(R.string.import_history_failed)
-                    0 -> resources.getString(R.string.import_history_none)
-                    else -> resources.getQuantityString(R.plurals.imported_history, n, formatNumber(n))
-                },
-            )
-        }
     }
 
     // "120 likes · 4 playlists · 3,402 listens", leaving out what there's none of.
@@ -296,33 +270,9 @@ fun SettingsScreen(
             )
         }
 
-        group(R.string.listening_history)
-        item {
-            SettingRow(
-                icon = AppIcons.Download, title = stringResource(R.string.export_history),
-                subtitle = stringResource(R.string.export_history_summary),
-                index = 0, count = 2,
-                onClick = {
-                    val name = "refrain-listening-history-${java.time.LocalDate.now()}.json"
-                    try { exportHistory.launch(name) } catch (_: ActivityNotFoundException) { tell(resources.getString(R.string.export_history_failed)) }
-                },
-            )
-        }
-        item {
-            SettingRow(
-                icon = AppIcons.FileOpen, title = stringResource(R.string.import_history),
-                subtitle = stringResource(R.string.import_history_summary),
-                index = 1, count = 2,
-                onClick = {
-                    // Picked files rarely carry a reliable type, so any file can be picked.
-                    try { importHistory.launch(arrayOf("*/*")) } catch (_: ActivityNotFoundException) { tell(resources.getString(R.string.import_history_failed)) }
-                },
-            )
-        }
-
         group(R.string.settings_appearance)
         item {
-            Surface(shape = segmentShape(0, 2), color = MaterialTheme.colorScheme.listItem, modifier = Modifier.fillMaxWidth().padding(bottom = SegmentGap)) {
+            Surface(shape = segmentShape(0, 1), color = MaterialTheme.colorScheme.listItem, modifier = Modifier.fillMaxWidth().padding(bottom = SegmentGap)) {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LeadingGap)) {
                         Icon(painterResource(AppIcons.Contrast), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -361,16 +311,6 @@ fun SettingsScreen(
                 }
             }
         }
-        item {
-            val toggle = { on: Boolean -> haptics.toggle(on); vm.setMatchCoverBrightness(on); Unit }
-            SettingRow(
-                icon = AppIcons.Album, title = stringResource(R.string.match_cover_brightness),
-                subtitle = stringResource(R.string.match_cover_brightness_summary),
-                index = 1, count = 2, onClick = null,
-                checked = matchCoverBrightness, onCheckedChange = toggle,
-            )
-        }
-
         group(R.string.settings_playback)
         item {
             val toggle = { on: Boolean -> haptics.toggle(on); vm.setNormalizeVolume(on); Unit }
@@ -394,31 +334,11 @@ fun SettingsScreen(
                 checked = lyricsOnline, onCheckedChange = toggle,
             )
         }
-        item {
-            val folder by vm.lyricsFiles.collectAsStateWithLifecycle()
-            val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
-                if (tree != null) vm.setLyricsFolder(tree)
-            }
-            SettingRow(
-                icon = AppIcons.Folder, title = stringResource(R.string.lyrics_files),
-                subtitle = folder?.let { stringResource(R.string.lyrics_files_from, LyricsFolder.name(it).ifEmpty { stringResource(R.string.lyrics_files_storage) }) }
-                    ?: stringResource(R.string.lyrics_files_summary),
-                index = 3, count = playbackRows,
-                onClick = { haptics.press(); try { pick.launch(LyricsFolder.START) } catch (_: ActivityNotFoundException) {} },
-                trailing = {
-                    if (folder != null) {
-                        IconButton(onClick = { haptics.press(); vm.clearLyricsFolder() }) {
-                            Icon(painterResource(AppIcons.Close), contentDescription = stringResource(R.string.lyrics_files_stop))
-                        }
-                    }
-                },
-            )
-        }
         if (hasEqualizer) item {
             SettingRow(
                 icon = AppIcons.Equalizer, title = stringResource(R.string.equalizer),
                 subtitle = stringResource(R.string.equalizer_summary),
-                index = 4, count = playbackRows,
+                index = 3, count = playbackRows,
                 onClick = { haptics.press(); try { equalizer.launch(Equalizer.intent(context, vm.audioSession())) } catch (_: ActivityNotFoundException) {} },
                 trailing = { Icon(painterResource(AppIcons.OpenInNew), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             )

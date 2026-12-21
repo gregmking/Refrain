@@ -146,7 +146,6 @@ fun NowPlayingScreen(
     onAlbum: (Long) -> Unit,
     onArtist: (Long) -> Unit,
     modifier: Modifier = Modifier,
-    matchCoverBrightness: Boolean = false,
     onPlaylist: (Long) -> Unit = {},
     onGenre: (Long) -> Unit = {},
     onArtistLiked: (Long) -> Unit = {},
@@ -178,11 +177,11 @@ fun NowPlayingScreen(
     val appDark = MaterialTheme.colorScheme.isDark
     // Covers with no usable seed (grey, black, white) still get a light or dark neutral scheme.
     val seed = look?.albumId?.let(seeds::get) ?: edges?.average?.toArgb()
-    val pageDark = if (matchCoverBrightness) (edges?.darkPage ?: appDark) else appDark
+    val pageDark = appDark
     // The system bar icons can only switch, not blend: they follow whichever cover shows more,
     // so they flip halfway through a change rather than at its start.
     val barEdges by remember { derivedStateOf { fade.dominant?.edges } }
-    val barsDark = if (matchCoverBrightness) (barEdges?.darkPage ?: appDark) else appDark
+    val barsDark = appDark
     // Lyrics: looked up only while the lyrics view is open, so nothing about what's playing
     // leaves the phone unless the user asks to see them.
     var showLyrics by rememberSaveable { mutableStateOf(false) }

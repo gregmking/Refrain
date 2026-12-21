@@ -8,7 +8,7 @@ Refrain is a music player for the music files on your phone. It has no accounts,
 
 Refrain asks for permission to read the audio files on your phone (Android's "Music and audio" permission). It reads the files' tags (title, artist, album, track number, embedded artwork and embedded lyrics) to build your library, and plays the files. You choose which folders it includes.
 
-If you turn on **Settings › Playback › Lyrics files**, you pick a folder in Android's own folder picker, and Refrain reads only the `.lrc` lyrics files in it. You can stop this there at any time. When another app opens an audio file with Refrain, Refrain reads only that file, to play it.
+When another app opens an audio file with Refrain, Refrain reads only that file, to play it.
 
 ## What stays on your phone
 
@@ -22,7 +22,7 @@ Everything Refrain keeps is stored in its own private app storage on your phone:
 - your listening history: each song you listen to, when, and for how long, which Refrain uses for its listening stats and yearly Recap
 - your settings, and the song and position you last played
 
-Only your settings (such as the theme, sort orders, crossfade and volume normalization) are included in Android's own backup of your phone, if you have it turned on, and in a transfer to a new phone, so they're there if you reinstall. Android handles that backup, and the developer can't see it. Nothing else is backed up or copied: the rest is tied to this phone's music and is rebuilt on a new one. To keep the rest, **Settings › Backup › Back up to a file** saves your likes, playlists, listening history, settings and music folder choices to a file in a place you choose, and **Restore from a backup** adds them back. **Settings › Listening history** can do the same for your listening history alone. Those files are yours: Refrain doesn't send them anywhere.
+Only your settings (such as the theme, sort orders, crossfade and volume normalization) are included in Android's own backup of your phone, if you have it turned on, and in a transfer to a new phone, so they're there if you reinstall. Android handles that backup, and the developer can't see it. Nothing else is backed up or copied: the rest is tied to this phone's music and is rebuilt on a new one. To keep the rest, **Settings › Backup › Back up to a file** saves your likes, playlists, listening history, settings and music folder choices to a file in a place you choose, and **Restore from a backup** adds them back. Those files are yours: Refrain doesn't send them anywhere.
 
 Sharing a Recap creates an image of it on your phone and opens Android's share sheet; it goes only where you send it.
 
