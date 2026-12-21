@@ -1,17 +1,25 @@
 package com.gregmking.refrain.feature.player
 
 import android.content.ActivityNotFoundException
+import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,7 +48,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -49,6 +61,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
+import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.GroupedMenu
 import com.gregmking.refrain.core.ui.MenuAction
@@ -177,12 +190,44 @@ private fun SleepTimerSheet(timer: SleepTimer, onSet: (Int) -> Unit, onDismiss: 
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
-            Text(
-                sleepStatus(timer) ?: stringResource(R.string.sleep_timer_summary),
-                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                color = if (timer.on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 16.dp),
-            )
+            // Announce the actual deadline once per extension. The visual countdown
+            // ticks every second and must not interrupt a screen reader at that rate.
+            val status = sleepStatus(timer) ?: stringResource(R.string.sleep_timer_summary)
+            val announcement = if (timer.endsAt > 0L) {
+                stringResource(R.string.sleep_stops_at, DateFormat.getTimeFormat(LocalContext.current).format(timer.endsAt))
+            } else status
+            val fade = Motion.fade<Float>()
+            AnimatedContent(
+                targetState = timer.endsAt to status,
+                contentKey = { it.first },
+                transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
+                label = "timer-extension",
+                modifier = Modifier
+                    .clearAndSetSemantics {
+                        liveRegion = LiveRegionMode.Polite
+                        contentDescription = announcement
+                    }
+                    .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 12.dp),
+            ) { (_, text) ->
+                Text(
+                    text,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    color = if (timer.on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (timer.endsAt > 0L) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 12.dp),
+                ) {
+                    for (extra in listOf(SleepArgs.EXTEND_FIVE, SleepArgs.EXTEND_FIFTEEN)) {
+                        AssistChip(
+                            onClick = { haptics.tick(); onSet(extra) },
+                            label = { Text(stringResource(R.string.extend_timer, -extra)) },
+                        )
+                    }
+                }
+            }
             options.forEachIndexed { i, (minutes, label) ->
                 val isSelected = minutes == SleepArgs.END_OF_SONG && timer.endOfSong
                 SheetRow(

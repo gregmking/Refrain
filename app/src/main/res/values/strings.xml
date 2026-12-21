@@ -200,6 +200,8 @@
     <string name="sleep_timer_summary">Pause playback after a while</string>
     <!-- Sleep timer: time left before playback stops, as minutes:seconds. -->
     <string name="sleep_stops_in">Stops in <xliff:g id="time" example="14:59">%1$s</xliff:g></string>
+    <string name="sleep_stops_at">Stops at <xliff:g id="time" example="11:30 PM">%1$s</xliff:g></string>
+    <string name="extend_timer">+<xliff:g id="minutes" example="5">%1$d</xliff:g> min</string>
     <string name="sleep_after_this_song">Stops after this song</string>
     <plurals name="minutes">
         <item quantity="one"><xliff:g id="minutes" example="15">%1$d</xliff:g> minute</item>

@@ -159,7 +159,7 @@ fun AlbumsTab(
                         shapes = if (i == 0) ButtonGroupDefaults.connectedLeadingButtonShapes() else ButtonGroupDefaults.connectedTrailingButtonShapes(),
                         interactionSource = sources[i],
                         contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.padding(start = if (i == 0) 0.dp else 2.dp).size(widths[i], 36.dp),
+                        modifier = Modifier.padding(start = if (i == 0) 0.dp else 2.dp).size(widths[i], 40.dp),
                     ) {
                         Icon(painterResource(icon), contentDescription = stringResource(if (isGrid) R.string.view_tiles else R.string.view_list), modifier = Modifier.size(20.dp))
                     }

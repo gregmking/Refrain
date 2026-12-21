@@ -301,7 +301,7 @@ fun SettingsScreen(
                                 interactionSource = sources[i],
                                 // Unselected options sit on a tonal track so the group reads as one control.
                                 colors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-                                modifier = Modifier.weight(weight).heightIn(min = 44.dp),
+                                modifier = Modifier.weight(weight).heightIn(min = 48.dp),
                             ) {
                                 // Shrinks just enough to stay on one line at large text sizes.
                                 Text(stringResource(label), maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = LocalTextStyle.current.fontSize))

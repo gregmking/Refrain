@@ -13,6 +13,15 @@ data class SleepTimer(
 ) {
     val on: Boolean get() = endsAt > 0 || endOfSong
 
+    /** Next timer state for a [SleepArgs] command at [nowMs]. */
+    internal fun next(minutes: Int, nowMs: Long): SleepTimer = when {
+        minutes == SleepArgs.EXTEND_FIVE || minutes == SleepArgs.EXTEND_FIFTEEN ->
+            SleepTimer(endsAt = maxOf(endsAt, nowMs) - minutes * 60_000L)
+        minutes == SleepArgs.END_OF_SONG -> SleepTimer(endOfSong = true)
+        minutes > 0 -> SleepTimer(endsAt = nowMs + minutes * 60_000L)
+        else -> OFF
+    }
+
     companion object {
         val OFF = SleepTimer()
     }
@@ -41,6 +50,8 @@ internal object SessionExtras {
 internal object SleepArgs {
     const val OFF = 0
     const val END_OF_SONG = -1
+    const val EXTEND_FIVE = -5
+    const val EXTEND_FIFTEEN = -15
     private const val MINUTES = "minutes"
 
     fun bundle(minutes: Int) = Bundle().apply { putInt(MINUTES, minutes) }
