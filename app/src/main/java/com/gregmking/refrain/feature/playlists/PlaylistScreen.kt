@@ -8,12 +8,19 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
@@ -55,6 +62,7 @@ import com.gregmking.refrain.core.ui.MenuAction
 import com.gregmking.refrain.core.ui.PlayShuffleButtons
 import com.gregmking.refrain.core.ui.SwipeActions
 import com.gregmking.refrain.core.ui.count
+import com.gregmking.refrain.core.ui.formatNumber
 import com.gregmking.refrain.core.ui.rememberMagneticStackState
 import com.gregmking.refrain.core.ui.rememberStackRowShape
 import com.gregmking.refrain.core.ui.runningTime
@@ -75,6 +83,7 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
  * A playlist or smart list: cover, name, count and running time, Play/Shuffle, then its songs.
  * The user's own playlists can be reordered by their handles, renamed and deleted (⋮).
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PlaylistScreen(
     id: Long,
@@ -85,6 +94,7 @@ fun PlaylistScreen(
     val playlist by vm.playlist.collectAsStateWithLifecycle()
     val loaded by vm.tracks.collectAsStateWithLifecycle()
     val covers by vm.covers.collectAsStateWithLifecycle()
+    val librarySongs by vm.librarySongs.collectAsStateWithLifecycle()
     val actions = LocalMediaActions.current
     val now = LocalNowPlaying.current
     val likedIds = LocalLikedIds.current
@@ -166,11 +176,19 @@ fun PlaylistScreen(
 
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
+    var pickingSongs by rememberSaveable { mutableStateOf(false) }
 
     DetailScaffold(
         onBack,
         contentPadding,
         state = listState,
+        topActions = if (editable && playlist != null) {
+            {
+                IconButton(onClick = { haptics.press(); pickingSongs = true }, shapes = IconButtonDefaults.shapes()) {
+                    Icon(painterResource(AppIcons.Add), contentDescription = stringResource(R.string.add_songs))
+                }
+            }
+        } else null,
         moreMenu = if (editable && playlist == null) null else listOf(
             listOfNotNull(
                 MenuAction(R.string.export_playlist, AppIcons.Download) { exportFile.launch(title.replace('/', '-') + ".m3u8") }
@@ -223,6 +241,17 @@ fun PlaylistScreen(
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(top = 32.dp),
                     )
+                    if (editable && playlist != null) {
+                        FilledTonalButton(
+                            onClick = { haptics.press(); pickingSongs = true },
+                            shapes = ButtonDefaults.shapes(),
+                            modifier = Modifier.padding(top = 16.dp),
+                        ) {
+                            Icon(painterResource(AppIcons.Add), contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.add_songs))
+                        }
+                    }
                 }
             }
         }
@@ -327,6 +356,25 @@ fun PlaylistScreen(
             name = playlist?.name.orEmpty(),
             onConfirm = { vm.delete(); onBack() },
             onDismiss = { deleting = false },
+        )
+    }
+    if (pickingSongs) {
+        val existingIds = remember(tracks) { tracks.mapTo(HashSet()) { it.song.id } }
+        AddSongsSheet(
+            songs = librarySongs,
+            existingIds = existingIds,
+            covers = covers,
+            onAdd = { ids ->
+                vm.addSongs(ids) { added ->
+                    if (added > 0) {
+                        scope.launch {
+                            snackbars.currentSnackbarData?.dismiss()
+                            snackbars.showSnackbar(resources.getQuantityString(R.plurals.added_songs_to_playlist, added, formatNumber(added)))
+                        }
+                    }
+                }
+            },
+            onDismiss = { pickingSongs = false },
         )
     }
 }
