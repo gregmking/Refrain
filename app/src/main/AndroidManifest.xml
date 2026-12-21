@@ -124,5 +124,10 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/refrain_widget_info" />
         </receiver>
+
+        <!-- Widget button taps only: kept private so other apps can't send playback or like commands. -->
+        <receiver
+            android:name=".playback.widget.RefrainWidgetActionReceiver"
+            android:exported="false" />
     </application>
 </manifest>

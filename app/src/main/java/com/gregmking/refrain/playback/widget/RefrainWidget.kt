@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.appwidget.AppWidgetProviderInfo
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -63,7 +64,7 @@ class RefrainWidget : AppWidgetProvider() {
         val ids = appWidgetIds.copyOf()
         widgetScope.launch {
             try {
-                val state = readState(appContext)
+                val state = lastState ?: readState(appContext)
                 val views = buildViews(appContext, state)
                 for (id in ids) manager.updateAppWidget(id, views)
             } catch (e: Exception) {
@@ -71,42 +72,6 @@ class RefrainWidget : AppWidgetProvider() {
             } finally {
                 pending.finish()
             }
-        }
-    }
-
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        val action = intent.action ?: return
-        if (action !in CONTROL_ACTIONS) return
-        val pending = goAsync()
-        widgetScope.launch {
-            try {
-                dispatchToSession(context.applicationContext, action)
-            } catch (e: Exception) {
-                Log.w(TAG, "Widget action $action failed", e)
-            } finally {
-                pending.finish()
-            }
-        }
-    }
-
-    private suspend fun dispatchToSession(context: Context, action: String) = withContext(Dispatchers.Main) {
-        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-        val controller = MediaController.Builder(context, token).buildAsync().await()
-        try {
-            if (controller.mediaItemCount == 0) {
-                controller.sendCustomCommand(SessionCommand(Commands.RESTORE, Bundle.EMPTY), Bundle.EMPTY).await()
-            }
-            when (action) {
-                ACTION_PLAY_PAUSE -> if (controller.isPlaying) controller.pause() else controller.play()
-                ACTION_NEXT -> controller.seekToNext()
-                ACTION_PREVIOUS -> controller.seekToPrevious()
-                ACTION_TOGGLE_LIKE -> controller.sendCustomCommand(SessionCommand(Commands.TOGGLE_LIKE, Bundle.EMPTY), Bundle.EMPTY).await()
-                ACTION_TOGGLE_SHUFFLE -> controller.sendCustomCommand(SessionCommand(Commands.TOGGLE_SHUFFLE, Bundle.EMPTY), Bundle.EMPTY).await()
-                ACTION_CYCLE_REPEAT -> controller.sendCustomCommand(SessionCommand(Commands.CYCLE_REPEAT, Bundle.EMPTY), Bundle.EMPTY).await()
-            }
-        } finally {
-            controller.release()
         }
     }
 
@@ -126,33 +91,51 @@ class RefrainWidget : AppWidgetProvider() {
         /** Android allows a widget preview only a few times an hour; a recent song is enough. */
         private const val PREVIEW_EVERY_MS = 6 * 60 * 60 * 1000L
 
-        private const val ACTION_PLAY_PAUSE = "com.gregmking.refrain.widget.PLAY_PAUSE"
-        private const val ACTION_NEXT = "com.gregmking.refrain.widget.NEXT"
-        private const val ACTION_PREVIOUS = "com.gregmking.refrain.widget.PREVIOUS"
-        private const val ACTION_TOGGLE_LIKE = "com.gregmking.refrain.widget.TOGGLE_LIKE"
-        private const val ACTION_TOGGLE_SHUFFLE = "com.gregmking.refrain.widget.TOGGLE_SHUFFLE"
-        private const val ACTION_CYCLE_REPEAT = "com.gregmking.refrain.widget.CYCLE_REPEAT"
-        private val CONTROL_ACTIONS = setOf(
-            ACTION_PLAY_PAUSE,
-            ACTION_NEXT,
-            ACTION_PREVIOUS,
-            ACTION_TOGGLE_LIKE,
-            ACTION_TOGGLE_SHUFFLE,
-            ACTION_CYCLE_REPEAT,
-        )
+        internal const val ACTION_PLAY_PAUSE = "com.gregmking.refrain.widget.PLAY_PAUSE"
+        internal const val ACTION_NEXT = "com.gregmking.refrain.widget.NEXT"
+        internal const val ACTION_PREVIOUS = "com.gregmking.refrain.widget.PREVIOUS"
+        internal const val ACTION_TOGGLE_LIKE = "com.gregmking.refrain.widget.TOGGLE_LIKE"
+        internal const val ACTION_TOGGLE_SHUFFLE = "com.gregmking.refrain.widget.TOGGLE_SHUFFLE"
+        internal const val ACTION_CYCLE_REPEAT = "com.gregmking.refrain.widget.CYCLE_REPEAT"
 
-        private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        internal fun commandForAction(action: String): String? = when (action) {
+            ACTION_PLAY_PAUSE -> Commands.TOGGLE_PLAY_PAUSE
+            ACTION_NEXT -> Commands.SKIP_NEXT
+            ACTION_PREVIOUS -> Commands.SKIP_PREVIOUS
+            ACTION_TOGGLE_LIKE -> Commands.TOGGLE_LIKE
+            ACTION_TOGGLE_SHUFFLE -> Commands.TOGGLE_SHUFFLE
+            ACTION_CYCLE_REPEAT -> Commands.CYCLE_REPEAT
+            else -> null
+        }
+
+        internal val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        /** Live state in this process so onUpdate (theme change, new pin) keeps playing = true. */
+        @Volatile
+        private var lastState: WidgetState? = null
 
         /** Saves [state], refreshes any pinned widgets, and now and then the widget picker's preview. */
         fun updateAll(context: Context, state: WidgetState) {
-            saveState(context, state)
-            val manager = AppWidgetManager.getInstance(context)
-            val ids = manager.getAppWidgetIds(ComponentName(context, RefrainWidget::class.java))
-            if (ids.isNotEmpty()) {
-                val views = buildViews(context, state)
-                for (id in ids) manager.updateAppWidget(id, views)
+            lastState = state
+            try {
+                saveState(context, state)
+                val manager = AppWidgetManager.getInstance(context)
+                val ids = manager.getAppWidgetIds(ComponentName(context, RefrainWidget::class.java))
+                if (ids.isNotEmpty()) {
+                    val views = buildViews(context, state)
+                    for (id in ids) manager.updateAppWidget(id, views)
+                }
+                updatePreview(context, state)
+            } catch (e: Exception) {
+                Log.w(TAG, "Widget update failed", e)
             }
-            updatePreview(context, state)
+        }
+
+        /** Flips the live widget state to paused without wiping persisted song metadata on idle shutdown. */
+        fun markStopped(context: Context) {
+            val current = lastState ?: return
+            if (!current.playing) return
+            updateAll(context, current.copy(playing = false))
         }
 
         /** Sets the widget picker's preview, off the main thread (at app start). */
@@ -479,13 +462,49 @@ class RefrainWidget : AppWidgetProvider() {
         }
 
         private fun broadcastIntent(context: Context, action: String, requestCode: Int): PendingIntent {
-            val intent = Intent(context, RefrainWidget::class.java).setAction(action)
+            val intent = Intent(context, RefrainWidgetActionReceiver::class.java).setAction(action)
             return PendingIntent.getBroadcast(
                 context,
                 requestCode,
                 intent,
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
+        }
+    }
+}
+
+/**
+ * Private receiver for [RefrainWidget] button PendingIntents. Non-exported in AndroidManifest.xml
+ * so external apps cannot broadcast privileged playback or like actions.
+ */
+class RefrainWidgetActionReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action ?: return
+        val command = RefrainWidget.commandForAction(action) ?: return
+        val pending = goAsync()
+        val appContext = context.applicationContext
+        RefrainWidget.widgetScope.launch {
+            try {
+                dispatchToSession(appContext, command)
+            } catch (e: Exception) {
+                Log.w("RefrainWidget", "Widget action $action failed", e)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    private suspend fun dispatchToSession(context: Context, command: String) = withContext(Dispatchers.Main) {
+        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+        val controller = MediaController.Builder(context, token).buildAsync().await()
+        try {
+            if (controller.mediaItemCount == 0) {
+                controller.sendCustomCommand(SessionCommand(Commands.RESTORE, Bundle.EMPTY), Bundle.EMPTY).await()
+            }
+            controller.sendCustomCommand(SessionCommand(command, Bundle.EMPTY), Bundle.EMPTY).await()
+        } finally {
+            controller.release()
         }
     }
 }

@@ -64,10 +64,17 @@ internal fun ExoPlayer.moveInPlayOrder(from: Int, to: Int): Boolean {
 
 /** Removes every item after the current song in play order (normal or shuffled). */
 internal fun Player.clearUpNext() {
+    val count = mediaItemCount
     val current = currentMediaItemIndex
-    val indices = QueueOrder.upNextIndicesToRemove(playOrder(), current)
-    for (i in indices) {
-        if (i in 0 until mediaItemCount) removeMediaItem(i)
+    if (count <= 1 || current !in 0 until count) return
+    if (!shuffleModeEnabled) {
+        if (current + 1 < count) removeMediaItems(current + 1, count)
+        return
+    }
+    for (range in QueueOrder.upNextRangesToRemove(playOrder(), current)) {
+        val from = range.first.coerceAtLeast(0)
+        val to = (range.last + 1).coerceAtMost(mediaItemCount)
+        if (from < to) removeMediaItems(from, to)
     }
 }
 

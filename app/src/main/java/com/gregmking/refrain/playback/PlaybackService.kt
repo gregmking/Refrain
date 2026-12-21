@@ -117,6 +117,9 @@ class PlaybackService : MediaLibraryService() {
     /** When [listen] last took in playing time (elapsed realtime), or null while paused. */
     private var listenClock: Long? = null
 
+    /** Duration of the song currently tracked in [listen], kept so transitions credit the outgoing song. */
+    private var listenDuration = 0L
+
     /** Live liked song ids, for the media-card / Android Auto / widget heart button. */
     private var likedIds: Set<Long> = emptySet()
 
@@ -209,21 +212,45 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
-     * Adds the playing time since the last call to the current listen, and records the listen
-     * in the history the moment it counts (see [ListenCounter]).
+     * Adds the playing time since the last call to the song currently tracked in [listen], and
+     * records the listen in the history the moment it counts (see [ListenCounter]).
+     *
+     * Pass [songChanged] = true when called from a transition callback where [player] has already
+     * moved on to the incoming track, so the final elapsed slice still credits the outgoing song.
      */
-    private fun timeListen() {
+    private fun timeListen(songChanged: Boolean = false) {
         val since = listenClock ?: return
         val now = SystemClock.elapsedRealtime()
         listenClock = now
-        val songId = player.currentMediaItem?.mediaId?.toLongOrNull()
-        if (songId != listen.songId) newListen()
-        if (listen.add(now - since, player.duration)) {
-            val id = songId ?: return
+        val elapsed = now - since
+        if (!songChanged) {
+            val currentId = player.currentMediaItem?.mediaId?.toLongOrNull()
+            if (listen.songId == null && currentId != null) {
+                newListen()
+            } else if (listen.songId != currentId) {
+                creditListen(elapsed, listenDuration)
+                newListen()
+                return
+            }
+            val d = currentDurationMs()
+            if (d > 0) listenDuration = d
+        }
+        creditListen(elapsed, listenDuration)
+    }
+
+    private fun creditListen(elapsedMs: Long, durationMs: Long) {
+        val id = listen.songId ?: return
+        if (listen.add(elapsedMs, durationMs)) {
             val playedMs = listen.playedMs
             // The app's scope: the row must land even if the service stops right after.
             listenRow = appScope.async(Dispatchers.IO) { userData.recordPlay(id, playedMs) }
         }
+    }
+
+    private fun currentDurationMs(): Long {
+        val d = player.duration
+        if (d > 0 && d != C.TIME_UNSET) return d
+        return player.currentMediaItem?.mediaMetadata?.durationMs?.takeIf { it > 0 } ?: 0L
     }
 
     /** Writes how long the current listen has played so far, if it counts. */
@@ -238,6 +265,7 @@ class PlaybackService : MediaLibraryService() {
         saveListen()
         listenRow = null
         listen.begin(player.currentMediaItem?.mediaId?.toLongOrNull())
+        listenDuration = currentDurationMs()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
@@ -251,12 +279,13 @@ class PlaybackService : MediaLibraryService() {
         saveListen()
         savingQueue?.cancel()
         val queue = player.queueSnapshot()
-        val stoppedWidget = player.widgetState(playing = false, likedIds)
+        val stoppedWidget = if (player.currentMediaItem != null) player.widgetState(playing = false, likedIds) else null
         val context = applicationContext
         appScope.launch(Dispatchers.IO) {
             last?.let { settings.setLastSession(it) }
             queue?.let(queueStore::save)
-            RefrainWidget.updateAll(context, stoppedWidget)
+            if (stoppedWidget != null) RefrainWidget.updateAll(context, stoppedWidget)
+            else RefrainWidget.markStopped(context)
         }
         if (announcedSession != C.AUDIO_SESSION_ID_UNSET) Equalizer.announce(this, announcedSession, open = false)
         crossfader.release()
@@ -278,6 +307,8 @@ class PlaybackService : MediaLibraryService() {
             shuffle -> Random.nextInt(queue.items.size)
             else -> 0
         }
+        pendingShuffle = false
+        pendingOrder = null
         player.setMediaItems(queue.items, start, 0)
         player.playlistMetadata = queue.metadata
         if (shuffle && player.shuffleModeEnabled) player.reshuffle() else player.shuffleModeEnabled = shuffle
@@ -291,6 +322,8 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun playFile(uri: Uri, title: String) {
         queueGeneration++
+        pendingShuffle = false
+        pendingOrder = null
         val item = MediaItem.Builder()
             .setMediaId(UriArgs.ID_PREFIX + uri)
             .setUri(uri)
@@ -314,6 +347,7 @@ class PlaybackService : MediaLibraryService() {
             player.playlistMetadata = metadata
             pendingOrder = order
             pendingShuffle = shuffle
+            if (!shuffle && player.shuffleModeEnabled) player.shuffleModeEnabled = false
             return items
         }
     }
@@ -355,6 +389,8 @@ class PlaybackService : MediaLibraryService() {
     private suspend fun enqueue(items: List<MediaItem>, next: Boolean, context: PlayContext) {
         if (player.mediaItemCount == 0) {
             queueGeneration++
+            pendingShuffle = false
+            pendingOrder = null
             player.setMediaItems(items)
             player.playlistMetadata = queues.metadata(context)
             player.shuffleModeEnabled = false
@@ -396,6 +432,7 @@ class PlaybackService : MediaLibraryService() {
      * player. [outgoing] keeps playing its last seconds, but no longer speaks for the session.
      */
     private fun handOver(incoming: ExoPlayer, outgoing: ExoPlayer) {
+        timeListen(songChanged = true)
         outgoing.removeListener(listener)
         outgoing.setAudioAttributes(MUSIC, /* handleAudioFocus = */ false)
         outgoing.setHandleAudioBecomingNoisy(false)
@@ -405,13 +442,14 @@ class PlaybackService : MediaLibraryService() {
         player = incoming
         incoming.addListener(listener)
         session?.player = incoming
+        announceAudioSession()
         // What a new song would otherwise trigger through onMediaItemTransition.
         updateAlbumInOrder()
-        timeListen()
         newListen()
         save()
         updateMediaButtons()
-        updateWidget()
+        // incoming.play() runs immediately after handOver returns: report playing = true so the widget doesn't flash paused.
+        updateWidget(playing = true)
         measureUpcoming()
     }
 
@@ -548,15 +586,23 @@ class PlaybackService : MediaLibraryService() {
                 player.clearMediaItems()
                 return
             }
+            val failed = player.currentMediaItemIndex
+            val next = player.nextMediaItemIndex
             val keepPlaying = player.playWhenReady
-            player.removeMediaItem(player.currentMediaItemIndex)
+            player.removeMediaItem(failed)
+            val target = QueueOrder.nextIndexAfterRemoving(failed, next)
+            if (target == null) {
+                player.stop()
+                return
+            }
+            player.seekTo(target, 0)
             player.prepare()
             player.playWhenReady = keepPlaying
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            // A new song, or the same one again (repeat one): a new listen to count.
-            timeListen()
+            // A new song, or the same one again (repeat one): finish crediting the outgoing song first.
+            timeListen(songChanged = true)
             newListen()
             save()
             updateMediaButtons()
@@ -596,6 +642,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** Pushes the current track, play state and liked state to any pinned home-screen widgets. */
     private fun updateWidget(playing: Boolean = player.isPlaying) {
+        if (player.currentMediaItem == null) return
         val state = player.widgetState(playing, likedIds)
         scope.launch(widgetDispatcher) { RefrainWidget.updateAll(this@PlaybackService, state) }
     }
@@ -652,6 +699,25 @@ class PlaybackService : MediaLibraryService() {
                 player.clearUpNext()
                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
+            Commands.TOGGLE_PLAY_PAUSE -> scope.future {
+                if (player.playWhenReady) {
+                    player.pause()
+                } else if (player.mediaItemCount > 0) {
+                    if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                    player.play()
+                    // Hold the widget's controller briefly on cold start until Media3 promotes to foreground.
+                    delay(WIDGET_PROMOTE_DELAY_MS)
+                }
+                SessionResult(SessionResult.RESULT_SUCCESS)
+            }
+            Commands.SKIP_NEXT -> {
+                player.seekToNext()
+                Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            Commands.SKIP_PREVIOUS -> {
+                player.seekToPrevious()
+                Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
             Commands.ENQUEUE -> scope.future {
                 val kind = EnqueueArgs.kind(args)
                 val id = EnqueueArgs.id(args)
@@ -690,8 +756,13 @@ class PlaybackService : MediaLibraryService() {
             controller: MediaSession.ControllerInfo,
             isForPlayback: Boolean,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
-            queueGeneration++
-            lastSession()?.apply() ?: error("Nothing to resume")
+            if (!isForPlayback) {
+                return@future lastSession()?.items ?: error("Nothing to resume")
+            }
+            val generation = ++queueGeneration
+            val restored = lastSession() ?: error("Nothing to resume")
+            if (generation != queueGeneration) error("Superseded by newer playback")
+            restored.apply()
         }
 
         override fun onGetLibraryRoot(
@@ -797,6 +868,7 @@ class PlaybackService : MediaLibraryService() {
         const val MAX_UNPLAYABLE_IN_A_ROW = 5
         const val FADE_STEPS = 30
         const val FADE_MS = 4_000L
+        const val WIDGET_PROMOTE_DELAY_MS = 300L
         val MUSIC: AudioAttributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
     }
 }

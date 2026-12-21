@@ -38,4 +38,38 @@ object QueueOrder {
         if (pos < 0 || pos >= order.lastIndex) return emptyList()
         return order.subList(pos + 1, order.size).sortedDescending()
     }
+
+    /**
+     * Contiguous inclusive ranges covering every item after [current] in [order], ordered highest
+     * first so removing each range with `removeMediaItems(range.first, range.last + 1)` keeps lower
+     * indices valid without per-item timeline rebuilds.
+     */
+    fun upNextRangesToRemove(order: List<Int>, current: Int): List<IntRange> {
+        val desc = upNextIndicesToRemove(order, current)
+        if (desc.isEmpty()) return emptyList()
+        val ranges = ArrayList<IntRange>()
+        var end = desc[0]
+        var start = desc[0]
+        for (k in 1 until desc.size) {
+            val i = desc[k]
+            if (i == start - 1) {
+                start = i
+            } else {
+                ranges.add(start..end)
+                end = i
+                start = i
+            }
+        }
+        ranges.add(start..end)
+        return ranges
+    }
+
+    /**
+     * Index of [next] after removing [failed] from the queue, or null when there is no distinct
+     * next track to advance to (end of queue or repeat-one on the failing track).
+     */
+    fun nextIndexAfterRemoving(failed: Int, next: Int): Int? {
+        if (next < 0 || next == failed) return null
+        return if (next > failed) next - 1 else next
+    }
 }

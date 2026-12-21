@@ -52,4 +52,29 @@ class QueueOrderTest {
         assertEquals(emptyList<Int>(), QueueOrder.upNextIndicesToRemove(order, current = 2))
         assertEquals(emptyList<Int>(), QueueOrder.upNextIndicesToRemove(order, current = 99))
     }
+
+    @Test
+    fun upNextRangesToRemove_coalescesContiguousRunsHighestFirst() {
+        // Unshuffled [0..4], playing index 1 -> single contiguous range 2..4.
+        assertEquals(listOf(2..4), QueueOrder.upNextRangesToRemove(listOf(0, 1, 2, 3, 4), current = 1))
+        // Shuffled [3, 1, 4, 0, 2], playing index 3 -> up next are 4, 2, 1, 0 -> ranges 4..4 then 0..2.
+        assertEquals(listOf(4..4, 0..2), QueueOrder.upNextRangesToRemove(order, current = 3))
+        // Shuffled [3, 1, 4, 0, 2], playing index 4 -> non-adjacent 2 and 0.
+        assertEquals(listOf(2..2, 0..0), QueueOrder.upNextRangesToRemove(order, current = 4))
+        // Last item or missing: empty.
+        assertEquals(emptyList<IntRange>(), QueueOrder.upNextRangesToRemove(order, current = 2))
+        assertEquals(emptyList<IntRange>(), QueueOrder.upNextRangesToRemove(order, current = 99))
+    }
+
+    @Test
+    fun nextIndexAfterRemoving_adjustsForRemovalAndStopsWhenNoNextTrack() {
+        // Unshuffled middle track fails (failed=1, next=2) -> shifts down to 1.
+        assertEquals(1, QueueOrder.nextIndexAfterRemoving(failed = 1, next = 2))
+        // Shuffled or repeat-all wrapping to an earlier index (failed=2, next=0) -> stays 0.
+        assertEquals(0, QueueOrder.nextIndexAfterRemoving(failed = 2, next = 0))
+        // Last track with repeat off (next = C.INDEX_UNSET = -1) -> null (stop).
+        assertNull(QueueOrder.nextIndexAfterRemoving(failed = 2, next = -1))
+        // Repeat one on failing track (next == failed) -> null (stop).
+        assertNull(QueueOrder.nextIndexAfterRemoving(failed = 1, next = 1))
+    }
 }

@@ -103,6 +103,11 @@ internal object Commands {
 
     /** Drops every song queued after the current one, leaving playback uninterrupted. */
     const val CLEAR_UP_NEXT = "com.gregmking.refrain.CLEAR_UP_NEXT"
+
+    /** Widget transport commands, awaited so cold-start playback promotes before the controller unbinds. */
+    const val TOGGLE_PLAY_PAUSE = "com.gregmking.refrain.TOGGLE_PLAY_PAUSE"
+    const val SKIP_NEXT = "com.gregmking.refrain.SKIP_NEXT"
+    const val SKIP_PREVIOUS = "com.gregmking.refrain.SKIP_PREVIOUS"
 }
 
 /** Arguments of [Commands.PLAY_URI]. */
