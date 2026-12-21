@@ -43,5 +43,5 @@ enum class Tab(
     Artists(ArtistsRoute, R.string.artists, AppIcons.Person, AppIcons.PersonFilled),
     Albums(AlbumsRoute, R.string.albums, AppIcons.Album, AppIcons.AlbumFilled),
     Songs(SongsRoute, R.string.songs, AppIcons.MusicNote, AppIcons.MusicNoteFilled),
-    Playlists(PlaylistsRoute, R.string.playlists, AppIcons.Queue, AppIcons.QueueFilled),
+    Playlists(PlaylistsRoute, R.string.library, AppIcons.Queue, AppIcons.QueueFilled),
 }

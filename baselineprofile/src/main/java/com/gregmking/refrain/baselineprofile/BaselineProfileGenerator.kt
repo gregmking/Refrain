@@ -122,7 +122,7 @@ class BaselineProfileGenerator {
     }
 
     private fun MacrobenchmarkScope.browseLibrary() {
-        for (tab in listOf("Albums", "Songs", "Playlists", "Artists")) {
+        for (tab in listOf("Albums", "Songs", "Library", "Artists")) {
             tap(By.text(tab))
             device.waitForIdle()
             flingList()
@@ -151,9 +151,9 @@ class BaselineProfileGenerator {
         device.wait(Until.hasObject(By.text("Artists")), 5_000)
     }
 
-    /** Playlists › Your listening, through each time range. The few seconds played may not count yet. */
+    /** Library › Your listening, through each time range. The few seconds played may not count yet. */
     private fun MacrobenchmarkScope.listeningStats() {
-        tap(By.text("Playlists"))
+        tap(By.text("Library"))
         device.waitForIdle()
         // The row sits under the smart lists and the Browse heading, so a short screen can push it
         // down behind the mini player. Scroll until Folders, two rows further, shows: the row is

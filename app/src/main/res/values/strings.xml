@@ -82,6 +82,7 @@
     <string name="not_liked">Not liked</string>
     <string name="removed_from_liked">Removed from Liked songs</string>
     <string name="playlists">Playlists</string>
+    <string name="library">Library</string>
     <string name="liked_songs">Liked songs</string>
     <!-- Where playback came from: an artist's liked songs. -->
     <string name="liked_songs_by">Liked songs · <xliff:g id="artist" example="Juniper Vale">%1$s</xliff:g></string>
@@ -361,7 +362,7 @@
     <string name="widget_empty_title">Refrain</string>
     <string name="widget_empty_subtitle">Tap to open your music</string>
 
-    <!-- Listening stats: the page under Playlists › Your listening. -->
+    <!-- Listening stats: the page under Library › Your listening. -->
     <string name="your_listening">Your listening</string>
     <string name="stats_week">Week</string>
     <string name="stats_month">Month</string>
@@ -395,7 +396,7 @@
     <!-- The day with the most listening and how long, such as "Busiest day: Sat, Mar 14 · 3 hr 10 min". -->
     <string name="stats_busiest_day">Busiest day: <xliff:g id="day" example="Sat, Mar 14">%1$s</xliff:g> · <xliff:g id="time" example="3 hr 10 min">%2$s</xliff:g></string>
     <string name="stats_empty">Nothing played in this time yet. A song counts once it has played for 30 seconds, or half its length if it\'s shorter.</string>
-    <!-- Playlists › Your listening: how much this week, or that the year's recap is out. -->
+    <!-- Library › Your listening: how much this week, or that the year's recap is out. -->
     <plurals name="minutes_this_week">
         <item quantity="one"><xliff:g id="minutes" example="1">%1$s</xliff:g> minute this week</item>
         <item quantity="other"><xliff:g id="minutes" example="240">%1$s</xliff:g> minutes this week</item>
