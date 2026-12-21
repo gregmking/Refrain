@@ -558,8 +558,12 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
                 entry<GenreRoute> { key -> GenreScreen(key.id, padding, onBack = ::pop) }
                 entry<FolderRoute> { key -> FolderScreen(key.path, padding, onBack = ::pop, onFolder = { push(FolderRoute(it)) }) }
                 entry<PlaylistRoute> { key ->
+                    val fromTab = remember(key) {
+                        val idx = backStack.lastIndexOf(key)
+                        idx > 0 && backStack[idx - 1] == PlaylistsRoute
+                    }
                     SplitPane(
-                        enabled = backStack.getOrNull(backStack.lastIndex - 1) == PlaylistsRoute,
+                        enabled = fromTab,
                         padding = padding,
                         list = { listPadding ->
                             PlaylistsTab(
@@ -579,8 +583,12 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
                 entry<LicensesRoute> { LicensesScreen(onBack = ::pop) }
                 entry<FoldersRoute> { FoldersScreen(onBack = ::pop) }
                 entry<ArtistRoute> { key ->
+                    val fromTab = remember(key) {
+                        val idx = backStack.lastIndexOf(key)
+                        idx > 0 && backStack[idx - 1] == ArtistsRoute
+                    }
                     SplitPane(
-                        enabled = backStack.getOrNull(backStack.lastIndex - 1) == ArtistsRoute,
+                        enabled = fromTab,
                         padding = padding,
                         list = { listPadding ->
                             ArtistsTab(library, listPadding, { push(SettingsRoute) }) { id ->
@@ -595,8 +603,12 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
                 entry<ArtistLikedRoute> { key -> ArtistLikedScreen(key.artistId, padding, onBack = ::pop) }
                 entry<ArtistAlbumsRoute> { key -> ArtistAlbumsScreen(key.artistId, padding, onBack = ::pop, onAlbum = { push(AlbumRoute(it)) }) }
                 entry<AlbumRoute> { key ->
+                    val fromTab = remember(key) {
+                        val idx = backStack.lastIndexOf(key)
+                        idx > 0 && backStack[idx - 1] == AlbumsRoute
+                    }
                     SplitPane(
-                        enabled = backStack.getOrNull(backStack.lastIndex - 1) == AlbumsRoute,
+                        enabled = fromTab,
                         padding = padding,
                         list = { listPadding ->
                             AlbumsTab(library, listPadding, { push(SettingsRoute) }) { id ->

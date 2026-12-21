@@ -39,9 +39,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -89,12 +95,24 @@ fun AddSongsSheet(
     val haptics = rememberHaptics()
     val queryState = rememberTextFieldState()
     val query = queryState.text.toString()
-    // Keeps selection in the order songs were tapped so adding them feels predictable.
-    val selected = remember { mutableStateListOf<Long>() }
+    // Keeps selection in tap order and survives rotation; guard against double-tapping Add while hiding.
+    val selected = rememberSaveable(
+        saver = listSaver(
+            save = { it.toList() },
+            restore = { it.toMutableStateList() },
+        ),
+    ) { mutableStateListOf<Long>() }
+    var adding by remember { mutableStateOf(false) }
     val selectedSet = remember(selected.size) { selected.toHashSet() }
     val available = remember(songs, existingIds) { songs.filterNot { it.id in existingIds } }
+    val indexed = remember(available) {
+        available.map { it to TagNormalizer.searchKey("${it.title} ${it.artist} ${it.album}") }
+    }
     val words = remember(query) { queryWords(query) }
-    val filtered = remember(available, words) { filterSongsForPlaylist(available, words) }
+    val filtered = remember(indexed, words) {
+        if (words.isEmpty()) available
+        else indexed.mapNotNull { (song, key) -> song.takeIf { words.all { w -> w in key } } }
+    }
     val c = MaterialTheme.colorScheme
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
@@ -114,6 +132,8 @@ fun AddSongsSheet(
                 )
                 Button(
                     onClick = {
+                        if (adding) return@Button
+                        adding = true
                         val ids = selected.toList()
                         haptics.confirm()
                         scope.launch { state.hide() }.invokeOnCompletion {
@@ -121,7 +141,7 @@ fun AddSongsSheet(
                             onAdd(ids)
                         }
                     },
-                    enabled = selected.isNotEmpty(),
+                    enabled = selected.isNotEmpty() && !adding,
                     shapes = ButtonDefaults.shapes(),
                 ) {
                     Text(
