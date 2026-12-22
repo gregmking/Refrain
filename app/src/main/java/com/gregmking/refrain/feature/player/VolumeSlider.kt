@@ -50,7 +50,8 @@ import kotlin.math.roundToInt
 /**
  * The phone's media volume, the same one the volume keys change, and it follows them while
  * shown, muted or not and whichever device is playing. A light tick per volume step while
- * dragging, like the seek bar. [onTouch] reports a finger on it, from landing to lifting.
+ * dragging, like the seek bar. [onTouch] reports a finger on it, from landing to
+ * lifting, unless the volume is fixed and there's nothing to drag.
  */
 @Composable
 fun VolumeSlider(modifier: Modifier = Modifier, onTouch: (Boolean) -> Unit = {}) {
@@ -141,7 +142,7 @@ fun VolumeSlider(modifier: Modifier = Modifier, onTouch: (Boolean) -> Unit = {})
                 haptics.release()
             },
             enabled = !fixed,
-            modifier = Modifier.weight(1f).reportTouch { touch(it) }.semantics { contentDescription = label },
+            modifier = Modifier.weight(1f).reportTouch { touch(it && !fixed) }.semantics { contentDescription = label },
         )
     }
 }

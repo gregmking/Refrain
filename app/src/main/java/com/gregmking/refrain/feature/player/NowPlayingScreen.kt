@@ -153,7 +153,7 @@ fun NowPlayingScreen(
     onGenre: (Long) -> Unit = {},
     onArtistLiked: (Long) -> Unit = {},
     onFolder: (String) -> Unit = {},
-    /** A finger is on the seek bar: the page must not move until it lifts. */
+    /** A finger is on the seek bar or the volume slider: the page must not move until it lifts. */
     onScrubbing: (Boolean) -> Unit = {},
 ) {
     val item = rememberCurrentMediaItemState(player)
