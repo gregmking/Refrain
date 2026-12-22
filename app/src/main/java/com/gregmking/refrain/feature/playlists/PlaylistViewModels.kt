@@ -30,7 +30,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -126,10 +125,11 @@ class PlaylistViewModel @AssistedInject constructor(
     fun rename(name: String) = appScope.launch { userData.renamePlaylist(id, name) }
     fun delete() = appScope.launch { userData.deletePlaylist(id) }
     /** Saves the playlist's songs, in order, to the .m3u8 file the user created at [uri]. */
-    fun export(uri: Uri, then: (Boolean, String?) -> Unit) = viewModelScope.launch {
-        val songs = tracks.filterNotNull().first().map { it.song }
+    fun export(uri: Uri, then: (Boolean, String?) -> Unit) = appScope.launch {
+        val songs = smart?.let { userData.songs(it).first() } ?: userData.tracks(id).first().map { it.song }
         val name = if (smart == null) userData.playlistName(id) else null
-        then(files.export(uri, songs), name)
+        val ok = files.export(uri, songs)
+        withContext(Dispatchers.Main.immediate) { then(ok, name) }
     }
     /** Saves a drag: [positions] are the shown tracks' stored positions, in their new order. */
     fun setOrder(positions: List<Int>, then: (Boolean) -> Unit = {}) = appScope.launch {

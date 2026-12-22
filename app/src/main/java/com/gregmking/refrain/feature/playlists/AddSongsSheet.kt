@@ -108,22 +108,24 @@ fun AddSongsSheet(
     var adding by remember { mutableStateOf(false) }
     val selectedSet = remember(selected.size) { selected.toHashSet() }
     val available = remember(songs, existingIds) { songs.filterNot { it.id in existingIds } }
-    val indexed by produceState<List<Pair<SongEntity, String>>?>(null, available) {
-        value = withContext(Dispatchers.Default) {
+    val indexed by produceState<Pair<List<SongEntity>, List<Pair<SongEntity, String>>>?>(null, available) {
+        value = available to withContext(Dispatchers.Default) {
             available.map { it to TagNormalizer.searchKey("${it.title} ${it.artist} ${it.album}") }
         }
     }
     val words = remember(query) { queryWords(query) }
-    val filtered by produceState(available, available, indexed, words) {
-        val table = indexed
-        value = when {
-            words.isEmpty() -> available
-            table == null -> withContext(Dispatchers.Default) { filterSongsForPlaylist(available, words) }
-            else -> withContext(Dispatchers.Default) {
+    val filteredMatches by produceState(available, available, indexed, words) {
+        if (words.isEmpty()) return@produceState
+        val table = indexed?.takeIf { it.first === available }?.second
+        value = withContext(Dispatchers.Default) {
+            if (table != null) {
                 table.mapNotNull { (song, key) -> song.takeIf { words.all { w -> w in key } } }
+            } else {
+                filterSongsForPlaylist(available, words)
             }
         }
     }
+    val filtered = if (words.isEmpty()) available else filteredMatches
     val c = MaterialTheme.colorScheme
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {

@@ -123,6 +123,11 @@ fun PlaylistScreen(
             busy = false
         }
     }
+    LaunchedEffect(loaded, dragging) {
+        if (!dragging && !busy) {
+            tracks = loaded.orEmpty()
+        }
+    }
     fun save() {
         val order = tracks.map { it.position }
         val current = loaded.orEmpty().map { it.position }
