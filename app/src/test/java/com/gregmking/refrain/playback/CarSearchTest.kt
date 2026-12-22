@@ -1,6 +1,8 @@
 package com.gregmking.refrain.playback
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.Resources
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -45,8 +47,23 @@ class CarSearchTest {
             PreferenceDataStoreFactory.create { File(context.filesDir, "car-search-test.preferences_pb") },
             PreferenceDataStoreFactory.create { File(context.filesDir, "car-search-test-device.preferences_pb") },
         )
+        @Suppress("DEPRECATION")
+        val stubResources = object : Resources(
+            context.assets,
+            context.resources.displayMetrics,
+            context.resources.configuration,
+        ) {
+            override fun getText(id: Int): CharSequence = "str:$id"
+            override fun getString(id: Int): String = "str:$id"
+            override fun getString(id: Int, vararg formatArgs: Any?): String = "str:$id"
+            override fun getQuantityString(id: Int, quantity: Int): String = "$quantity"
+            override fun getQuantityString(id: Int, quantity: Int, vararg formatArgs: Any?): String = "$quantity"
+        }
+        val carContext = object : ContextWrapper(context) {
+            override fun getResources(): Resources = stubResources
+        }
         val userData = UserDataRepository(db)
-        car = CarLibrary(context, db, userData, QueueBuilder(context, db, artwork, settings, userData), artwork)
+        car = CarLibrary(carContext, db, userData, QueueBuilder(carContext, db, artwork, settings, userData), artwork)
 
         db.artists().upsertAll(listOf(juniper, velvet))
         db.albums().upsertAll(
