@@ -119,4 +119,44 @@ class CarSearchTest {
         assertNull(search("bohemian rhapsody"))
         assertNull(search("   "))
     }
+
+    @Test
+    fun missedTitleWithKnownArtist_fallsBackToArtist() {
+        val play = search(
+            "nonexistent song by juniper vale",
+            MediaStore.EXTRA_MEDIA_TITLE to "Nonexistent Song",
+            MediaStore.EXTRA_MEDIA_ARTIST to "Juniper Vale",
+        )
+        assertEquals(CarIds.Play(PlayContext.Artist(1), null, shuffle = true), play)
+    }
+
+    @Test
+    fun blankQueryWithVoiceExtras_stillFindsArtistAndIsDetected() {
+        val extras = Bundle().apply { putString(MediaStore.EXTRA_MEDIA_ARTIST, "Velvet Arcade") }
+        assertEquals(true, CarLibrary.hasVoiceExtras(extras))
+        assertEquals(false, CarLibrary.hasVoiceExtras(Bundle()))
+        assertEquals(CarIds.Play(PlayContext.Artist(2), null, shuffle = true), runBlocking { car.search("", extras) })
+    }
+
+    @Test
+    fun item_preservesCarMediaId_andSupportsNonSongNodes() = runBlocking {
+        val songCarId = CarIds.song(100, PlayContext.Album(10))
+        val songItem = car.item(songCarId)
+        assertEquals(songCarId, songItem?.mediaId)
+
+        val shuffleItem = car.item(CarIds.SHUFFLE_ALL)
+        assertEquals(CarIds.SHUFFLE_ALL, shuffleItem?.mediaId)
+        assertEquals(true, shuffleItem?.mediaMetadata?.isPlayable)
+
+        val albumItem = car.item(CarIds.album(10))
+        assertEquals(CarIds.album(10), albumItem?.mediaId)
+        assertEquals(true, albumItem?.mediaMetadata?.isBrowsable)
+
+        val artistItem = car.item(CarIds.artist(1))
+        assertEquals(CarIds.artist(1), artistItem?.mediaId)
+        assertEquals(true, artistItem?.mediaMetadata?.isBrowsable)
+
+        val tabItem = car.item(CarIds.TAB_SONGS)
+        assertEquals(CarIds.TAB_SONGS, tabItem?.mediaId)
+    }
 }

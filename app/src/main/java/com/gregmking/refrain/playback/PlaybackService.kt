@@ -162,7 +162,11 @@ class PlaybackService : MediaLibraryService() {
         updateMediaButtons()
         announceAudioSession()
 
-        scope.launch { player.repeatMode = settings.repeatMode.first() }
+        scope.launch {
+            settings.repeatMode.collect { mode ->
+                if (player.repeatMode != mode) player.repeatMode = mode
+            }
+        }
         scope.launch {
             userData.likedIds.collect { ids ->
                 val currentId = player.currentMediaItem?.mediaId?.toLongOrNull()
@@ -300,6 +304,7 @@ class PlaybackService : MediaLibraryService() {
 
     private suspend fun playContext(context: PlayContext, startSongId: Long?, shuffle: Boolean) {
         val generation = ++queueGeneration
+        loudness.load()
         val queue = queues.build(context)
         if (queue.items.isEmpty() || generation != queueGeneration) return
         val start = when {
@@ -388,15 +393,19 @@ class PlaybackService : MediaLibraryService() {
      */
     private suspend fun enqueue(items: List<MediaItem>, next: Boolean, context: PlayContext) {
         if (player.mediaItemCount == 0) {
-            queueGeneration++
-            pendingShuffle = false
-            pendingOrder = null
-            player.setMediaItems(items)
-            player.playlistMetadata = queues.metadata(context)
-            player.shuffleModeEnabled = false
-            player.prepare()
-            player.play()
-            return
+            loudness.load()
+            val metadata = queues.metadata(context)
+            if (player.mediaItemCount == 0) {
+                queueGeneration++
+                pendingShuffle = false
+                pendingOrder = null
+                player.setMediaItems(items)
+                player.playlistMetadata = metadata
+                player.shuffleModeEnabled = false
+                player.prepare()
+                player.play()
+                return
+            }
         }
         player.addInPlayOrder(items, next)
     }
@@ -791,10 +800,7 @@ class PlaybackService : MediaLibraryService() {
             if (!browser.mayUseLibrary(this@PlaybackService)) return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
             val items = if (parentId == RECENT_ROOT) {
                 player.currentMediaItem?.let { listOf(it) } ?: run {
-                    val last = settings.lastSession.first()
-                    val context = last?.let { PlayContext.of(it.contextKind, it.contextId) }
-                    context?.let { queues.build(it).items.firstOrNull { item -> item.mediaId == last.songId.toString() } }
-                        ?.let { listOf(it) }.orEmpty()
+                    settings.lastSession.first()?.let { queues.songs(listOf(it.songId)) }.orEmpty()
                 }
             } else car.children(parentId, page, pageSize)
             val shown = if (browser.isCar(this@PlaybackService)) items.map(car::forCar) else items
@@ -826,12 +832,14 @@ class PlaybackService : MediaLibraryService() {
             // Other apps keep the standard controls (play, pause, skip), but may not load songs.
             if (!controller.mayUseLibrary(this@PlaybackService)) throw SecurityException("Not allowed to set the queue")
             queueGeneration++
+            loudness.load()
             val request = mediaItems.singleOrNull() ?: error("One item at a time")
-            val query = request.requestMetadata.searchQuery
+            val query = request.requestMetadata.searchQuery.orEmpty()
+            val extras = request.requestMetadata.extras
             val play = when {
                 request.mediaId.isNotEmpty() -> CarIds.play(request.mediaId)
-                query.isNullOrBlank() -> null
-                else -> car.search(query, request.requestMetadata.extras)
+                query.isBlank() && !CarLibrary.hasVoiceExtras(extras) -> null
+                else -> car.search(query, extras)
             }
             if (play == null) {
                 // "Play music on Refrain" with nothing named, or nothing found: pick up where you left off.

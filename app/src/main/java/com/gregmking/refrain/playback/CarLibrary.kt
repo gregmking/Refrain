@@ -93,15 +93,41 @@ class CarLibrary @Inject constructor(
         }
     }
 
-    /** The song behind a car id, as Auto shows it. */
+    /** The item behind a car id, as Auto shows it, keeping its car mediaId intact. */
     suspend fun item(mediaId: String): MediaItem? = withContext(Dispatchers.IO) {
-        CarIds.song(mediaId)?.let { (songId, _) -> queues.songs(listOf(songId)).firstOrNull()?.let(::forCar) }
+        when (mediaId) {
+            CarIds.ROOT -> folder(CarIds.ROOT, context.getString(R.string.app_name), grid = false)
+            CarIds.TAB_ARTISTS -> folder(CarIds.TAB_ARTISTS, context.getString(R.string.artists), grid = false)
+            CarIds.TAB_ALBUMS -> folder(CarIds.TAB_ALBUMS, context.getString(R.string.albums), grid = true)
+            CarIds.TAB_SONGS -> folder(CarIds.TAB_SONGS, context.getString(R.string.songs), grid = false)
+            CarIds.TAB_PLAYLISTS -> folder(CarIds.TAB_PLAYLISTS, context.getString(R.string.playlists), grid = false)
+            CarIds.SHUFFLE_ALL -> playable(CarIds.SHUFFLE_ALL, context.getString(R.string.shuffle_all), null, null)
+            else -> CarIds.song(mediaId)?.let { (songId, _) ->
+                queues.songs(listOf(songId)).firstOrNull()?.let { forCar(it).buildUpon().setMediaId(mediaId).build() }
+            } ?: when (val node = CarIds.node(mediaId)) {
+                is PlayContext.Artist -> db.artists().observe(node.id).first()?.let {
+                    folder(CarIds.artist(it.id), it.name, grid = true, subtitle = count(R.plurals.album_count, it.albumCount), art = cover(it.artKey))
+                }
+                is PlayContext.Album -> db.albums().observe(node.id).first()?.let {
+                    folder(CarIds.album(it.id), it.title, grid = false, subtitle = it.artistName, art = cover(it.artKey))
+                }
+                is PlayContext.Playlist -> when (SmartList.of(node.id)) {
+                    SmartList.Liked -> folder(mediaId, context.getString(R.string.liked_songs), grid = false)
+                    SmartList.RecentlyAdded -> folder(mediaId, context.getString(R.string.recently_added), grid = false)
+                    SmartList.RecentlyPlayed -> folder(mediaId, context.getString(R.string.recently_played), grid = false)
+                    null -> userData.playlists.first().firstOrNull { it.playlist.id == node.id }?.let { p ->
+                        folder(mediaId, p.playlist.name, grid = false, subtitle = count(R.plurals.song_count, p.songCount))
+                    }
+                }
+                else -> null
+            }
+        }
     }
 
     /**
      * A spoken request ("play Archspire"). The Assistant often says what it heard as well:
      * [extras] may name the artist, album or song title (MediaStore.EXTRA_MEDIA_*), which are
-     * matched exactly. Otherwise [query] is tried as an artist, then an album, then a song.
+     * matched in order (title -> album -> artist) before falling back to raw [query].
      */
     suspend fun search(query: String, extras: Bundle? = null): CarIds.Play? = withContext(Dispatchers.IO) {
         val artist = extras?.getString(MediaStore.EXTRA_MEDIA_ARTIST)?.let(VoiceMatch::key)?.ifEmpty { null }
@@ -109,16 +135,20 @@ class CarLibrary @Inject constructor(
         val title = extras?.getString(MediaStore.EXTRA_MEDIA_TITLE)?.let(VoiceMatch::key)?.ifEmpty { null }
         val artists = db.artists().observeAll().first()
         val byArtist = artist?.let { a -> artists.firstOrNull { VoiceMatch.matches(it.name, a) } }
-        when {
-            title != null -> db.songs().getAll()
+        if (title != null) {
+            db.songs().getAll()
                 .filter { VoiceMatch.matches(it.title, title) }
                 .let { found -> found.firstOrNull { byArtist == null || it.artistId == byArtist.id } ?: found.firstOrNull() }
                 ?.let { return@withContext CarIds.Play(PlayContext.Album(it.albumId), it.id, shuffle = false) }
-            album != null -> db.albums().getAll()
+        }
+        if (album != null) {
+            db.albums().getAll()
                 .filter { VoiceMatch.matches(it.title, album) }
                 .let { found -> found.firstOrNull { byArtist == null || it.artistId == byArtist.id } ?: found.firstOrNull() }
                 ?.let { return@withContext CarIds.Play(PlayContext.Album(it.id), null, shuffle = false) }
-            byArtist != null -> return@withContext CarIds.Play(PlayContext.Artist(byArtist.id), null, shuffle = true)
+        }
+        if (byArtist != null) {
+            return@withContext CarIds.Play(PlayContext.Artist(byArtist.id), null, shuffle = true)
         }
 
         val q = VoiceMatch.key(query)
@@ -169,11 +199,18 @@ class CarLibrary @Inject constructor(
 
     private fun count(plural: Int, n: Int) = context.resources.getQuantityString(plural, n, "%,d".format(n))
 
-    private companion object {
-        const val CACHED_LISTS = 4
+    companion object {
+        private const val CACHED_LISTS = 4
 
         /** Long enough to page through a list; short enough that library changes show soon. */
-        const val CACHE_MS = 60_000L
+        private const val CACHE_MS = 60_000L
+
+        /** Whether Assistant voice extras name a title, album or artist even if the query string is blank. */
+        internal fun hasVoiceExtras(extras: Bundle?): Boolean = extras != null && (
+            !extras.getString(MediaStore.EXTRA_MEDIA_TITLE).isNullOrBlank() ||
+                !extras.getString(MediaStore.EXTRA_MEDIA_ALBUM).isNullOrBlank() ||
+                !extras.getString(MediaStore.EXTRA_MEDIA_ARTIST).isNullOrBlank()
+            )
     }
 }
 

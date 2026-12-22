@@ -129,4 +129,10 @@ class AlbumGainTest {
         store.setAlbumInOrder(7, listOf(AlbumTrack("1", 100, 1_000)))
         assertEquals(0.0, db(store.gain("1", 100, 7)), 1e-4)
     }
+
+    @Test fun `hasTagGain requires a matching file size`() {
+        store.putTags("1", 100, ReplayGain(trackGain = -4.0))
+        assertEquals(true, store.hasTagGain("1", 100))
+        assertEquals(false, store.hasTagGain("1", 200))
+    }
 }

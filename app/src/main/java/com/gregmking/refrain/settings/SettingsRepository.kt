@@ -94,7 +94,7 @@ class SettingsRepository @Inject constructor(
     }
 
     /** Seconds of overlap between songs; 0 is off. */
-    val crossfadeSeconds: Flow<Int> = store.data.map { it[CROSSFADE] ?: 0 }.distinctUntilChanged()
+    val crossfadeSeconds: Flow<Int> = store.data.map { (it[CROSSFADE] ?: 0).coerceIn(0, MAX_CROSSFADE_SECONDS) }.distinctUntilChanged()
 
     suspend fun setCrossfadeSeconds(seconds: Int) {
         store.edit { it[CROSSFADE] = seconds.coerceIn(0, MAX_CROSSFADE_SECONDS) }
@@ -127,7 +127,7 @@ class SettingsRepository @Inject constructor(
         enumValues<E>().firstOrNull { it.name == name } ?: default
 
     /** Repeat off, all or one (Player.REPEAT_MODE_*), kept across restarts like any player setting. */
-    val repeatMode: Flow<Int> = store.data.map { it[REPEAT_MODE] ?: 0 }.distinctUntilChanged()
+    val repeatMode: Flow<Int> = store.data.map { it[REPEAT_MODE]?.takeIf { m -> m in 0..2 } ?: 0 }.distinctUntilChanged()
 
     suspend fun setRepeatMode(mode: Int) {
         store.edit { it[REPEAT_MODE] = mode }

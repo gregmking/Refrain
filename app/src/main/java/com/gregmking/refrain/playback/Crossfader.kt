@@ -61,6 +61,7 @@ class Crossfader(
     var fadeMs = 0L
         set(value) {
             field = value
+            skippedShort = null
             if (value == 0L) cancel()
             rewait()
         }
@@ -72,12 +73,15 @@ class Crossfader(
     private var other: ExoPlayer? = null
     private var nextIndex = C.INDEX_UNSET
     private var nextId: String? = null
+    /** A next (index, mediaId) already found too short for the current [fadeMs], so we don't re-prepare it every tick. */
+    private var skippedShort: Pair<Int, String>? = null
     private var fadeStart = 0L
     private var fadeLength = 0L
     private var loop: Job? = null
 
     private val listener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            skippedShort = null
             if (state != State.Idle) cancel()
             rewait()
         }
@@ -94,6 +98,7 @@ class Crossfader(
         override fun onIsPlayingChanged(isPlaying: Boolean) = updateLoop()
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            skippedShort = null
             // Once fading, the incoming song is already the current one: queue edits don't touch it.
             if (state == State.Ready && !nextIsUnchanged()) cancel()
             rewait() // the song's length may have become known, or changed
@@ -109,6 +114,7 @@ class Crossfader(
 
     fun release() {
         released = true
+        skippedShort = null
         cancel()
         loop?.cancel()
         main.removeListener(listener)
@@ -189,7 +195,9 @@ class Crossfader(
 
     private fun canFade(): Boolean {
         if (fadeMs <= 0 || !main.isPlaying || !allowed()) return false
-        if (main.repeatMode == Player.REPEAT_MODE_ONE || main.nextMediaItemIndex == C.INDEX_UNSET) return false
+        val idx = main.nextMediaItemIndex
+        if (main.repeatMode == Player.REPEAT_MODE_ONE || idx == C.INDEX_UNSET) return false
+        if (skippedShort == (idx to main.getMediaItemAt(idx).mediaId)) return false
         val duration = main.duration
         // A song much shorter than the fade would be mostly fade.
         return duration != C.TIME_UNSET && duration >= fadeMs * 3
@@ -225,6 +233,11 @@ class Crossfader(
     private fun startFade() {
         val incoming = other ?: return cancel()
         if (incoming.playbackState != Player.STATE_READY) return // not loaded yet: start a moment late rather than stall
+        val incomingDuration = incoming.duration
+        if (incomingDuration != C.TIME_UNSET && incomingDuration < fadeMs * 3) {
+            nextId?.let { skippedShort = nextIndex to it }
+            return cancel()
+        }
         val outgoing = main
         val count = outgoing.mediaItemCount
         val items = List(count) { outgoing.getMediaItemAt(it) }

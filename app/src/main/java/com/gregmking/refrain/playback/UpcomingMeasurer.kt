@@ -81,7 +81,7 @@ internal class UpcomingMeasurer(
                 if (!rg.isEmpty) Log.i(TAG, "Song ${item.mediaId}: ReplayGain $rg")
             }
         }
-        if (loudness.hasTagGain(item.mediaId) || !loudness.needs(item.mediaId, size)) return
+        if (loudness.hasTagGain(item.mediaId, size) || !loudness.needs(item.mediaId, size)) return
         val started = SystemClock.elapsedRealtime()
         val measured = analyzer.measure(uri)
         if (measured == null) {
