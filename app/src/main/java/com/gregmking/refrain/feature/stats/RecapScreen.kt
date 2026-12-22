@@ -499,11 +499,29 @@ private fun TopAlbumCard(room: Room, s: ListeningSummary, art: RecapArt, onAlbum
     }
 }
 
-/** A top-five list, big. */
+/** A top-five list, big. Where the page is [Room.short] the heading goes beside it, so all five fit. */
 @Composable
 private fun RankedCard(room: Room, title: String, rows: List<Pair<String, String>>) {
-    Column(Modifier.fillMaxWidth().widthIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(if (room.short) 8.dp else 20.dp)) {
-        Eyebrow(title)
+    if (room.short) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(32.dp),
+        ) {
+            Eyebrow(title)
+            RankedRows(rows, spacing = 4.dp, modifier = Modifier.weight(1f))
+        }
+    } else {
+        Column(Modifier.fillMaxWidth().widthIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Eyebrow(title)
+            RankedRows(rows, spacing = 20.dp)
+        }
+    }
+}
+
+@Composable
+private fun RankedRows(rows: List<Pair<String, String>>, spacing: Dp, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(spacing)) {
         rows.forEachIndexed { i, (name, detail) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -679,8 +697,11 @@ private fun minutes(ms: Long): Int = playedMinutes(ms).toInt()
 
 private const val RECAP_TAG = "Recap"
 
-/** Below this height, on a page wider than it's tall, a card puts its words beside its picture. */
-private val SHORT_CARD = 480.dp
+/**
+ * Below this height, on a page wider than it's tall, a card puts its words beside its picture: the
+ * tallest card, the top song with a two-line title, needs this much to stack them.
+ */
+private val SHORT_CARD = 540.dp
 
 /** Saves what [layer] last drew as a PNG in the shared cache folder and opens the share sheet with it. */
 private suspend fun shareImage(context: Context, layer: GraphicsLayer, name: String, title: String) {
