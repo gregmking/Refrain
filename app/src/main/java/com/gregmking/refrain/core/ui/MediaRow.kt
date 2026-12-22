@@ -58,7 +58,8 @@ fun MediaRow(
     subtitle: AnnotatedString?,
     index: Int,
     count: Int,
-    onClick: () -> Unit,
+    /** Null for a row that only shows something: it reads as one item, not as a button. */
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     art: File? = null,
     showArt: Boolean = true,
@@ -107,10 +108,12 @@ fun MediaRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .combinedClickable(
-                    onClick = onClick,
-                    onLongClick = onLongClick,
-                    onLongClickLabel = onLongClick?.let { stringResource(R.string.more_options) },
+                .then(
+                    if (onClick != null) Modifier.combinedClickable(
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                        onLongClickLabel = onLongClick?.let { stringResource(R.string.more_options) },
+                    ) else Modifier.semantics(mergeDescendants = true) {},
                 )
                 // On the clickable node, which is the one TalkBack lands on and reads.
                 .then(if (rowState.isNotEmpty()) Modifier.semantics { stateDescription = rowState } else Modifier)
@@ -192,7 +195,7 @@ fun MediaRow(
     subtitle: String?,
     index: Int,
     count: Int,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     art: File? = null,
     showArt: Boolean = true,

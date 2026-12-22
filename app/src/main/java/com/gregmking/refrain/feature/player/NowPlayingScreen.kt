@@ -37,12 +37,14 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -121,6 +123,7 @@ import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.ui.AppIcons
 import com.gregmking.refrain.core.ui.CoverArt
 import com.gregmking.refrain.feature.actions.ActionTarget
+import com.gregmking.refrain.feature.actions.SongInfoSheet
 import com.gregmking.refrain.feature.lyrics.LyricsRequest
 import com.gregmking.refrain.feature.lyrics.LyricsView
 import com.gregmking.refrain.feature.lyrics.LyricsViewModel
@@ -227,6 +230,9 @@ fun NowPlayingScreen(
         }
     }
     var showQueue by rememberSaveable { mutableStateOf(false) }
+    // The song Song info was opened for, which stays put when the player moves on.
+    var infoSongId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showSleep by rememberSaveable { mutableStateOf(false) }
     // Subtle cover breathing: resting slightly smaller and closer to the backdrop while paused,
     // springing back to full presence when playback resumes.
     val isPlaying = !playPause.showPlay
@@ -254,7 +260,10 @@ fun NowPlayingScreen(
     // Light pages tone toward surfaceDim (tone 87, soft tinted mist) instead of near-pure white
     // (tone 98), keeping white album cards and translucent controls clearly separated.
     val backdropTone = c.surfaceDim
+    // Out here rather than beside their buttons, which a rotation rebuilds in another layout.
     if (showQueue) QueueSheet(player, onDismiss = { showQueue = false })
+    infoSongId?.let { SongInfoSheet(it, onDismiss = { infoSongId = null }) }
+    if (showSleep) SleepTimerSheet(onDismiss = { showSleep = false })
     // Gentle status bar protection tinted toward the cover's top color so mid-tones stay clean.
     val veilTarget = run {
         val base = if (lightTop) Color.White else Color.Black
@@ -329,6 +338,8 @@ fun NowPlayingScreen(
             colors = IconButtonDefaults.filledIconButtonColors(containerColor = container, contentColor = content),
             onAlbum = onAlbum,
             onArtist = onArtist,
+            onSongInfo = { infoSongId = it },
+            onSleepTimer = { showSleep = true },
             modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 12.dp),
         )
         FilledIconButton(
@@ -350,7 +361,8 @@ fun NowPlayingScreen(
                     val image = shown.image
                     if (image != null) {
                         Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    } else if (shown.file == null) {
+                    } else {
+                        // No cover, or one that couldn't be read.
                         CoverArt(null, shape, side)
                     }
                 }
@@ -370,7 +382,7 @@ fun NowPlayingScreen(
             if (!overlayChrome && lyricsShown < 1f) Spacer(
                 Modifier.matchParentSize().border(Dp.Hairline, c.onSurface.copy(alpha = CARD_OUTLINE * (1f - lyricsShown)), shape),
             )
-            if (overlayChrome) topButtons(true)
+            if (overlayChrome && side >= ART_BUTTONS_WIDTH) topButtons(true)
         }
     }
     val sourceLabel = listOfNotNull(
@@ -386,13 +398,17 @@ fun NowPlayingScreen(
                 color = c.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .padding(start = 24.dp, end = 24.dp, top = topGap)
-                    .then(if (openSource != null) Modifier.clickable(role = Role.Button, onClick = openSource) else Modifier),
+                    .padding(horizontal = 24.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .then(if (openSource != null) Modifier.clickable(role = Role.Button, onClick = openSource) else Modifier)
+                    // The minimum touch target; its slack stands in for the gaps above and below.
+                    .heightIn(min = 48.dp)
+                    .wrapContentHeight(),
             )
         }
 
         Row(
-            Modifier.padding(start = 24.dp, end = 24.dp, top = if (sourceLabel.isNotEmpty()) 8.dp else topGap),
+            Modifier.padding(start = 24.dp, end = 24.dp, top = if (sourceLabel.isNotEmpty()) 0.dp else topGap),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -494,7 +510,7 @@ fun NowPlayingScreen(
         // the skip and play buttons narrow to fit; shuffle and repeat keep their touch size.
         BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = if (compact) 12.dp else 24.dp)) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        val fit = ((maxWidth - MODE_BUTTON * 2 - 16.dp) / TRANSPORT_WIDTH).coerceAtMost(1f)
+        val fit = ((maxWidth - MODE_BUTTON * 2 - 16.dp) / TRANSPORT_WIDTH).coerceIn(0f, 1f)
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -581,7 +597,7 @@ fun NowPlayingScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
         ) {
-            VolumeSlider(Modifier.weight(1f))
+            VolumeSlider(Modifier.weight(1f), onTouch = onScrubbing)
             OutputChip()
         }
     }
@@ -598,9 +614,10 @@ fun NowPlayingScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().padding(24.dp), contentAlignment = Alignment.Center) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                val side = (minOf(maxWidth, maxHeight) - 48.dp).coerceAtLeast(0.dp)
                 artPane(
-                    minOf(maxWidth, maxHeight),
+                    side,
                     RoundedCornerShape(28.dp),
                     0.dp,
                     true,
@@ -610,6 +627,9 @@ fun NowPlayingScreen(
                         scaleY = s
                     },
                 )
+                // On a short window the cover is too narrow for the buttons to sit side by side,
+                // so they spread across this half of the page instead.
+                if (side < ART_BUTTONS_WIDTH) Box(Modifier.matchParentSize()) { topButtons(true) }
             }
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
                 val wideScroll = rememberScrollState()
@@ -748,6 +768,8 @@ private const val LYRICS_SCRIM = 0.84f
 private val LYRICS_BLUR = 40.dp
 /** Where the buttons over the cover end in wide mode (12 dp in, 48 dp tall). */
 private val BUTTONS_BOTTOM = 60.dp
+/** The narrowest cover the buttons fit across: one at the start, three at the end, and a gap. */
+private val ART_BUTTONS_WIDTH = 240.dp
 /** Below this portrait height (e.g. phone split-screen), hide the cover art so controls never clip. */
 private val COMPACT_HEIGHT = 540.dp
 

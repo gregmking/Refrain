@@ -26,12 +26,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,27 +59,30 @@ fun FastScroller(
     topInset: Dp = 0.dp,
     bottomInset: Dp = 0.dp,
 ) {
-    val total by remember { derivedStateOf { state.layoutInfo.totalItemsCount } }
+    val total by remember(state) { derivedStateOf { state.layoutInfo.totalItemsCount } }
     if (total < 40) return
     val haptics = rememberHaptics()
-    var dragging by remember { mutableStateOf(false) }
-    var dragFraction by remember { mutableFloatStateOf(0f) }
+    var dragging by remember(state) { mutableStateOf(false) }
+    var dragFraction by remember(state) { mutableFloatStateOf(0f) }
+    // Held for the whole drag: rows coming partly into view change it, and the list would jitter.
+    var dragSpan by remember(state) { mutableIntStateOf(1) }
     var visible by remember { mutableStateOf(false) }
 
     val scrolling = state.isScrollInProgress
     LaunchedEffect(scrolling, dragging) {
         if (scrolling || dragging) visible = true else { delay(1500); visible = false }
     }
-    val listFraction by remember {
+    val listFraction by remember(state) {
         derivedStateOf {
-            val info = state.layoutInfo
-            val span = (info.totalItemsCount - info.visibleItemsInfo.size).coerceAtLeast(1)
-            (state.firstVisibleItemIndex.toFloat() / span).coerceIn(0f, 1f)
+            (state.firstVisibleItemIndex.toFloat() / state.span()).coerceIn(0f, 1f)
         }
     }
     val fraction = if (dragging) dragFraction else listFraction
-    val target = (fraction * (total - 1)).roundToInt()
-    val currentLabel = if (dragging) label(target) else null
+    // The first row to show, on the same scale as listFraction, so taking hold of the thumb leaves
+    // the list where it is. The letter is for the row as far down the view as the thumb is down
+    // the track, so it runs from the first letter to the last.
+    val target = if (fraction >= 1f) total - 1 else (fraction * dragSpan).roundToInt()
+    val currentLabel = if (dragging) label((fraction * (total - 1)).roundToInt()) else null
 
     LaunchedEffect(target, dragging) { if (dragging) state.scrollToItem(target) }
     LaunchedEffect(currentLabel) { if (currentLabel != null) haptics.tick() }
@@ -95,6 +101,8 @@ fun FastScroller(
         val density = LocalDensity.current
         val thumbHeight = 56.dp
         val track = maxHeight - thumbHeight
+        if (track <= 0.dp) return@BoxWithConstraints // no room to scroll in
+        val trackPx by rememberUpdatedState(with(density) { track.toPx() })
         val thumbY = track * fraction
         val thumbWidth by animateDpAsState(if (dragging) 10.dp else 6.dp, Motion.component(), label = "thumb")
 
@@ -104,28 +112,30 @@ fun FastScroller(
             exit = fadeOut(Motion.fade()) + slideOutHorizontally(Motion.component()) { it / 4 },
             modifier = Modifier.align(Alignment.TopEnd),
         ) {
-            Box(
-                Modifier
-                    .width(32.dp)
-                    .fillMaxHeight()
-                    .pointerInput(total) {
-                        val trackPx = with(density) { track.toPx() }
-                        val half = with(density) { (thumbHeight / 2).toPx() }
-                        fun toFraction(y: Float) = ((y - half) / trackPx).coerceIn(0f, 1f)
-                        detectVerticalDragGestures(
-                            onDragStart = { dragging = true; dragFraction = toFraction(it.y) },
-                            onDragEnd = { dragging = false },
-                            onDragCancel = { dragging = false },
-                        ) { change, _ -> dragFraction = toFraction(change.position.y) }
-                    },
-            ) {
+            // If the thumb goes away mid-drag, its gesture ends without a word.
+            DisposableEffect(state) { onDispose { dragging = false } }
+            Box(Modifier.width(32.dp).fillMaxHeight()) {
+                // Only the thumb takes touches, so the rows beside the rest of the track still do.
                 Box(
                     Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = (-4).dp, y = thumbY)
-                        .size(thumbWidth, thumbHeight)
-                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50)),
-                )
+                        .offset(y = thumbY)
+                        .size(32.dp, thumbHeight)
+                        .pointerInput(state) {
+                            detectVerticalDragGestures(
+                                onDragStart = { dragSpan = state.span(); dragFraction = listFraction; dragging = true },
+                                onDragEnd = { dragging = false },
+                                onDragCancel = { dragging = false },
+                            ) { _, dy -> dragFraction = (dragFraction + dy / trackPx).coerceIn(0f, 1f) }
+                        },
+                ) {
+                    Box(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = (-4).dp)
+                            .size(thumbWidth, thumbHeight)
+                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50)),
+                    )
+                }
             }
         }
 
@@ -164,3 +174,6 @@ fun FastScroller(
         }
     }
 }
+
+/** How many items the list scrolls past from its top to its end. */
+private fun LazyGridState.span() = layoutInfo.let { it.totalItemsCount - it.visibleItemsInfo.size }.coerceAtLeast(1)

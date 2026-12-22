@@ -3,6 +3,8 @@ package com.gregmking.refrain.feature.player
 import android.os.Bundle
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -42,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -107,6 +110,19 @@ private class QueueSnapshot(val current: MediaItem?, val currentPosition: Int, v
     }
 }
 
+/**
+ * The play-order move, from and to, for a row dragged between up-next positions [from] and [to],
+ * where up next started at play-order position [first] when the drag began and the player is now at
+ * [current]. A song dropped above ones that have played since goes right after the current song.
+ * Null when there's nothing to move: it's already there, or it started playing or has played.
+ */
+internal fun queueMove(from: Int, to: Int, first: Int, current: Int): Pair<Int, Int>? {
+    if (from < 0 || to < 0 || from == to) return null
+    val source = first + from
+    val target = (first + to).coerceAtLeast(current + 1)
+    return if (source <= current || source == target) null else source to target
+}
+
 @Composable
 private fun rememberQueue(player: Player): QueueSnapshot {
     var snapshot by remember(player) { mutableStateOf(QueueSnapshot.of(player)) }
@@ -145,8 +161,15 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
     // The list as shown: follows the player, except mid-drag, when it follows the finger.
     var upNext by remember { mutableStateOf(queue.upNext) }
     var dragFrom by remember { mutableIntStateOf(-1) }
+    // Where [upNext] starts in the play order. Changes only along with it: if the song moves on
+    // mid-drag, the rows still stand for the places they had when the drag began.
+    var firstUpNext by remember { mutableIntStateOf(queue.currentPosition + 1) }
+    fun show(latest: QueueSnapshot) {
+        upNext = latest.upNext
+        firstUpNext = latest.currentPosition + 1
+    }
     var savingPlaylist by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(queue) { if (dragFrom < 0) upNext = queue.upNext }
+    LaunchedEffect(queue) { if (dragFrom < 0) show(queue) }
     val queueSongIds = remember(queue.current, upNext) {
         buildList {
             queue.current?.mediaId?.toLongOrNull()?.let(::add)
@@ -156,14 +179,16 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
 
     fun position(entry: QueueEntry) = upNext.indexOfFirst { it.key == entry.key }
 
-    /** Up-next positions to play-order positions, for the service. */
-    fun move(from: Int, to: Int) {
-        if (from == to || from < 0 || to < 0) return
-        val first = queue.currentPosition + 1
-        (player as? MediaController)?.sendCustomCommand(
-            SessionCommand(Commands.MOVE_IN_QUEUE, Bundle.EMPTY),
-            QueueArgs.bundle(first + from, first + to),
-        )
+    /** Asks the service to move [entry] between two up-next positions. False if there's nothing to move. */
+    fun move(entry: QueueEntry, from: Int, to: Int): Boolean {
+        val controller = player as? MediaController ?: return false
+        // Read now: the song may have moved on since the list was drawn.
+        val order = player.playOrder()
+        val (source, target) = queueMove(from, to, firstUpNext, order.indexOf(player.currentMediaItemIndex)) ?: return false
+        val index = order.getOrNull(source) ?: return false
+        if (target > order.lastIndex || player.getMediaItemAt(index).mediaId != entry.item.mediaId) return false
+        controller.sendCustomCommand(SessionCommand(Commands.MOVE_IN_QUEUE, Bundle.EMPTY), QueueArgs.bundle(source, target))
+        return true
     }
 
     /** Checked against the song, in case the queue changed since it was drawn. */
@@ -258,7 +283,7 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
                         subtitle = current.mediaMetadata.artist?.toString(),
                         index = 0,
                         count = 1,
-                        onClick = {},
+                        onClick = null, // it's already playing
                         art = current.mediaMetadata.artFile,
                         current = true,
                         playing = now.playing,
@@ -285,8 +310,8 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
                         enabled = !dragging,
                         modifier = Modifier.semantics {
                             customActions = listOfNotNull(
-                                CustomAccessibilityAction(moveUp) { move(i, i - 1); true }.takeIf { i > 0 },
-                                CustomAccessibilityAction(moveDown) { move(i, i + 1); true }.takeIf { i < upNext.lastIndex },
+                                CustomAccessibilityAction(moveUp) { move(entry, i, i - 1) }.takeIf { i > 0 },
+                                CustomAccessibilityAction(moveDown) { move(entry, i, i + 1) }.takeIf { i < upNext.lastIndex },
                                 CustomAccessibilityAction(removeLabel) { remove(entry); true },
                             )
                         },
@@ -310,6 +335,8 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
                                 Box(
                                     Modifier
                                         .size(48.dp) // the minimum touch target
+                                        // The handle owns its touches: a tap on it mustn't play the song.
+                                        .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() } }
                                         .draggableHandle(
                                             onDragStarted = {
                                                 dragFrom = position(entry)
@@ -318,7 +345,9 @@ fun QueueSheet(player: Player, onDismiss: () -> Unit, vm: PlayerViewModel = hilt
                                             },
                                             onDragStopped = {
                                                 stack.reorderingIndex = -1
-                                                move(dragFrom, position(entry))
+                                                // A move keeps the list as dropped until the player reports the
+                                                // new order. Without one, catch up on anything missed mid-drag.
+                                                if (!move(entry, dragFrom, position(entry))) show(QueueSnapshot.of(player))
                                                 dragFrom = -1
                                                 haptics.release()
                                             },

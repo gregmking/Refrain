@@ -41,7 +41,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -69,7 +68,6 @@ import com.gregmking.refrain.core.ui.SegmentGap
 import com.gregmking.refrain.core.ui.segmentedColors
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalAddToPlaylist
-import com.gregmking.refrain.feature.actions.SongInfoSheet
 import com.gregmking.refrain.feature.actions.SongToolsViewModel
 import com.gregmking.refrain.playback.Equalizer
 import com.gregmking.refrain.playback.SleepArgs
@@ -79,7 +77,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Now Playing's ⋮: the current song's album and artist, its info and sharing, the sleep timer
- * and, where one is installed, the equalizer. A dot shows while the timer runs.
+ * and, where one is installed, the equalizer. A dot shows while the timer runs. The sheets it asks
+ * for are the page's to show, so they stay open when a rotation rebuilds this menu elsewhere.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -88,19 +87,18 @@ internal fun NowPlayingMenu(
     colors: IconButtonColors,
     onAlbum: (Long) -> Unit,
     onArtist: (Long) -> Unit,
+    onSongInfo: (Long) -> Unit,
+    onSleepTimer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val songId = song?.id
     val addToPlaylist = LocalAddToPlaylist.current
     val vm: PlayerViewModel = hiltViewModel()
     val songTools: SongToolsViewModel = hiltViewModel()
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val timer by vm.sleepTimer.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val hasEqualizer = remember { Equalizer.available(context) }
     val equalizer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
     var open by remember { mutableStateOf(false) }
-    var showSleep by rememberSaveable { mutableStateOf(false) }
     val haptics = rememberHaptics()
 
     Box(modifier) {
@@ -118,7 +116,7 @@ internal fun NowPlayingMenu(
                 if (song == null) emptyList() else listOfNotNull(
                     MenuAction(R.string.go_to_album, AppIcons.Album) { onAlbum(song.albumId) }.takeIf { song.albumId != 0L },
                     MenuAction(R.string.go_to_artist, AppIcons.Person) { onArtist(song.artistId) }.takeIf { song.artistId != 0L },
-                    MenuAction(R.string.song_info, AppIcons.Info) { showInfo = true },
+                    MenuAction(R.string.song_info, AppIcons.Info) { onSongInfo(song.id) },
                     MenuAction(R.string.share, AppIcons.Share) { songTools.share(context, song.id) },
                     MenuAction(R.string.add_to_playlist, AppIcons.AddToPlaylist) { addToPlaylist(song) },
                 ),
@@ -133,7 +131,7 @@ internal fun NowPlayingMenu(
                                 }
                             }
                         } else null,
-                    ) { showSleep = true },
+                    ) { onSleepTimer() },
                     MenuAction(R.string.equalizer, AppIcons.Equalizer) {
                         haptics.tick()
                         try { equalizer.launch(Equalizer.intent(context, vm.audioSession())) } catch (_: ActivityNotFoundException) {}
@@ -142,8 +140,6 @@ internal fun NowPlayingMenu(
             ),
         )
     }
-    if (showInfo && songId != null) SongInfoSheet(songId, onDismiss = { showInfo = false })
-    if (showSleep) SleepTimerSheet(timer, onSet = vm::setSleepTimer, onDismiss = { showSleep = false })
 }
 
 /** "Stops in 23:41" or "Stops after this song"; null while off. Ticks each second. */
@@ -163,13 +159,14 @@ internal fun sleepStatus(timer: SleepTimer): String? {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SleepTimerSheet(timer: SleepTimer, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
+internal fun SleepTimerSheet(onDismiss: () -> Unit, vm: PlayerViewModel = hiltViewModel()) {
+    val timer by vm.sleepTimer.collectAsStateWithLifecycle()
     val state = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
     fun pick(minutes: Int) {
         haptics.tick()
-        onSet(minutes)
+        vm.setSleepTimer(minutes)
         scope.launch { state.hide() }.invokeOnCompletion { onDismiss() }
     }
     val options = listOf(
@@ -222,7 +219,7 @@ private fun SleepTimerSheet(timer: SleepTimer, onSet: (Int) -> Unit, onDismiss: 
                 ) {
                     for (extra in listOf(SleepArgs.EXTEND_FIVE, SleepArgs.EXTEND_FIFTEEN)) {
                         AssistChip(
-                            onClick = { haptics.tick(); onSet(extra) },
+                            onClick = { haptics.tick(); vm.setSleepTimer(extra) },
                             label = { Text(stringResource(R.string.extend_timer, -extra)) },
                         )
                     }
