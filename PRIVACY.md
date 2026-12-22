@@ -30,7 +30,7 @@ If you use Android Auto, Refrain lists your library and album covers to Auto on 
 
 ## What leaves your phone
 
-Refrain connects to the internet for one thing only: looking up lyrics on [LRCLIB](https://lrclib.net), a free, public lyrics database. When you open the lyrics view for a song that has no synced lyrics in its file, Refrain sends LRCLIB that song's title, artist, album and length. Nothing is sent for songs you only listen to. The lookup goes over an encrypted (HTTPS) connection. Like any website, LRCLIB also sees your phone's IP address. Its handling of that information is covered by its own terms at lrclib.net.
+Refrain connects to the internet for one thing only: looking up lyrics on [LRCLIB](https://lrclib.net), a free, public lyrics database. When you open the lyrics view for a song that has no synced lyrics in its file, Refrain sends LRCLIB that song's title, artist, album and length. Nothing is sent for songs you only listen to, or for files with no artist tag. The lookup goes over an encrypted (HTTPS) connection. Like any website, LRCLIB also sees your phone's IP address. Its handling of that information is covered by its own terms at lrclib.net.
 
 You can turn this off at any time in Settings › Playback › Look up lyrics online. With it off, Refrain makes no internet connections.
 

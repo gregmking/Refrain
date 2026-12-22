@@ -36,11 +36,9 @@ import javax.inject.Inject
  * The years with a recap, newest first: every year with a listen, the current one only from
  * December, once most of it has been heard.
  */
-internal fun recapYears(firstPlay: Long?, today: LocalDate, zone: ZoneId): List<Int> {
-    if (firstPlay == null) return emptyList()
-    val first = java.time.Instant.ofEpochMilli(firstPlay).atZone(zone).year
+internal fun recapYears(playYears: Collection<Int>, today: LocalDate): List<Int> {
     val last = if (today.month == Month.DECEMBER) today.year else today.year - 1
-    return (last downTo first).toList()
+    return playYears.asSequence().filter { it <= last }.distinct().sortedDescending().toList()
 }
 
 /** Plays a top song from its album, if it's still in the library. */
@@ -62,16 +60,17 @@ class StatsViewModel @Inject constructor(
     fun select(period: StatsPeriod) { saved[PERIOD] = period }
 
     /** The selected period's stats; keeps showing the last while the next loads. Null at first. */
-    val summary: StateFlow<ListeningSummary?> = combine(period, stats.changes) { p, _ -> p }
+    val summary: StateFlow<ListeningSummary?> = combine(period, stats.changes, today()) { p, _, _ -> p }
         .mapLatest { p ->
             val zone = ZoneId.systemDefault()
             stats.summary(StatsRange.of(p, ZonedDateTime.now(zone), WeekFields.of(Locale.getDefault()).firstDayOfWeek), zone)
         }
         .state(null)
 
-    val recapYears: StateFlow<List<Int>> = combine(stats.firstPlay, today()) { first, today ->
-        recapYears(first, today, ZoneId.systemDefault())
-    }
+    val recapYears: StateFlow<List<Int>> = combine(stats.changes, today()) { _, today -> today }
+        .mapLatest { today ->
+            recapYears(stats.playYears(ZoneId.systemDefault()), today)
+        }
         .state(emptyList())
 
     fun play(song: TopSong) = playback.playTop(song)
@@ -96,18 +95,18 @@ class ListeningRowViewModel @Inject constructor(stats: ListeningStats) : ViewMod
         data object Nothing : Line
     }
 
-    val line: StateFlow<Line?> = combine(stats.changes, stats.firstPlay, today()) { _, first, today -> first to today }
-        .mapLatest { (first, today) ->
+    val line: StateFlow<Line?> = combine(stats.changes, today()) { stamp, today -> stamp to today }
+        .mapLatest { (stamp, today) ->
+            if (stamp.count == 0) return@mapLatest Line.Nothing
             val zone = ZoneId.systemDefault()
-            val years = recapYears(first, today, zone)
-            when {
-                first == null -> Line.Nothing
-                // Through the first week of January, the year just ended still leads.
-                years.isNotEmpty() && (today.month == Month.DECEMBER || today.dayOfYear <= 7) -> Line.RecapReady(years.first())
-                else -> {
-                    val range = StatsRange.of(StatsPeriod.Week, ZonedDateTime.now(zone), WeekFields.of(Locale.getDefault()).firstDayOfWeek)
-                    Line.Minutes(stats.minutes(range))
-                }
+            val years = recapYears(stats.playYears(zone), today)
+            val latestRecap = if (today.month == Month.DECEMBER) today.year else today.year - 1
+            // Through the first week of January, the year just ended still leads.
+            if ((today.month == Month.DECEMBER || today.dayOfYear <= 7) && latestRecap in years) {
+                Line.RecapReady(latestRecap)
+            } else {
+                val range = StatsRange.of(StatsPeriod.Week, ZonedDateTime.now(zone), WeekFields.of(Locale.getDefault()).firstDayOfWeek)
+                Line.Minutes(stats.minutes(range))
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

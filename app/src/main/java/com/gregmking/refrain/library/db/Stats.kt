@@ -57,11 +57,14 @@ data class TopAlbum(
 /** When a listen began, and how long it played. */
 data class ListenTime(val playedAt: Long, val ms: Long)
 
+/** Changes whenever a listen is added or an in-progress listen's played time grows. */
+data class PlayStamp(val count: Int, val totalMs: Long)
+
 @Dao
 interface StatsDao {
-    /** How many listens there are: changes with each new one, so stats can follow along. */
-    @Query("SELECT COUNT(*) FROM play")
-    fun observeCount(): Flow<Int>
+    /** Changes with each new listen and whenever an in-progress listen's time grows. */
+    @Query("SELECT COUNT(*) AS count, COALESCE(SUM(COALESCE(msPlayed, durationMs, 0)), 0) AS totalMs FROM play")
+    fun observeStamp(): Flow<PlayStamp>
 
     @Query(
         """SELECT COUNT(*) AS plays, COALESCE(SUM(COALESCE(msPlayed, durationMs, 0)), 0) AS ms,
@@ -130,7 +133,14 @@ interface StatsDao {
     )
     suspend fun newArtists(from: Long, to: Long): Int
 
-    /** When the first listen was, or null with none. */
-    @Query("SELECT MIN(playedAt) FROM play")
-    fun observeFirstPlay(): Flow<Long?>
+    /** Distinct UTC calendar years that contain plays (used as candidates for local-zone year checks). */
+    @Query(
+        """SELECT DISTINCT CAST(strftime('%Y', playedAt / 1000, 'unixepoch') AS INTEGER)
+           FROM play WHERE strftime('%Y', playedAt / 1000, 'unixepoch') IS NOT NULL""",
+    )
+    suspend fun utcPlayYears(): List<Int>
+
+    /** Whether any listen falls in [from] (inclusive) to [to] (exclusive). */
+    @Query("SELECT EXISTS(SELECT 1 FROM play WHERE playedAt >= :from AND playedAt < :to)")
+    suspend fun hasPlay(from: Long, to: Long): Boolean
 }

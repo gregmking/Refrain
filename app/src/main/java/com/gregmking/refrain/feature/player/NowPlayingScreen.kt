@@ -208,14 +208,16 @@ fun NowPlayingScreen(
     val lyricsVm: LyricsViewModel = hiltViewModel()
     val lyrics by lyricsVm.state.collectAsStateWithLifecycle()
     LaunchedEffect(showLyrics, songId, metadata.title, metadata.artist) {
+        val libraryId = songId?.toLongOrNull()
         val title = metadata.title?.toString()
         val artist = metadata.artist?.toString()
-        if (!showLyrics) {
+        if (!showLyrics || libraryId == null) {
+            if (showLyrics) showLyrics = false
             lyricsVm.hide()
-        } else if (songId != null && title != null && artist != null) {
+        } else if (title != null && artist != null) {
             lyricsVm.show(
                 LyricsRequest(
-                    uri = songId.toLongOrNull()?.let { ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it) },
+                    uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, libraryId),
                     title = title,
                     artist = artist,
                     album = metadata.albumTitle?.toString(),

@@ -24,6 +24,7 @@ sealed interface LyricsState {
     data object Loading : LyricsState
     data class Found(val lyrics: Lyrics) : LyricsState
     data object NotFound : LyricsState
+    data object Untagged : LyricsState
     data object LookupOff : LyricsState
     data object Offline : LyricsState
     data object Failed : LyricsState
@@ -57,6 +58,7 @@ class LyricsViewModel @Inject constructor(
                     when (val result = repository.load(song, lookUpOnline)) {
                         is LyricsResult.Found -> { emit(LyricsState.Found(result.lyrics)); return@flow }
                         LyricsResult.NotFound -> { emit(LyricsState.NotFound); return@flow }
+                        LyricsResult.Untagged -> { emit(LyricsState.Untagged); return@flow }
                         LyricsResult.LookupOff -> { emit(LyricsState.LookupOff); return@flow }
                         LyricsResult.Offline -> {
                             emit(LyricsState.Offline)

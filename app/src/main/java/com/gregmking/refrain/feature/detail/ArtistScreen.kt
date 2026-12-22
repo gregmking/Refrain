@@ -77,9 +77,9 @@ fun ArtistScreen(
                 CoverArt(vm.smallArt(a.artKey), CircleShape, 112.dp)
                 Column {
                     Text(a.name, style = MaterialTheme.typography.headlineMedium, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                    val counts = stringResource(R.string.two_parts, count(R.plurals.album_count, a.albumCount), count(R.plurals.song_count, a.songCount))
                     Text(
-                        stringResource(R.string.two_parts, count(R.plurals.album_count, a.albumCount), count(R.plurals.song_count, a.songCount)) +
-                            "\n" + runningTime(songs.sumOf { it.durationMs }),
+                        if (songs.isNotEmpty()) "$counts\n${runningTime(songs.sumOf { it.durationMs })}" else counts,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 6.dp),
