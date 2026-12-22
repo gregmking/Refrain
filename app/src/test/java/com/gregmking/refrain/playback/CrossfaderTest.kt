@@ -3,6 +3,7 @@ package com.gregmking.refrain.playback
 import android.content.Context
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
@@ -248,5 +249,19 @@ class CrossfaderTest {
         crossfader.tick()
         assertEquals(Crossfader.State.Idle, crossfader.state)
         assertEquals(playersAfterCancel, made.size)
+    }
+
+    @Test
+    fun shortIncomingTrackWithMetadataDuration_neverPreparesSecondPlayer() {
+        val shortTagged = MediaItem.Builder()
+            .setMediaId("short-tagged")
+            .setUri("fake://short-tagged")
+            .setMediaMetadata(MediaMetadata.Builder().setDurationMs(2_000).build())
+            .build()
+        first.replaceMediaItem(1, shortTagged)
+        at(8_100)
+        crossfader.tick()
+        assertEquals(Crossfader.State.Idle, crossfader.state)
+        assertEquals(1, made.size)
     }
 }

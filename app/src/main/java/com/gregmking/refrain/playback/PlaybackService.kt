@@ -135,6 +135,12 @@ class PlaybackService : MediaLibraryService() {
     /** The session equalizers were told about, to close the same one. */
     private var announcedSession = C.AUDIO_SESSION_ID_UNSET
 
+    /** True while applying a saved repeatMode from DataStore, so onRepeatModeChanged doesn't echo it back. */
+    private var applyingRepeatFromSettings = false
+
+    /** In-flight DataStore repeatMode writes from this service, so stale echoes can't revert rapid taps. */
+    private var pendingRepeatWrites = 0
+
     private lateinit var crossfader: Crossfader
 
     override fun onCreate() {
@@ -164,7 +170,13 @@ class PlaybackService : MediaLibraryService() {
 
         scope.launch {
             settings.repeatMode.collect { mode ->
-                if (player.repeatMode != mode) player.repeatMode = mode
+                if (pendingRepeatWrites > 0 || player.repeatMode == mode) return@collect
+                applyingRepeatFromSettings = true
+                try {
+                    player.repeatMode = mode
+                } finally {
+                    applyingRepeatFromSettings = false
+                }
             }
         }
         scope.launch {
@@ -547,7 +559,15 @@ class PlaybackService : MediaLibraryService() {
         override fun onRepeatModeChanged(repeatMode: Int) {
             updateMediaButtons()
             updateWidget()
-            scope.launch { settings.setRepeatMode(repeatMode) }
+            if (applyingRepeatFromSettings) return
+            pendingRepeatWrites++
+            scope.launch {
+                try {
+                    settings.setRepeatMode(repeatMode)
+                } finally {
+                    pendingRepeatWrites--
+                }
+            }
         }
 
         override fun onPlaylistMetadataChanged(mediaMetadata: MediaMetadata) {
@@ -831,7 +851,7 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
             // Other apps keep the standard controls (play, pause, skip), but may not load songs.
             if (!controller.mayUseLibrary(this@PlaybackService)) throw SecurityException("Not allowed to set the queue")
-            queueGeneration++
+            val generation = ++queueGeneration
             loudness.load()
             val request = mediaItems.singleOrNull() ?: error("One item at a time")
             val query = request.requestMetadata.searchQuery.orEmpty()
@@ -843,10 +863,13 @@ class PlaybackService : MediaLibraryService() {
             }
             if (play == null) {
                 // "Play music on Refrain" with nothing named, or nothing found: pick up where you left off.
-                return@future lastSession()?.apply() ?: error("Nothing to play")
+                val restored = lastSession() ?: error("Nothing to play")
+                if (generation != queueGeneration) error("Superseded by newer playback")
+                return@future restored.apply()
             }
             val queue = queues.build(play.context)
             if (queue.items.isEmpty()) error("Nothing to play")
+            if (generation != queueGeneration) error("Superseded by newer playback")
             val start = when {
                 play.startSongId != null -> queue.items.indexOfFirst { it.mediaId == play.startSongId.toString() }.coerceAtLeast(0)
                 play.shuffle -> Random.nextInt(queue.items.size)

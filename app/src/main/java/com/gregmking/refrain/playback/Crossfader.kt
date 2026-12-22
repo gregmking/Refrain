@@ -98,7 +98,7 @@ class Crossfader(
         override fun onIsPlayingChanged(isPlaying: Boolean) = updateLoop()
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-            skippedShort = null
+            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) skippedShort = null
             // Once fading, the incoming song is already the current one: queue edits don't touch it.
             if (state == State.Ready && !nextIsUnchanged()) cancel()
             rewait() // the song's length may have become known, or changed
@@ -197,7 +197,10 @@ class Crossfader(
         if (fadeMs <= 0 || !main.isPlaying || !allowed()) return false
         val idx = main.nextMediaItemIndex
         if (main.repeatMode == Player.REPEAT_MODE_ONE || idx == C.INDEX_UNSET) return false
-        if (skippedShort == (idx to main.getMediaItemAt(idx).mediaId)) return false
+        val next = main.getMediaItemAt(idx)
+        if (skippedShort == (idx to next.mediaId)) return false
+        val nextDuration = next.mediaMetadata.durationMs
+        if (nextDuration != null && nextDuration > 0 && nextDuration < fadeMs * 3) return false
         val duration = main.duration
         // A song much shorter than the fade would be mostly fade.
         return duration != C.TIME_UNSET && duration >= fadeMs * 3
