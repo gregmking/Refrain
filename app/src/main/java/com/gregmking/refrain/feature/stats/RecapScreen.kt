@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -72,6 +71,7 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -85,6 +85,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -628,7 +629,12 @@ private fun SummaryCard(year: Int, s: ListeningSummary) {
             modifier = Modifier
                 .widthIn(max = 400.dp)
                 .fillMaxWidth()
-                .aspectRatio(4f / 5f, matchHeightConstraintsFirst = false)
+                // 4:5, or taller when large text needs it, so nothing is cut off here or in the image.
+                .layout { measurable, constraints ->
+                    val width = constraints.maxWidth
+                    val placeable = measurable.measure(Constraints(minWidth = width, maxWidth = width, minHeight = width * 5 / 4))
+                    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                }
                 // Recorded as it's drawn, so Share sends exactly what's on screen.
                 .drawWithContent {
                     layer.record { this@drawWithContent.drawContent() }
