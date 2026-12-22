@@ -84,21 +84,36 @@ interface StatsDao {
 
     // Artists rank by time, the figure shown beside each; songs and albums by plays, as theirs is.
     @Query(
-        """SELECT p.albumArtist AS name, COUNT(*) AS plays, SUM(COALESCE(p.msPlayed, p.durationMs, 0)) AS ms,
-             a.id AS artistId, a.artKey AS artKey
-           FROM play p LEFT JOIN artist a ON a.name = p.albumArtist COLLATE NOCASE
-           WHERE p.playedAt >= :from AND p.playedAt < :to AND p.albumArtist IS NOT NULL
-           GROUP BY p.albumArtist COLLATE NOCASE ORDER BY ms DESC, plays DESC LIMIT :limit""",
+        """SELECT p.name, p.plays, p.ms, a.id AS artistId, a.artKey AS artKey
+           FROM (
+             SELECT albumArtist AS name, COUNT(*) AS plays, SUM(COALESCE(msPlayed, durationMs, 0)) AS ms
+             FROM play
+             WHERE playedAt >= :from AND playedAt < :to AND albumArtist IS NOT NULL
+             GROUP BY albumArtist COLLATE NOCASE
+           ) p
+           LEFT JOIN (
+             SELECT name, id, artKey, MAX(songCount) AS maxSongs
+             FROM artist
+             GROUP BY name COLLATE NOCASE
+           ) a ON a.name = p.name COLLATE NOCASE
+           ORDER BY p.ms DESC, p.plays DESC LIMIT :limit""",
     )
     suspend fun topArtists(from: Long, to: Long, limit: Int): List<TopArtist>
 
     @Query(
-        """SELECT p.album AS title, p.albumArtist AS artist, COUNT(*) AS plays,
-             SUM(COALESCE(p.msPlayed, p.durationMs, 0)) AS ms, al.id AS albumId, al.artKey AS artKey,
-             al.seedColor AS seedColor
-           FROM play p LEFT JOIN album al ON al.title = p.album COLLATE NOCASE AND al.artistName = p.albumArtist COLLATE NOCASE
-           WHERE p.playedAt >= :from AND p.playedAt < :to AND p.album IS NOT NULL
-           GROUP BY p.album COLLATE NOCASE, p.albumArtist COLLATE NOCASE ORDER BY plays DESC, ms DESC LIMIT :limit""",
+        """SELECT p.title, p.artist, p.plays, p.ms, al.id AS albumId, al.artKey AS artKey, al.seedColor AS seedColor
+           FROM (
+             SELECT album AS title, albumArtist AS artist, COUNT(*) AS plays, SUM(COALESCE(msPlayed, durationMs, 0)) AS ms
+             FROM play
+             WHERE playedAt >= :from AND playedAt < :to AND album IS NOT NULL
+             GROUP BY album COLLATE NOCASE, albumArtist COLLATE NOCASE
+           ) p
+           LEFT JOIN (
+             SELECT title, artistName, id, artKey, seedColor, MAX(songCount) AS maxSongs
+             FROM album
+             GROUP BY title COLLATE NOCASE, artistName COLLATE NOCASE
+           ) al ON al.title = p.title COLLATE NOCASE AND al.artistName = p.artist COLLATE NOCASE
+           ORDER BY p.plays DESC, p.ms DESC LIMIT :limit""",
     )
     suspend fun topAlbums(from: Long, to: Long, limit: Int): List<TopAlbum>
 

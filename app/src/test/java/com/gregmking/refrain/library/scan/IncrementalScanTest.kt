@@ -1,6 +1,7 @@
 package com.gregmking.refrain.library.scan
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
@@ -164,5 +165,31 @@ class IncrementalScanTest {
         apply(read = (10L..13L).map { song(it, "Elsewhere", artist = "Solo") })
         assertEquals(album, runBlocking { db.albums().getAll().single { it.id == album.id } })
         assertTrue(writes().none { it.first == "album" && it.third == album.id })
+    }
+
+    @Test
+    fun applyChanges_returnsTouchedAlbumIds_andFingerprintsCarryDurationAndUri() = runBlocking {
+        apply(read = library)
+        val fp = db.songs().fingerprints().single { it.id == 3L }
+        assertEquals(1000L, fp.durationMs)
+        assertEquals("content://media/external_primary/audio/media/3", fp.uri)
+
+        val secondAlbumId = db.songs().byIds(listOf(3L)).single().albumId
+        val touched = db.withTransaction { scanner.applyChanges(listOf(song(3, "Second", title = "Updated")), emptyList()) }
+        assertEquals(setOf(secondAlbumId), touched)
+    }
+
+    @Test
+    fun artworkStore_scaledTo_clampsExtremeAspectRatioToAtLeastOnePixel() {
+        val store = ArtworkStore(context, context.contentResolver)
+        val banner = Bitmap.createBitmap(2048, 1, Bitmap.Config.ARGB_8888)
+        val scaled = with(store) { banner.scaledTo(512) }
+        try {
+            assertEquals(512, scaled.width)
+            assertEquals(1, scaled.height)
+        } finally {
+            if (scaled !== banner) scaled.recycle()
+            banner.recycle()
+        }
     }
 }

@@ -172,4 +172,26 @@ class BackupTest {
         assertEquals(RestoreResult(0, 0, 0, settings = false, folderChanges = emptyList()), phone.backup.restore(file))
         assertEquals(1, phone.db.userData().allPlaylists().size)
     }
+
+    @Test fun restoredPlaysForSongAlreadyInSongKey_relinkWhenFolderReturns() = runBlocking {
+        val phone = Phone("relink-plays")
+        val moth = song(2, "b.flac", "Moth")
+        phone.scan(moth)
+        phone.db.userData().like(LikedEntity(2, 200))
+        // Folder switched off: song row is gone, but song_key still tracks songId=2.
+        phone.db.songs().deleteByIds(listOf(2L))
+
+        val path = SongKeys.path(moth.relativePath, moth.fileName)
+        val backup = BackupContents(
+            createdAt = 1, settings = emptyMap(), folders = emptyList(), likes = emptyList(), playlists = emptyList(),
+            plays = listOf(HistoryEntry(500, 60_000, "Moth", "Juniper Vale", "Juniper Vale", "Paper Lanterns", 200_000, path)),
+        )
+        assertEquals(1, phone.backup.restore(backup).plays)
+        // Must reuse song_key's existing id (2), not an unlinked synthetic negative id.
+        assertEquals(listOf(2L), phone.db.userData().allPlays().map { it.songId })
+
+        // When the folder returns and MediaStore assigns a new id (92), relinkSongs moves the play too.
+        phone.scan(song(92, "b.flac", "Moth"))
+        assertEquals(listOf(92L), phone.db.userData().allPlays().map { it.songId })
+    }
 }

@@ -17,8 +17,11 @@ class OnboardingViewModel @Inject constructor(private val library: LibraryReposi
         library.folders.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val scan: StateFlow<ScanState> = library.scanState
     val setupStarted: StateFlow<Boolean> = library.setupScanStarted
+    val setupFailed: StateFlow<Boolean> = library.setupScanFailed
 
     fun permissionChanged() = library.refreshPermission()
     fun setFolderEnabled(path: String, enabled: Boolean) = library.setFolderEnabled(path, enabled)
     fun continueWithFolders() = library.finishFolderSetup()
+    fun retrySetupScan() = library.finishFolderSetup()
+    fun backToFolders() = library.cancelFolderSetup()
 }

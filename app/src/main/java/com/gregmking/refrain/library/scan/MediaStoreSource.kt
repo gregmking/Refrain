@@ -51,17 +51,21 @@ class MediaStoreSource @Inject constructor(private val resolver: ContentResolver
             MediaStore.Audio.Media.YEAR,
             MediaStore.Audio.Media.DATE_ADDED,
             MediaStore.Audio.Media.GENRE,
+            MediaStore.Audio.Media.VOLUME_NAME,
         )
         val rows = ArrayList<AudioRow>()
         val cursor = resolver.query(collection, projection, null, null, null)
             ?: throw IOException("MediaStore didn't answer")
         cursor.use { c ->
             fun s(i: Int) = if (c.isNull(i)) null else c.getString(i)
+            val volumeIdx = c.getColumnIndex(MediaStore.Audio.Media.VOLUME_NAME)
             while (c.moveToNext()) {
                 val id = c.getLong(0)
+                val volume = if (volumeIdx >= 0 && !c.isNull(volumeIdx)) c.getString(volumeIdx)?.takeIf { it.isNotBlank() } else null
+                val base = if (volume != null) MediaStore.Audio.Media.getContentUri(volume) else collection
                 rows += AudioRow(
                     id = id,
-                    uri = ContentUris.withAppendedId(collection, id),
+                    uri = ContentUris.withAppendedId(base, id),
                     relativePath = s(1) ?: "",
                     fileName = s(2) ?: "",
                     size = c.getLong(3),

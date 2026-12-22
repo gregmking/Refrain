@@ -66,7 +66,7 @@ data class ReplayGain(
         fun parse(fields: List<Pair<String, String>>): ReplayGain {
             var rg = ReplayGain()
             for ((rawKey, value) in fields) {
-                when (rawKey.trim().uppercase()) {
+                when (rawKey.trim().uppercase(java.util.Locale.ROOT)) {
                     "REPLAYGAIN_TRACK_GAIN" -> number(value)?.let { rg = rg.copy(trackGain = it) }
                     "REPLAYGAIN_TRACK_PEAK" -> number(value)?.let { rg = rg.copy(trackPeak = it) }
                     "REPLAYGAIN_ALBUM_GAIN" -> number(value)?.let { rg = rg.copy(albumGain = it) }

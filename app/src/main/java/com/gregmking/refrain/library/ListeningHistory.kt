@@ -9,6 +9,7 @@ import com.gregmking.refrain.library.db.RefrainDatabase
 import com.gregmking.refrain.library.db.SongEntity
 import com.gregmking.refrain.library.model.SongKeys
 import com.gregmking.refrain.library.model.TagNormalizer
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -84,14 +85,17 @@ class ListeningHistory @Inject constructor(
      * Each is matched to a song in the library by where its file is, then by its names; a song
      * that isn't here keeps its names, so it still counts in stats.
      */
-    internal suspend fun add(entries: List<HistoryEntry>): Int = db.withTransaction {
+    internal suspend fun add(
+        entries: List<HistoryEntry>,
+        resolveId: ((HistoryEntry) -> Long)? = null,
+    ): Int = db.withTransaction {
         val have = dao.allPlays().mapTo(HashSet()) { sameListen(it.playedAt, it.title) }
-        val match = SongMatcher(db.songs().getAll())
+        val idOf = resolveId ?: SongMatcher(db.songs().getAll()).let { match -> { e: HistoryEntry -> match(e) } }
         val adding = entries
             .filter { have.add(sameListen(it.playedAt, it.title)) }
             .map { e ->
                 PlayEntity(
-                    songId = match(e),
+                    songId = idOf(e),
                     playedAt = e.playedAt,
                     msPlayed = e.msPlayed,
                     title = e.title,
@@ -106,7 +110,7 @@ class ListeningHistory @Inject constructor(
     }
 
     /** Two records of one listen: the same moment and song. */
-    private fun sameListen(playedAt: Long, title: String?) = "$playedAt\u001F${title?.lowercase().orEmpty()}"
+    private fun sameListen(playedAt: Long, title: String?) = "$playedAt\u001F${title?.lowercase(Locale.ROOT).orEmpty()}"
 }
 
 /**
@@ -124,16 +128,16 @@ internal class SongMatcher(songs: List<SongEntity>) {
 
     /**
      * The song at [path] (SongKeys.path), else the one with these names. A song that isn't here
-     * is named by its names, or by its path when it has none (a like of a song that was already
-     * gone when the backup was made), so two such songs don't share an id.
+     * gets a stable negative 64-bit id from its normalized path when known (so distinct files
+     * sharing tags stay separate), else from its names.
      */
     operator fun invoke(path: String?, title: String?, artist: String?, album: String?): Long {
-        path?.let(byPath::get)?.let { return it }
+        val normPath = path?.takeIf { it.isNotBlank() }?.lowercase(Locale.ROOT)
+        normPath?.let(byPath::get)?.let { return it }
         val names = names(title.orEmpty(), artist.orEmpty(), album.orEmpty())
         byNames[names]?.let { return it }
-        val nameless = title.isNullOrBlank() && artist.isNullOrBlank() && album.isNullOrBlank()
-        val key = if (nameless && path != null) path else names
-        return -(key.hashCode().toLong() and 0x7fffffffL) - 1
+        val key = if (normPath != null) "path:$normPath" else "names:$names"
+        return -(TagNormalizer.stableId(key) and Long.MAX_VALUE) - 1
     }
 
     private fun names(title: String, artist: String, album: String) =

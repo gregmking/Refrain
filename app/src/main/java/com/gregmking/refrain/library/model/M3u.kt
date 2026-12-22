@@ -2,6 +2,7 @@ package com.gregmking.refrain.library.model
 
 import com.gregmking.refrain.library.db.SongEntity
 import java.io.ByteArrayOutputStream
+import java.util.Locale
 
 /**
  * Reads .m3u / .m3u8 playlists made anywhere: by another phone app (absolute
@@ -18,7 +19,7 @@ object M3u {
 
     /** Each entry's song id, or null where nothing in the library matches. */
     fun match(entries: List<String>, songs: List<SongEntity>): List<Long?> {
-        val byName = songs.groupBy { it.fileName.lowercase() }
+        val byName = songs.groupBy { it.fileName.lowercase(Locale.ROOT) }
         return entries.map { entry ->
             if (entry.contains("://") && !entry.startsWith("file:", ignoreCase = true)) return@map null // a stream URL
             val segments = segments(entry)
@@ -58,13 +59,13 @@ object M3u {
     fun volumeRoot(uri: String): String {
         val volume = uri.removePrefix("content://media/").substringBefore('/')
         return if (volume.isEmpty() || volume == "external" || volume == "external_primary") PRIMARY_ROOT
-        else "/storage/" + volume.uppercase()
+        else "/storage/" + volume.uppercase(Locale.ROOT)
     }
 
     /** Lower-cased path segments, with file: URLs decoded and either slash accepted. */
     private fun segments(path: String): List<String> {
         val plain = if (path.startsWith("file:", ignoreCase = true)) percentDecode(path.substring(5)) else path
-        return plain.replace('\\', '/').split('/').filter { it.isNotEmpty() && it != "." }.map { it.lowercase() }
+        return plain.replace('\\', '/').split('/').filter { it.isNotEmpty() && it != "." }.map { it.lowercase(Locale.ROOT) }
     }
 
     /** How many trailing segments two paths share. */
@@ -78,15 +79,29 @@ object M3u {
     private fun percentDecode(s: String): String {
         val out = ByteArrayOutputStream()
         var i = 0
+        var runStart = 0
         while (i < s.length) {
-            val c = s[i]
-            if (c == '%' && i + 2 <= s.lastIndex) {
-                val hex = s.substring(i + 1, i + 3).toIntOrNull(16)
-                if (hex != null) { out.write(hex); i += 3; continue }
+            if (s[i] == '%' && i + 2 <= s.lastIndex) {
+                val hi = hexDigit(s[i + 1])
+                val lo = hexDigit(s[i + 2])
+                if (hi >= 0 && lo >= 0) {
+                    if (runStart < i) out.write(s.substring(runStart, i).toByteArray(Charsets.UTF_8))
+                    out.write((hi shl 4) or lo)
+                    i += 3
+                    runStart = i
+                    continue
+                }
             }
-            out.write(c.toString().toByteArray(Charsets.UTF_8))
             i++
         }
+        if (runStart < s.length) out.write(s.substring(runStart).toByteArray(Charsets.UTF_8))
         return out.toString(Charsets.UTF_8)
+    }
+
+    private fun hexDigit(c: Char): Int = when (c) {
+        in '0'..'9' -> c - '0'
+        in 'a'..'f' -> c - 'a' + 10
+        in 'A'..'F' -> c - 'A' + 10
+        else -> -1
     }
 }

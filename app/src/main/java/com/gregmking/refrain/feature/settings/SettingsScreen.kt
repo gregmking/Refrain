@@ -102,6 +102,7 @@ import com.gregmking.refrain.core.ui.formatNumber
 import com.gregmking.refrain.core.ui.segmentShape
 import com.gregmking.refrain.core.ui.segmentedColors
 import com.gregmking.refrain.feature.actions.LocalSnackbars
+import com.gregmking.refrain.library.BackupActivity
 import com.gregmking.refrain.library.BackupFile
 import com.gregmking.refrain.library.scan.ScanState
 import com.gregmking.refrain.playback.Equalizer
@@ -146,6 +147,7 @@ fun SettingsScreen(
     val synced by vm.lastSyncedAt.collectAsStateWithLifecycle()
     val stats by vm.stats.collectAsStateWithLifecycle()
     val scan by vm.scan.collectAsStateWithLifecycle()
+    val backupActivity by vm.backupActivity.collectAsStateWithLifecycle()
     val theme by vm.themeMode.collectAsStateWithLifecycle()
     val normalize by vm.normalizeVolume.collectAsStateWithLifecycle()
     val lyricsOnline by vm.lyricsOnline.collectAsStateWithLifecycle()
@@ -160,41 +162,17 @@ fun SettingsScreen(
     val snackbars = LocalSnackbars.current
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
-    // From a scope of its own, so the message outlives the file picker's result.
+    // Used when no document picker app is installed; completion messages come from BackupCoordinator.
     fun tell(text: String) = scope.launch {
         snackbars.currentSnackbarData?.dismiss()
         snackbars.showSnackbar(text)
     }
 
-    // "120 likes · 4 playlists · 3,402 listens", leaving out what there's none of.
-    fun parts(likes: Int, playlists: Int, plays: Int) = listOf(
-        R.plurals.backup_likes to likes, R.plurals.backup_playlists to playlists, R.plurals.backup_listens to plays,
-    ).filter { it.second > 0 }.joinToString(" · ") { (id, n) -> resources.getQuantityString(id, n, formatNumber(n)) }
     val backUp = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BackupFile.MIME)) { uri ->
-        if (uri != null) vm.backUp(uri) { b ->
-            val what = b?.let { parts(it.likes.size, it.playlists.size, it.plays.size) }
-            tell(
-                when {
-                    b == null -> resources.getString(R.string.back_up_failed)
-                    what.isNullOrEmpty() -> resources.getString(R.string.backed_up_settings)
-                    else -> resources.getString(R.string.backed_up, what)
-                },
-            )
-        }
+        if (uri != null) vm.backUp(uri)
     }
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.restore(uri) { r ->
-            val what = r?.let { parts(it.likes, it.playlists, it.plays) }
-            if (r != null && (!what.isNullOrEmpty() || r.settings)) haptics.confirm()
-            tell(
-                when {
-                    r == null -> resources.getString(R.string.restore_failed)
-                    !what.isNullOrEmpty() -> resources.getString(R.string.restored, what)
-                    r.settings -> resources.getString(R.string.restored_settings_only)
-                    else -> resources.getString(R.string.restore_nothing_new)
-                },
-            )
-        }
+        if (uri != null) vm.restore(uri)
     }
 
     SubScreen(stringResource(R.string.settings), onBack) {
@@ -248,25 +226,35 @@ fun SettingsScreen(
 
         group(R.string.backup)
         item {
+            val backingUp = backupActivity == BackupActivity.BackingUp
+            val busy = backupActivity != null
             SettingRow(
                 icon = AppIcons.Save, title = stringResource(R.string.back_up),
-                subtitle = stringResource(R.string.back_up_summary),
+                subtitle = stringResource(if (backingUp) R.string.backing_up else R.string.back_up_summary),
                 index = 0, count = 2,
-                onClick = {
-                    val name = "refrain-backup-${java.time.LocalDate.now()}.json"
-                    try { backUp.launch(name) } catch (_: ActivityNotFoundException) { tell(resources.getString(R.string.back_up_failed)) }
+                onClick = if (busy) null else {
+                    {
+                        val name = "refrain-backup-${java.time.LocalDate.now()}.json"
+                        try { backUp.launch(name) } catch (_: ActivityNotFoundException) { tell(resources.getString(R.string.back_up_failed)) }
+                    }
                 },
+                trailing = { if (backingUp) LoadingIndicator(Modifier.size(36.dp)) },
             )
         }
         item {
+            val restoring = backupActivity == BackupActivity.Restoring
+            val busy = backupActivity != null
             SettingRow(
                 icon = AppIcons.Restore, title = stringResource(R.string.restore),
-                subtitle = stringResource(R.string.restore_summary),
+                subtitle = stringResource(if (restoring) R.string.restoring else R.string.restore_summary),
                 index = 1, count = 2,
-                onClick = {
-                    // Picked files rarely carry a reliable type, so any file can be picked.
-                    try { restore.launch(arrayOf("*/*")) } catch (_: ActivityNotFoundException) { tell(resources.getString(R.string.restore_failed)) }
+                onClick = if (busy) null else {
+                    {
+                        // Picked files rarely carry a reliable type, so any file can be picked.
+                        try { restore.launch(arrayOf("*/*")) } catch (_: ActivityNotFoundException) { tell(resources.getString(R.string.restore_failed)) }
+                    }
                 },
+                trailing = { if (restoring) LoadingIndicator(Modifier.size(36.dp)) },
             )
         }
 

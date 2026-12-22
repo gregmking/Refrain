@@ -59,4 +59,24 @@ class M3uTest {
     fun match_missingAndStreams_areNull() {
         assertEquals(listOf(null, null), M3u.match(listOf("Nope.mp3", "https://radio.example/stream.mp3"), library))
     }
+
+    @Test
+    fun match_fileUrl_preservesNonBmpEmojiAndLiteralPercentSequences() {
+        val tricky = listOf(
+            song(10, "Music/", "🎵 Track.mp3"),
+            song(11, "Music/", "100%-5 Mix.mp3"),
+            song(12, "Music/", "A%+1.mp3"),
+        )
+        assertEquals(
+            listOf(10L, 11L, 12L),
+            M3u.match(
+                listOf(
+                    "file:///storage/emulated/0/Music/🎵%20Track.mp3",
+                    "file:///storage/emulated/0/Music/100%-5%20Mix.mp3",
+                    "file:///storage/emulated/0/Music/A%+1.mp3",
+                ),
+                tricky,
+            ),
+        )
+    }
 }

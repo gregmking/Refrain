@@ -53,6 +53,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -265,32 +266,72 @@ private fun FoldersStep(vm: OnboardingViewModel) {
 @Composable
 private fun ScanningStep(vm: OnboardingViewModel) {
     val scan by vm.scan.collectAsStateWithLifecycle()
+    val failed by vm.setupFailed.collectAsStateWithLifecycle()
+    val haptics = rememberHaptics()
     val reading = scan as? ScanState.ReadingTags
-    Column(
-        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Spacer(Modifier.weight(1f))
-        Box(Modifier.size(136.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-            LoadingIndicator(Modifier.size(96.dp), color = MaterialTheme.colorScheme.primary)
+    val showFailure = failed && scan == ScanState.Idle
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val screen = maxHeight
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = screen)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.weight(1f))
+            if (showFailure) {
+                Box(Modifier.size(136.dp).background(MaterialTheme.colorScheme.errorContainer, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(
+                        painterResource(AppIcons.Sync),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.size(64.dp),
+                    )
+                }
+                Text(stringResource(R.string.scan_failed_title), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 32.dp))
+                Text(
+                    stringResource(R.string.scan_failed_body),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                Button(
+                    onClick = { haptics.press(); vm.retrySetupScan() },
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.padding(top = 24.dp).fillMaxWidth().heightIn(min = 56.dp),
+                ) { Text(stringResource(R.string.try_again), style = MaterialTheme.typography.titleMedium) }
+                TextButton(
+                    onClick = { haptics.press(); vm.backToFolders() },
+                    modifier = Modifier.padding(top = 8.dp, bottom = 16.dp).heightIn(min = 48.dp),
+                ) { Text(stringResource(R.string.back), style = MaterialTheme.typography.titleMedium) }
+                Spacer(Modifier.weight(1.4f))
+            } else {
+                Box(Modifier.size(136.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                    LoadingIndicator(Modifier.size(96.dp), color = MaterialTheme.colorScheme.primary)
+                }
+                Text(stringResource(R.string.building_library), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 40.dp))
+                Text(
+                    if (reading != null) stringResource(R.string.songs_read_progress, formatNumber(reading.done), formatNumber(reading.total)) else stringResource(R.string.finding_songs),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                val progress = if (reading != null && reading.total > 0) reading.done.toFloat() / reading.total else 0f
+                LinearWavyProgressIndicator(progress = { progress }, modifier = Modifier.padding(top = 28.dp).fillMaxWidth(0.8f))
+                Spacer(Modifier.weight(1.4f))
+                Text(
+                    stringResource(R.string.building_library_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(bottom = 24.dp),
+                )
+            }
         }
-        Text(stringResource(R.string.building_library), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 40.dp))
-        Text(
-            if (reading != null) stringResource(R.string.songs_read_progress, formatNumber(reading.done), formatNumber(reading.total)) else stringResource(R.string.finding_songs),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 8.dp),
-        )
-        val progress = if (reading != null && reading.total > 0) reading.done.toFloat() / reading.total else 0f
-        LinearWavyProgressIndicator(progress = { progress }, modifier = Modifier.padding(top = 28.dp).fillMaxWidth(0.8f))
-        Spacer(Modifier.weight(1.4f))
-        Text(
-            stringResource(R.string.building_library_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(bottom = 24.dp),
-        )
     }
 }
 

@@ -4,10 +4,9 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gregmking.refrain.core.design.ThemeMode
-import com.gregmking.refrain.library.Backup
-import com.gregmking.refrain.library.BackupContents
+import com.gregmking.refrain.library.BackupActivity
+import com.gregmking.refrain.library.BackupCoordinator
 import com.gregmking.refrain.library.LibraryRepository
-import com.gregmking.refrain.library.RestoreResult
 import com.gregmking.refrain.library.db.FolderEntity
 import com.gregmking.refrain.library.db.LibraryStats
 import com.gregmking.refrain.library.scan.ScanState
@@ -26,20 +25,15 @@ class SettingsViewModel @Inject constructor(
     private val library: LibraryRepository,
     private val settings: SettingsRepository,
     private val playback: PlayerConnection,
-    private val backup: Backup,
+    private val backup: BackupCoordinator,
 ) : ViewModel() {
-    /** Saves the backup to [uri]; [then] gets what it holds, or null on failure. */
-    fun backUp(uri: Uri, then: (BackupContents?) -> Unit) = viewModelScope.launch { then(backup.export(uri)) }
+    val backupActivity: StateFlow<BackupActivity?> = backup.activity
 
-    /**
-     * Restores the backup in [uri], switching folders as the file had them (which rescans);
-     * [then] gets what was added, or null if it isn't a backup file.
-     */
-    fun restore(uri: Uri, then: (RestoreResult?) -> Unit) = viewModelScope.launch {
-        val result = backup.import(uri)
-        result?.folderChanges?.forEach { library.setFolderEnabled(it.path, it.enabled) }
-        then(result)
-    }
+    /** Saves the backup to [uri] on the application scope; ignored while another backup/restore runs. */
+    fun backUp(uri: Uri) = backup.backUp(uri)
+
+    /** Restores the backup in [uri] on the application scope, applying folder changes. */
+    fun restore(uri: Uri) = backup.restore(uri)
 
     val folders: StateFlow<List<FolderEntity>?> = library.folders.state(null)
     val lastSyncedAt: StateFlow<Long?> = library.lastSyncedAt.state(null)

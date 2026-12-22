@@ -77,6 +77,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -107,6 +108,7 @@ import com.gregmking.refrain.core.ui.FitText
 import com.gregmking.refrain.core.ui.LocalLikedIds
 import com.gregmking.refrain.core.ui.LocalNowPlaying
 import com.gregmking.refrain.core.ui.RefrainSnackbarHost
+import com.gregmking.refrain.core.ui.formatNumber
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.LocalAddToPlaylist
 import com.gregmking.refrain.feature.actions.LocalMediaActions
@@ -146,6 +148,8 @@ import com.gregmking.refrain.feature.settings.LicensesScreen
 import com.gregmking.refrain.feature.settings.SettingsScreen
 import com.gregmking.refrain.feature.stats.RecapScreen
 import com.gregmking.refrain.feature.stats.StatsScreen
+import com.gregmking.refrain.library.BackupCoordinator
+import com.gregmking.refrain.library.BackupOutcome
 import com.gregmking.refrain.library.LibraryRepository
 import com.gregmking.refrain.library.SmartList
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -157,7 +161,10 @@ import kotlin.math.roundToInt
 
 /** What the app frame needs before any screen: whether the library is set up and readable. */
 @HiltViewModel
-class ShellViewModel @Inject constructor(val library: LibraryRepository) : ViewModel()
+class ShellViewModel @Inject constructor(
+    val library: LibraryRepository,
+    val backup: BackupCoordinator,
+) : ViewModel()
 
 /** In-app destination requested by a launcher shortcut. */
 enum class AppShortcutTarget { Liked, Search }
@@ -191,7 +198,7 @@ fun AppShell(
             transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
             label = "first-run-gate",
         ) { ok ->
-            if (ok) LibraryShell(openNowPlaying, shortcut) else OnboardingFlow(granted)
+            if (ok) LibraryShell(openNowPlaying, shortcut, shell.backup) else OnboardingFlow(granted)
         }
     }
 }
@@ -202,7 +209,7 @@ fun AppShell(
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTarget>?) {
+private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTarget>?, backup: BackupCoordinator) {
     val backStack = rememberNavBackStack(ArtistsRoute)
     val current = backStack.lastOrNull()
     // The newest tab root in the stack is the selected tab.
@@ -355,6 +362,41 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     // Long-press actions: one sheet for the whole app, opened from any song, album or artist.
     var actionTarget by remember { mutableStateOf<ActionTarget?>(null) }
     val snackbars = remember { SnackbarHostState() }
+    val resources = LocalResources.current
+    LaunchedEffect(backup) {
+        // "120 likes · 4 playlists · 3,402 listens", leaving out what there's none of.
+        fun parts(likes: Int, playlists: Int, plays: Int) = listOf(
+            R.plurals.backup_likes to likes, R.plurals.backup_playlists to playlists, R.plurals.backup_listens to plays,
+        ).filter { it.second > 0 }.joinToString(" · ") { (id, n) -> resources.getQuantityString(id, n, formatNumber(n)) }
+        backup.outcomes.collect { outcome ->
+            val text = when (outcome) {
+                is BackupOutcome.BackedUp -> {
+                    val b = outcome.contents
+                    val what = b?.let { parts(it.likes.size, it.playlists.size, it.plays.size) }
+                    when {
+                        b == null -> resources.getString(R.string.back_up_failed)
+                        what.isNullOrEmpty() -> resources.getString(R.string.backed_up_settings)
+                        else -> resources.getString(R.string.backed_up, what)
+                    }
+                }
+                is BackupOutcome.Restored -> {
+                    val r = outcome.result
+                    val what = r?.let { parts(it.likes, it.playlists, it.plays) }
+                    if (r != null && (!what.isNullOrEmpty() || r.settings)) haptics.confirm()
+                    when {
+                        r == null -> resources.getString(R.string.restore_failed)
+                        !what.isNullOrEmpty() -> resources.getString(R.string.restored, what)
+                        r.settings -> resources.getString(R.string.restored_settings_only)
+                        else -> resources.getString(R.string.restore_nothing_new)
+                    }
+                }
+            }
+            scope.launch {
+                snackbars.currentSnackbarData?.dismiss()
+                snackbars.showSnackbar(text)
+            }
+        }
+    }
     val playingNext = stringResource(R.string.playing_next)
     val addedToQueue = stringResource(R.string.added_to_queue)
     val removedFromLiked = stringResource(R.string.removed_from_liked)

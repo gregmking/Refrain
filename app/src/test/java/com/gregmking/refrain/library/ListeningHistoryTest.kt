@@ -57,4 +57,13 @@ class ListeningHistoryTest {
         // Importing the same file again adds nothing.
         assertEquals(0, history.add(listOf(entry(2, "Lanternlight", "music/a.flac"))))
     }
+
+    @Test fun distinctAbsentPathsWithSameTags_getDistinctNegativeIds() {
+        val match = SongMatcher(emptyList())
+        val first = match("music/album/01.flac", "Untitled", "Juniper Vale", "Paper Lanterns")
+        val second = match("music/album/02.flac", "Untitled", "Juniper Vale", "Paper Lanterns")
+        assertTrue(first < 0 && second < 0)
+        assertTrue(first != second)
+        assertEquals(first, match("MUSIC/ALBUM/01.FLAC", "Untitled", "Juniper Vale", "Paper Lanterns"))
+    }
 }

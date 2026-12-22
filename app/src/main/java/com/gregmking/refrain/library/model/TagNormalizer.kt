@@ -1,6 +1,7 @@
 package com.gregmking.refrain.library.model
 
 import java.text.Normalizer
+import java.util.Locale
 
 /**
  * Pure functions that turn raw, messy tag values into clean, sortable library data.
@@ -71,7 +72,7 @@ object TagNormalizer {
         val noSymbols = trimmed.replace(leadingSymbols, "").ifBlank { trimmed }
         val noArticle = noSymbols.replace(leadingArticle, "").ifBlank { noSymbols }
         val decomposed = Normalizer.normalize(noArticle, Normalizer.Form.NFD)
-        val key = decomposed.replace(Regex("\\p{M}+"), "").lowercase()
+        val key = decomposed.replace(Regex("\\p{M}+"), "").lowercase(Locale.ROOT)
         // Numbers and all-symbol names ("*#..") go in the "#" section after Z, like Google's and Apple's apps.
         return if (key.firstOrNull()?.isLetter() == true) key else AFTER_LETTERS + key
     }
@@ -91,7 +92,7 @@ object TagNormalizer {
      * The search index stores names this way and queries are folded the same.
      */
     fun searchKey(text: String): String =
-        Normalizer.normalize(text, Normalizer.Form.NFD).replace(combiningMarks, "").lowercase(java.util.Locale.ROOT)
+        Normalizer.normalize(text, Normalizer.Form.NFD).replace(combiningMarks, "").lowercase(Locale.ROOT)
 
     /**
      * A search query's words, each folded by [searchKey]: "Dark Sid" -> ["dark", "sid"]. Marks
