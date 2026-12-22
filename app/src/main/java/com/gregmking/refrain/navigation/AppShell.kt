@@ -240,8 +240,9 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     fun selectTab(tab: Tab) {
         forgetSearch()
         if (backStack.lastOrNull() == tab.route) return
-        // A tab left behind starts from its top next time. Artists stays underneath, as it was.
-        Tab.entries.forEach { if (it != tab && it != Tab.Artists) tabScroll.getValue(it).reset() }
+        // A tab opened afresh starts from its top; one still in the stack stays as it was, as
+        // Artists, under them all, always does.
+        Tab.entries.forEach { if (it != Tab.Artists && (it != tab || it.route !in backStack)) tabScroll.getValue(it).reset() }
         backStack.clear()
         backStack.addAll(tabStack(tab))
     }
@@ -254,12 +255,24 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     // Opening the app while music plays goes straight to Now Playing, already open on the first
     // frame. Once per launch: rotating or coming back from the background keeps what you had.
     var launchChecked by rememberSaveable { mutableStateOf(false) }
+    // Long-press actions: one sheet for the whole app, opened from any song, album or artist, and
+    // the sheets its actions open.
+    var actionTarget by remember { mutableStateOf<ActionTarget?>(null) }
+    var songInfoId by remember { mutableStateOf<Long?>(null) }
+    var addTarget by remember { mutableStateOf<ActionTarget?>(null) }
+    // Sheets have windows of their own, which would stay over whatever a shortcut or widget opens.
+    fun closeSheets() {
+        actionTarget = null
+        songInfoId = null
+        addTarget = null
+    }
     // A file opened from another app, widget tap, or Shuffle all shortcut: show Now Playing.
     LaunchedEffect(openNowPlaying) {
         if (openNowPlaying > 0) {
             launchChecked = true
             nowPlaying = true
-            // Search has a window of its own, over Now Playing.
+            closeSheets()
+            // Search has a window of its own too.
             forgetSearch()
             if (searchOpen()) searchState.animateToCollapsed()
         }
@@ -269,6 +282,7 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
         val target = shortcut?.second ?: return@LaunchedEffect
         launchChecked = true
         nowPlaying = false
+        closeSheets()
         when (target) {
             AppShortcutTarget.Liked -> {
                 selectTab(Tab.Playlists)
@@ -372,16 +386,18 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
             searchState.animateToExpanded()
         }
     }
-    // Leaving search (rather than opening a page from it) starts the next one afresh.
+    // Leaving search (rather than opening a page from it) starts the next one afresh. Opening it
+    // drops an earlier one still waiting to reopen, which leaving this one mustn't bring back.
     LaunchedEffect(searchState) {
-        snapshotFlow { searchState.currentValue }.collect { if (it == SearchBarValue.Collapsed && searchDepth == 0) searchVm.field.clearText() }
+        snapshotFlow { searchState.currentValue }.collect {
+            if (it == SearchBarValue.Expanded) searchDepth = 0
+            else if (searchDepth == 0) searchVm.field.clearText()
+        }
     }
     // Never the last page: a second tap on a back arrow, landing before the first has finished,
     // would otherwise empty the stack, which navigation can't show.
     fun pop() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
 
-    // Long-press actions: one sheet for the whole app, opened from any song, album or artist.
-    var actionTarget by remember { mutableStateOf<ActionTarget?>(null) }
     val snackbars = remember { SnackbarHostState() }
     val resources by rememberUpdatedState(LocalResources.current)
     LaunchedEffect(backup) {
@@ -426,8 +442,6 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     val undo = stringResource(R.string.undo)
     val songTools: SongToolsViewModel = hiltViewModel()
     val context = LocalContext.current
-    var songInfoId by remember { mutableStateOf<Long?>(null) }
-    var addTarget by remember { mutableStateOf<ActionTarget?>(null) }
     val playlistsVm: PlaylistsViewModel = hiltViewModel()
     val deleteSong = rememberSongDelete(
         onDeleted = { id ->
