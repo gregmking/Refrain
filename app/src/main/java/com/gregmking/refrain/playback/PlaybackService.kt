@@ -160,7 +160,9 @@ class PlaybackService : MediaLibraryService() {
 
         val open = PendingIntent.getActivity(
             this, 0,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            Intent(this, MainActivity::class.java)
+                .setAction(MainActivity.ACTION_OPEN_NOW_PLAYING)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         session = MediaLibrarySession.Builder(this, player, Callback())
@@ -639,6 +641,12 @@ class PlaybackService : MediaLibraryService() {
             updateWidget()
             measureUpcoming()
         }
+
+        override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+            // While paused nothing else saves it, and the app can be closed before Play is pressed.
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) save()
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) unplayableInARow = 0 else save()
             whilePlaying(isPlaying)

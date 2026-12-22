@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** From [OpenFileActivity]: play the file in the intent's data. */
         const val ACTION_OPEN_FILE = "com.gregmking.refrain.OPEN_FILE"
-        /** From [com.gregmking.refrain.playback.widget.RefrainWidget]: open straight to Now Playing. */
+        /** From the widget and the system's media controls: open straight to Now Playing. */
         const val ACTION_OPEN_NOW_PLAYING = "com.gregmking.refrain.OPEN_NOW_PLAYING"
         /** Launcher shortcuts (see [AppShortcuts]). */
         const val ACTION_SHUFFLE_ALL = "com.gregmking.refrain.SHUFFLE_ALL"
