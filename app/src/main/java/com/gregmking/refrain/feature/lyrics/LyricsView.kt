@@ -78,6 +78,7 @@ fun LyricsView(
     when (state) {
         LyricsState.Loading -> Message(modifier, loading = true)
         LyricsState.NotFound -> Message(modifier, R.string.lyrics_not_found, R.string.lyrics_not_found_detail)
+        LyricsState.Untagged -> Message(modifier, R.string.lyrics_not_found, R.string.lyrics_untagged_detail)
         LyricsState.LookupOff -> Message(modifier, R.string.lyrics_lookup_off, R.string.lyrics_lookup_off_detail)
         LyricsState.Offline -> Message(modifier, R.string.lyrics_offline, R.string.lyrics_offline_detail, onRetry)
         LyricsState.Failed -> Message(modifier, R.string.lyrics_failed, R.string.lyrics_failed_detail, onRetry)

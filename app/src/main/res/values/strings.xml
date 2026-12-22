@@ -271,6 +271,7 @@
     <string name="lyrics_not_found">No lyrics for this song</string>
     <!-- LRCLIB is the name of an online lyrics service; keep it as is. -->
     <string name="lyrics_not_found_detail">LRCLIB doesn\'t have them yet.</string>
+    <string name="lyrics_untagged_detail">Looking them up online needs an artist and a title in the song\'s tags.</string>
     <string name="lyrics_lookup_off">No lyrics in this file</string>
     <string name="lyrics_lookup_off_detail">Online lyrics are off in Settings.</string>
     <string name="lyrics_offline">No internet connection</string>

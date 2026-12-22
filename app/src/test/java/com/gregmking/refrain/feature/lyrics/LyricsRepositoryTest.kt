@@ -3,7 +3,13 @@ package com.gregmking.refrain.feature.lyrics
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.gregmking.refrain.library.model.TagNormalizer
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -15,6 +21,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.URL
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -87,8 +97,36 @@ class LyricsRepositoryTest {
             album = null,
             durationMs = 90_000L,
         )
-        assertEquals(LyricsResult.NotFound, repo.load(req, lookUpOnline = true))
+        assertEquals(LyricsResult.Untagged, repo.load(req, lookUpOnline = true))
         assertEquals(LyricsResult.LookupOff, repo.load(req, lookUpOnline = false))
         assertTrue(cacheDir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun cancellingALookupFreesTheCallerAndClosesTheSocket() = runBlocking<Unit> {
+        // A server that takes the request and never answers.
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
+            val asked = CompletableDeferred<Unit>()
+            val closed = async(Dispatchers.IO) {
+                server.accept().use { socket ->
+                    val input = socket.getInputStream()
+                    input.read()
+                    asked.complete(Unit)
+                    // Ends, or fails, only once the other side has closed.
+                    runCatching { while (input.read() >= 0) Unit }
+                }
+            }
+            val url = URL("http://${server.inetAddress.hostAddress}:${server.localPort}/")
+            val lookup = launch {
+                (url.openConnection() as HttpURLConnection).request {
+                    readTimeout = 60_000
+                    responseCode
+                }
+            }
+            withTimeout(10_000) {
+                asked.await()
+                lookup.cancelAndJoin()
+                closed.await()
+            }
+        }
     }
 }

@@ -21,12 +21,10 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.job
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -57,6 +55,8 @@ data class LyricsRequest(
 sealed interface LyricsResult {
     data class Found(val lyrics: Lyrics) : LyricsResult
     data object NotFound : LyricsResult
+    /** Nothing in the file, and too few tags to look it up by, so nothing was sent. */
+    data object Untagged : LyricsResult
     /** Nothing in the file, and online lookups are turned off in Settings. */
     data object LookupOff : LyricsResult
     data object Offline : LyricsResult
@@ -67,7 +67,7 @@ sealed interface LyricsResult {
  * Lyrics, best first: synced lyrics embedded in the song file; then LRCLIB (lrclib.net, free,
  * no account), whose answers, including "none", are cached on the phone so each song is looked
  * up once; then plain lyrics from the song file. Only artist, title, album and length are ever sent,
- * and nothing at all while online lookups are off in Settings.
+ * and nothing at all for a song with no artist or title, or while online lookups are off in Settings.
  */
 @Singleton
 class LyricsRepository @Inject constructor(
@@ -101,7 +101,7 @@ class LyricsRepository @Inject constructor(
         if (embedded is Lyrics.Synced) return@withContext LyricsResult.Found(embedded)
         if (!canLookUpOnline(song)) {
             return@withContext embedded?.let { LyricsResult.Found(it) }
-                ?: if (lookUpOnline) LyricsResult.NotFound else LyricsResult.LookupOff
+                ?: if (lookUpOnline) LyricsResult.Untagged else LyricsResult.LookupOff
         }
 
         val cacheFile = File(dir, "${key(song)}.json")
@@ -207,38 +207,22 @@ class LyricsRepository @Inject constructor(
 
     /** The body of a 200 response, null for 404; anything else is an [IOException]. */
     private suspend fun get(path: String): String? {
-        currentCoroutineContext().ensureActive()
         val connection = URL("https://lrclib.net$path").openConnection() as HttpURLConnection
-        val onCancel = currentCoroutineContext().job.invokeOnCompletion { cause ->
-            // Disconnect off the caller's thread (usually Main) so cancelling an in-flight lookup
-            // unblocks the socket immediately without touching networking on Main.
-            if (cause != null) {
-                Dispatchers.IO.dispatch(EmptyCoroutineContext) { runCatching { connection.disconnect() } }
-            }
-        }
-        try {
-            connection.connectTimeout = 8_000
-            connection.readTimeout = 12_000
-            connection.setRequestProperty("User-Agent", userAgent)
-            connection.setRequestProperty("Accept", "application/json")
-            val body = when (val code = connection.responseCode) {
-                HttpURLConnection.HTTP_OK -> connection.inputStream.use { stream ->
+        return connection.request {
+            connectTimeout = 8_000
+            readTimeout = 12_000
+            setRequestProperty("User-Agent", userAgent)
+            setRequestProperty("Accept", "application/json")
+            when (val code = responseCode) {
+                HttpURLConnection.HTTP_OK -> inputStream.use { body ->
                     // Lyrics are a few KB; anything past the cap isn't a real answer.
-                    val bytes = stream.readNBytes(MAX_RESPONSE_BYTES + 1)
+                    val bytes = body.readNBytes(MAX_RESPONSE_BYTES + 1)
                     if (bytes.size > MAX_RESPONSE_BYTES) throw IOException("LRCLIB answer too large")
                     String(bytes, Charsets.UTF_8)
                 }
                 HttpURLConnection.HTTP_NOT_FOUND -> null
                 else -> throw IOException("LRCLIB answered $code")
             }
-            currentCoroutineContext().ensureActive()
-            return body
-        } catch (e: IOException) {
-            currentCoroutineContext().ensureActive()
-            throw e
-        } finally {
-            onCancel.dispose()
-            connection.disconnect()
         }
     }
 
@@ -323,6 +307,26 @@ class LyricsRepository @Inject constructor(
             val pick = candidates.firstOrNull { !it.isNull("syncedLyrics") && it.optString("syncedLyrics").isNotBlank() }
                 ?: candidates.firstOrNull()
             return pick?.let(::entry) ?: Entry(null, null, false)
+        }
+    }
+}
+
+/**
+ * Runs the blocking [exchange] on an I/O thread and disconnects after it. Cancelling frees the
+ * caller at once and closes the socket, instead of waiting for the server or a timeout: a job's
+ * completion handler can't do that, as the job isn't complete until the blocked read returns.
+ */
+internal suspend fun <T> HttpURLConnection.request(exchange: HttpURLConnection.() -> T): T {
+    val connection = this
+    return suspendCancellableCoroutine { waiting ->
+        // Off the cancelling thread, usually Main, where networking isn't allowed.
+        waiting.invokeOnCancellation {
+            Dispatchers.IO.dispatch(EmptyCoroutineContext) { runCatching { connection.disconnect() } }
+        }
+        Dispatchers.IO.dispatch(EmptyCoroutineContext) {
+            if (waiting.isActive) {
+                waiting.resumeWith(runCatching { try { connection.exchange() } finally { connection.disconnect() } })
+            }
         }
     }
 }
