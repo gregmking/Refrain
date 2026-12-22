@@ -62,4 +62,13 @@ class ListeningStatsTest {
         assertEquals(LocalDateTime.of(2026, 1, 1, 0, 0).atZone(zone).toInstant().toEpochMilli(), r.from)
         assertEquals(LocalDateTime.of(2027, 1, 1, 0, 0).atZone(zone).toInstant().toEpochMilli(), r.to)
     }
+
+    @Test fun playedMinutesRoundsAndNeverShowsZeroOnceTimeIsRecorded() {
+        assertEquals(0L, playedMinutes(0))
+        assertEquals(1L, playedMinutes(15_000))
+        assertEquals(1L, playedMinutes(30_000))
+        assertEquals(1L, playedMinutes(59_999))
+        assertEquals(1L, playedMinutes(89_999))
+        assertEquals(2L, playedMinutes(90_000))
+    }
 }

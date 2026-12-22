@@ -3,21 +3,21 @@ package com.gregmking.refrain.feature.stats
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.ZoneOffset
 
 class RecapYearsTest {
-    private val zone = ZoneOffset.UTC
-    private fun ms(y: Int, m: Int, d: Int) = LocalDateTime.of(y, m, d, 12, 0).toInstant(zone).toEpochMilli()
-
     @Test fun theCurrentYearHasARecapOnlyFromDecember() {
-        assertEquals(listOf(2026, 2025), recapYears(ms(2025, 6, 1), LocalDate.of(2026, 12, 1), zone))
-        assertEquals(listOf(2025), recapYears(ms(2025, 6, 1), LocalDate.of(2026, 11, 30), zone))
+        assertEquals(listOf(2026, 2025), recapYears(listOf(2025, 2026), LocalDate.of(2026, 12, 1)))
+        assertEquals(listOf(2025), recapYears(listOf(2025, 2026), LocalDate.of(2026, 11, 30)))
     }
 
     @Test fun noListensNoRecaps() {
-        assertEquals(emptyList<Int>(), recapYears(null, LocalDate.of(2026, 12, 18), zone))
+        assertEquals(emptyList<Int>(), recapYears(emptyList(), LocalDate.of(2026, 12, 18)))
         // Listening started this year, before December: nothing yet.
-        assertEquals(emptyList<Int>(), recapYears(ms(2026, 3, 1), LocalDate.of(2026, 6, 1), zone))
+        assertEquals(emptyList<Int>(), recapYears(listOf(2026), LocalDate.of(2026, 6, 1)))
+    }
+
+    @Test fun omitsGapYearsWithNoPlays() {
+        assertEquals(listOf(2026, 2023), recapYears(listOf(2023, 2026), LocalDate.of(2026, 12, 15)))
+        assertEquals(listOf(2023), recapYears(listOf(2023, 2026), LocalDate.of(2026, 11, 30)))
     }
 }

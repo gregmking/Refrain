@@ -94,7 +94,12 @@ fun GenreScreen(
             PageHeader(
                 tile = { PlaylistArt(covers[songs.firstOrNull()?.albumId], 160.dp) },
                 title = genre?.name.orEmpty(),
-                subtitle = genre?.let { listOf(count(R.plurals.song_count, songs.size), runningTime(songs.sumOf { it.durationMs })).joinToString(" · ") },
+                subtitle = genre?.let {
+                    listOfNotNull(
+                        count(R.plurals.song_count, songs.size),
+                        songs.takeIf { it.isNotEmpty() }?.let { runningTime(it.sumOf { s -> s.durationMs }) },
+                    ).joinToString(" · ")
+                },
                 onPlay = vm::play.takeIf { songs.isNotEmpty() },
                 onShuffle = vm::shuffle,
                 empty = if (found != null && genre == null) stringResource(R.string.genre_gone) else null,
@@ -130,7 +135,7 @@ fun FolderScreen(
                     listOfNotNull(
                         if (folders.isNotEmpty()) count(R.plurals.folder_count, folders.size) else null,
                         count(R.plurals.song_count, total),
-                        runningTime(page?.durationMs ?: 0),
+                        if (total > 0) runningTime(page?.durationMs ?: 0) else null,
                     ).joinToString(" · ")
                 },
                 onPlay = vm::play.takeIf { total > 0 },

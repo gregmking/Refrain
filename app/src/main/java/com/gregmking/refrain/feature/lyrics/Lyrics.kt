@@ -27,10 +27,10 @@ object Lrc {
     /** The synced lines, sorted by time, or null if [text] has no timestamps at all. */
     fun parse(text: String): List<LyricLine>? {
         var offset = 0L
-        val lines = mutableListOf<LyricLine>()
+        val rawLines = mutableListOf<LyricLine>()
         for (raw in text.lineSequence()) {
-            // trim() leaves a byte-order mark, which would hide the first line's timestamp.
-            val line = raw.trim().removePrefix("\uFEFF")
+            // trim() leaves a byte-order mark, which could sit before leading spaces and hide the tag.
+            val line = raw.trim().removePrefix("\uFEFF").trim()
             offsetTag.find(line)?.let { m ->
                 offset = m.groupValues[1].toLongOrNull()?.coerceIn(-MAX_OFFSET_MS, MAX_OFFSET_MS) ?: 0L
                 continue
@@ -52,16 +52,20 @@ object Lrc {
             }
             if (times.isEmpty()) continue
             val words = rest.replace(wordStamp, "").replace(repeatedSpaces, " ").trim()
-            // A positive offset means the lyrics come earlier, per the LRC convention.
-            times.forEach { lines += LyricLine((it - offset).coerceAtLeast(0), words) }
+            times.forEach { rawLines += LyricLine(it, words) }
         }
-        return lines.sortedBy { it.timeMs }.takeIf { it.isNotEmpty() }
+        if (rawLines.isEmpty()) return null
+        // A positive offset means the lyrics come earlier, per the LRC convention; applied after
+        // scanning the whole file so an [offset:...] tag placed after lyric lines still takes effect.
+        return rawLines
+            .map { LyricLine((it.timeMs - offset).coerceAtLeast(0), it.text) }
+            .sortedBy { it.timeMs }
     }
 
     /** Lyrics from any text: synced if it has timestamps, else its non-blank lines. */
     fun lyricsOf(text: String): Lyrics? {
         parse(text)?.let { return Lyrics.Synced(it) }
-        val lines = text.lines().map { it.trim() }.dropWhile { it.isEmpty() }.dropLastWhile { it.isEmpty() }
+        val lines = text.trimStart().removePrefix("\uFEFF").lines().map { it.trim() }.dropWhile { it.isEmpty() }.dropLastWhile { it.isEmpty() }
         return if (lines.isEmpty()) null else Lyrics.Plain(lines)
     }
 

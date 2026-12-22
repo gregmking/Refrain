@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +58,7 @@ import com.gregmking.refrain.R
 import com.gregmking.refrain.core.haptics.rememberHaptics
 import com.gregmking.refrain.core.motion.Motion
 import com.gregmking.refrain.core.ui.AppIcons
+import kotlinx.coroutines.launch
 
 /**
  * Lyrics in the cover's place on Now Playing. Synced lyrics follow the song: the line being sung
@@ -98,6 +100,7 @@ private fun SyncedLyrics(
     // Start already positioned on the current line so opening mid-song never jumps from line 0.
     val list = remember(lines) { LazyListState(firstVisibleItemIndex = Lrc.activeIndex(lines, positionMs() + LEAD_MS).coerceAtLeast(0)) }
     val haptics = rememberHaptics()
+    val scope = rememberCoroutineScope()
     val active by remember(lines) { derivedStateOf { Lrc.activeIndex(lines, positionMs() + LEAD_MS) } }
     val dragged by list.interactionSource.collectIsDraggedAsState()
     var touchedAt by remember { mutableLongStateOf(0L) }
@@ -112,7 +115,8 @@ private fun SyncedLyrics(
         val target = active.coerceAtLeast(0)
         when {
             !placed -> { placed = true }
-            SystemClock.uptimeMillis() - touchedAt > HAND_SCROLL_PAUSE_MS -> list.animateScrollToItem(target)
+            touchedAt != Long.MAX_VALUE && (touchedAt == 0L || SystemClock.uptimeMillis() - touchedAt > HAND_SCROLL_PAUSE_MS) ->
+                list.animateScrollToItem(target)
         }
     }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -149,7 +153,12 @@ private fun SyncedLyrics(
                             transformOrigin = TransformOrigin(if (rtl) 1f else 0f, 0.5f)
                         }
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { haptics.press(); onSeek(line.timeMs) }
+                        .clickable {
+                            touchedAt = 0L
+                            haptics.press()
+                            onSeek(line.timeMs)
+                            if (i == active) scope.launch { list.animateScrollToItem(i) }
+                        }
                         .padding(vertical = 8.dp),
                 )
             }

@@ -64,6 +64,7 @@ import com.gregmking.refrain.library.Covers
 import com.gregmking.refrain.library.ListenPatterns
 import com.gregmking.refrain.library.ListeningSummary
 import com.gregmking.refrain.library.StatsPeriod
+import com.gregmking.refrain.library.playedMinutes
 import com.gregmking.refrain.library.db.TopSong
 import java.io.File
 import java.time.format.DateTimeFormatter
@@ -203,7 +204,7 @@ internal fun StatsContent(
         }
         if (s.topAlbums.isNotEmpty()) {
             item(key = "albums-title", contentType = "title") { StatsSectionTitle(stringResource(R.string.top_albums)) }
-            itemsIndexed(s.topAlbums, key = { _, a -> "album-${a.title}-${a.artist}" }, contentType = { _, _ -> "row" }) { i, a ->
+            itemsIndexed(s.topAlbums, key = { i, a -> "album-$i-${a.albumId}" }, contentType = { _, _ -> "row" }) { i, a ->
                 MediaRow(
                     title = a.title,
                     subtitle = listOfNotNull(a.artist, count(R.plurals.play_count, a.plays)).joinToString(" · "),
@@ -236,7 +237,7 @@ private fun Hero(s: ListeningSummary, showNewArtists: Boolean) {
                 Text(stringResource(R.string.stats_empty), style = MaterialTheme.typography.bodyLarge)
                 return@Column
             }
-            val minutes = (s.totals.ms / 60_000).toInt()
+            val minutes = playedMinutes(s.totals.ms).toInt()
             Text(
                 formatNumber(minutes),
                 style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),

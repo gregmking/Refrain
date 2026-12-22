@@ -2,6 +2,7 @@ package com.gregmking.refrain.library
 
 import com.gregmking.refrain.library.db.ListenTime
 import com.gregmking.refrain.library.db.ListenTotals
+import com.gregmking.refrain.library.db.PlayStamp
 import com.gregmking.refrain.library.db.RefrainDatabase
 import com.gregmking.refrain.library.db.TopAlbum
 import com.gregmking.refrain.library.db.TopArtist
@@ -113,16 +114,31 @@ data class ListenPatterns(
     }
 }
 
+/**
+ * Whole minutes of listening for [ms], rounded to the nearest minute and never 0 once any time
+ * has been recorded (so a 30–59 second listen doesn't show "0 minutes").
+ */
+fun playedMinutes(ms: Long): Long = if (ms <= 0) 0L else ((ms + 30_000) / 60_000).coerceAtLeast(1L)
+
 /** Reads listening stats from the play history; see StatsDao. */
 @Singleton
 class ListeningStats @Inject constructor(db: RefrainDatabase) {
     private val dao = db.stats()
 
-    /** Emits again whenever a listen is added. */
-    val changes: Flow<Int> = dao.observeCount().distinctUntilChanged()
+    /** Emits again whenever a listen is added or an in-progress listen's played time grows. */
+    val changes: Flow<PlayStamp> = dao.observeStamp().distinctUntilChanged()
 
-    /** When the first listen was, or null with none: which years have a recap. */
-    val firstPlay: Flow<Long?> = dao.observeFirstPlay().distinctUntilChanged()
+    /** Distinct calendar years in [zone] that contain at least one listen, newest first. */
+    suspend fun playYears(zone: ZoneId): List<Int> {
+        val candidates = dao.utcPlayYears()
+            .flatMap { listOf(it - 1, it, it + 1) }
+            .distinct()
+            .sortedDescending()
+        return candidates.filter { year ->
+            val range = StatsRange.year(year, zone)
+            dao.hasPlay(range.from, range.to)
+        }
+    }
 
     suspend fun summary(range: StatsRange, zone: ZoneId, top: Int = TOP): ListeningSummary = ListeningSummary(
         totals = dao.totals(range.from, range.to),
@@ -133,8 +149,8 @@ class ListeningStats @Inject constructor(db: RefrainDatabase) {
         newArtists = dao.newArtists(range.from, range.to),
     )
 
-    /** Whole minutes played in [range]. */
-    suspend fun minutes(range: StatsRange): Long = dao.totals(range.from, range.to).ms / 60_000
+    /** Whole minutes played in [range], never 0 once any listening time has been recorded. */
+    suspend fun minutes(range: StatsRange): Long = playedMinutes(dao.totals(range.from, range.to).ms)
 
     private companion object {
         const val TOP = 5

@@ -64,4 +64,17 @@ class LrcTest {
         val line = Lrc.parse("[00:01.00]<00:01.00> Hello <00:01.50> world")!!.single()
         assertEquals("Hello world", line.text)
     }
+
+    @Test fun readsLineBehindBomAndLeadingSpaces() {
+        val lines = Lrc.parse("\uFEFF  [00:05.00]first\n[00:08.00]second")!!
+        assertEquals(listOf(5_000L, 8_000L), lines.map { it.timeMs })
+        assertEquals(listOf("first", "second"), lines.map { it.text })
+        val plain = Lrc.lyricsOf("\uFEFF  just words") as Lyrics.Plain
+        assertEquals(listOf("just words"), plain.lines)
+    }
+
+    @Test fun appliesOffsetDeclaredAfterLyricLines() {
+        val lines = Lrc.parse("[00:05.00]first\n[00:10.00]second\n[offset:+500]")!!
+        assertEquals(listOf(4_500L, 9_500L), lines.map { it.timeMs })
+    }
 }

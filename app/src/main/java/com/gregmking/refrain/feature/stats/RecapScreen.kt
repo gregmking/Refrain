@@ -7,6 +7,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -35,7 +36,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -51,8 +54,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,10 +98,13 @@ import com.gregmking.refrain.core.ui.formatNumber
 import com.gregmking.refrain.library.Covers
 import com.gregmking.refrain.library.ListeningSummary
 import com.gregmking.refrain.library.db.TopSong
+import com.gregmking.refrain.library.playedMinutes
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 
 /** The cards of a recap, in order; a card with nothing to show is left out. */
 private enum class RecapCard { Intro, Minutes, TopArtist, TopArtists, TopSong, TopSongs, TopAlbum, Clock, Months, Summary }
@@ -500,7 +508,12 @@ private fun SummaryCard(year: Int, s: ListeningSummary) {
     val scope = rememberCoroutineScope()
     val layer = rememberGraphicsLayer()
     val title = stringResource(R.string.recap_share_title, year)
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    var sharing by remember { mutableStateOf(false) }
+    Column(
+        Modifier.verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
         Surface(
             color = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -531,7 +544,18 @@ private fun SummaryCard(year: Int, s: ListeningSummary) {
             }
         }
         FilledTonalButton(
-            onClick = { scope.launch { shareImage(context, layer, "recap-$year.png", title) } },
+            onClick = {
+                if (sharing) return@FilledTonalButton
+                sharing = true
+                scope.launch {
+                    try {
+                        shareImage(context, layer, "recap-$year.png", title)
+                    } finally {
+                        sharing = false
+                    }
+                }
+            },
+            enabled = !sharing,
             shapes = ButtonDefaults.shapes(),
         ) {
             Icon(painterResource(AppIcons.Share), contentDescription = null, modifier = Modifier.size(20.dp))
@@ -568,23 +592,44 @@ private fun BigName(text: String) {
     )
 }
 
-private fun minutes(ms: Long): Int = (ms / 60_000).toInt()
+private fun minutes(ms: Long): Int = playedMinutes(ms).toInt()
+
+private const val RECAP_TAG = "Recap"
 
 /** Saves what [layer] last drew as a PNG in the shared cache folder and opens the share sheet with it. */
 private suspend fun shareImage(context: Context, layer: GraphicsLayer, name: String, title: String) {
-    val bitmap = layer.toImageBitmap().asAndroidBitmap()
-    val file = withContext(Dispatchers.IO) {
-        File(context.cacheDir, "shared").apply { mkdirs() }.resolve(name).also { f ->
-            f.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    try {
+        val bitmap = layer.toImageBitmap().asAndroidBitmap()
+        val file = withContext(Dispatchers.IO) {
+            val dir = File(context.cacheDir, "shared").apply { mkdirs() }
+            val target = File(dir, name)
+            val temp = File.createTempFile("recap-", ".tmp", dir)
+            try {
+                temp.outputStream().use {
+                    if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) {
+                        throw IOException("Couldn't encode recap PNG")
+                    }
+                }
+                if (!temp.renameTo(target)) {
+                    temp.copyTo(target, overwrite = true)
+                }
+            } finally {
+                temp.delete()
+            }
+            target
         }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("image/png")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // The clip lets the share sheet show the image as its preview.
+        send.clipData = ClipData.newUri(context.contentResolver, title, uri)
+        val chooser = Intent.createChooser(send, title).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try { context.startActivity(chooser) } catch (_: ActivityNotFoundException) {}
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(RECAP_TAG, "Couldn't share recap image", e)
     }
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-    val send = Intent(Intent.ACTION_SEND)
-        .setType("image/png")
-        .putExtra(Intent.EXTRA_STREAM, uri)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    // The clip lets the share sheet show the image as its preview.
-    send.clipData = ClipData.newUri(context.contentResolver, title, uri)
-    val chooser = Intent.createChooser(send, title).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    try { context.startActivity(chooser) } catch (_: ActivityNotFoundException) {}
 }

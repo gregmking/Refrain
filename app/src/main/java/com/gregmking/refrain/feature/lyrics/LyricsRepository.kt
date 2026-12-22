@@ -18,11 +18,15 @@ import androidx.media3.extractor.metadata.vorbis.VorbisComment
 import androidx.media3.inspector.MetadataRetriever
 import com.gregmking.refrain.library.model.TagNormalizer
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -33,8 +37,10 @@ import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
@@ -93,6 +99,10 @@ class LyricsRepository @Inject constructor(
     suspend fun load(song: LyricsRequest, lookUpOnline: Boolean): LyricsResult = withContext(Dispatchers.IO) {
         val embedded = song.uri?.let { embedded(it) }
         if (embedded is Lyrics.Synced) return@withContext LyricsResult.Found(embedded)
+        if (!canLookUpOnline(song)) {
+            return@withContext embedded?.let { LyricsResult.Found(it) }
+                ?: if (lookUpOnline) LyricsResult.NotFound else LyricsResult.LookupOff
+        }
 
         val cacheFile = File(dir, "${key(song)}.json")
         val cached = readCache(cacheFile)
@@ -102,6 +112,8 @@ class LyricsRepository @Inject constructor(
             !isOnline() -> return@withContext embedded?.let { LyricsResult.Found(it) } ?: LyricsResult.Offline
             else -> try {
                 fetch(song).also { writeCache(cacheFile, it); trimCacheOnce() }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) { // I/O, or an answer that isn't the JSON expected
                 Log.w(TAG, "LRCLIB lookup failed", e)
                 return@withContext embedded?.let { LyricsResult.Found(it) }
@@ -173,56 +185,59 @@ class LyricsRepository @Inject constructor(
 
     // --- LRCLIB ---
 
-    private data class Entry(val synced: String?, val plain: String?, val instrumental: Boolean)
+    internal data class Entry(val synced: String?, val plain: String?, val instrumental: Boolean)
 
-    private fun fetch(song: LyricsRequest): Entry {
+    private suspend fun fetch(song: LyricsRequest): Entry {
         val seconds = (song.durationMs / 1000.0).roundToLong()
-        // The library's stand-ins for missing tags would only mislead a match: leave them out.
-        val artist = song.artist.takeIf { it.isNotBlank() && it != TagNormalizer.UNKNOWN_ARTIST }
+        // Never send untagged files (missing/unknown artist or blank title) to LRCLIB.
+        val artist = cleanArtist(song.artist) ?: return Entry(null, null, false)
+        if (song.title.isBlank()) return Entry(null, null, false)
         val album = song.album?.takeIf { it.isNotBlank() && it != TagNormalizer.UNKNOWN_ALBUM }
-        if (artist != null) {
-            val exact = get(
-                "/api/get?track_name=${enc(song.title)}&artist_name=${enc(artist)}" +
-                    (album?.let { "&album_name=${enc(it)}" } ?: "") + "&duration=$seconds",
-            )
-            if (exact != null) return entry(JSONObject(exact))
-        }
+        val exact = get(
+            "/api/get?track_name=${enc(song.title)}&artist_name=${enc(artist)}" +
+                (album?.let { "&album_name=${enc(it)}" } ?: "") + "&duration=$seconds",
+        )
+        if (exact != null) return entry(JSONObject(exact))
         // No exact match (often a different album name): search, and accept only a song of the
         // same length, preferring synced lyrics.
-        val search = get("/api/search?track_name=${enc(song.title)}" + (artist?.let { "&artist_name=${enc(it)}" } ?: ""))
+        val search = get("/api/search?track_name=${enc(song.title)}&artist_name=${enc(artist)}")
             ?: return Entry(null, null, false)
-        val results = JSONArray(search)
-        val candidates = (0 until results.length()).map { results.getJSONObject(it) }
-            .filter { abs(it.optDouble("duration", -1000.0) - song.durationMs / 1000.0) <= 3 }
-        val pick = candidates.firstOrNull { !it.isNull("syncedLyrics") } ?: candidates.firstOrNull()
-        return pick?.let(::entry) ?: Entry(null, null, false)
+        return pickSearchResult(JSONArray(search), song.durationMs)
     }
 
-    private fun entry(json: JSONObject) = Entry(
-        synced = json.optString("syncedLyrics").takeIf { !json.isNull("syncedLyrics") && it.isNotBlank() },
-        plain = json.optString("plainLyrics").takeIf { !json.isNull("plainLyrics") && it.isNotBlank() },
-        instrumental = json.optBoolean("instrumental", false),
-    )
-
     /** The body of a 200 response, null for 404; anything else is an [IOException]. */
-    private fun get(path: String): String? {
+    private suspend fun get(path: String): String? {
+        currentCoroutineContext().ensureActive()
         val connection = URL("https://lrclib.net$path").openConnection() as HttpURLConnection
+        val onCancel = currentCoroutineContext().job.invokeOnCompletion { cause ->
+            // Disconnect off the caller's thread (usually Main) so cancelling an in-flight lookup
+            // unblocks the socket immediately without touching networking on Main.
+            if (cause != null) {
+                Dispatchers.IO.dispatch(EmptyCoroutineContext) { runCatching { connection.disconnect() } }
+            }
+        }
         try {
             connection.connectTimeout = 8_000
             connection.readTimeout = 12_000
             connection.setRequestProperty("User-Agent", userAgent)
             connection.setRequestProperty("Accept", "application/json")
-            return when (val code = connection.responseCode) {
-                HttpURLConnection.HTTP_OK -> connection.inputStream.use { body ->
+            val body = when (val code = connection.responseCode) {
+                HttpURLConnection.HTTP_OK -> connection.inputStream.use { stream ->
                     // Lyrics are a few KB; anything past the cap isn't a real answer.
-                    val bytes = body.readNBytes(MAX_RESPONSE_BYTES + 1)
+                    val bytes = stream.readNBytes(MAX_RESPONSE_BYTES + 1)
                     if (bytes.size > MAX_RESPONSE_BYTES) throw IOException("LRCLIB answer too large")
                     String(bytes, Charsets.UTF_8)
                 }
                 HttpURLConnection.HTTP_NOT_FOUND -> null
                 else -> throw IOException("LRCLIB answered $code")
             }
+            currentCoroutineContext().ensureActive()
+            return body
+        } catch (e: IOException) {
+            currentCoroutineContext().ensureActive()
+            throw e
         } finally {
+            onCancel.dispose()
             connection.disconnect()
         }
     }
@@ -269,24 +284,45 @@ class LyricsRepository @Inject constructor(
         }
     }
 
-    @Volatile private var trimmed = false
+    private val trimmed = AtomicBoolean(false)
 
     /** Keeps the cache to a few MB, dropping the songs looked up longest ago. Once per launch. */
     private fun trimCacheOnce() {
-        if (trimmed) return
-        trimmed = true
+        if (!trimmed.compareAndSet(false, true)) return
         val files = dir.listFiles().orEmpty()
-        files.filter { it.name.endsWith(".tmp") }.forEach { it.delete() }
+        val staleBefore = System.currentTimeMillis() - STALE_TMP_MS
+        files.filter { it.name.endsWith(".tmp") && it.lastModified() < staleBefore }.forEach { it.delete() }
         val entries = files.filter { it.name.endsWith(".json") }
         if (entries.size <= MAX_CACHED_SONGS) return
         entries.sortedBy { it.lastModified() }.take(entries.size - MAX_CACHED_SONGS).forEach { it.delete() }
     }
 
-    private companion object {
+    internal companion object {
         const val TAG = "Lyrics"
         val LYRIC_KEYS = setOf("LYRICS", "UNSYNCEDLYRICS", "SYNCEDLYRICS", "UNSYNCED LYRICS")
         val RETRY_NOT_FOUND_MS = TimeUnit.DAYS.toMillis(7)
+        val STALE_TMP_MS = TimeUnit.MINUTES.toMillis(5)
         const val MAX_RESPONSE_BYTES = 1 shl 20
         const val MAX_CACHED_SONGS = 5_000
+
+        fun cleanArtist(artist: String): String? =
+            artist.takeIf { it.isNotBlank() && it != TagNormalizer.UNKNOWN_ARTIST }
+
+        fun canLookUpOnline(song: LyricsRequest): Boolean =
+            song.title.isNotBlank() && cleanArtist(song.artist) != null
+
+        fun entry(json: JSONObject) = Entry(
+            synced = json.optString("syncedLyrics").takeIf { !json.isNull("syncedLyrics") && it.isNotBlank() },
+            plain = json.optString("plainLyrics").takeIf { !json.isNull("plainLyrics") && it.isNotBlank() },
+            instrumental = json.optBoolean("instrumental", false),
+        )
+
+        fun pickSearchResult(results: JSONArray, durationMs: Long): Entry {
+            val candidates = (0 until results.length()).map { results.getJSONObject(it) }
+                .filter { abs(it.optDouble("duration", -1000.0) - durationMs / 1000.0) <= 3 }
+            val pick = candidates.firstOrNull { !it.isNull("syncedLyrics") && it.optString("syncedLyrics").isNotBlank() }
+                ?: candidates.firstOrNull()
+            return pick?.let(::entry) ?: Entry(null, null, false)
+        }
     }
 }

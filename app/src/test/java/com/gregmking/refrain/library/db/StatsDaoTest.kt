@@ -3,7 +3,10 @@ package com.gregmking.refrain.library.db
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.gregmking.refrain.library.ListeningStats
+import com.gregmking.refrain.library.StatsRange
 import com.gregmking.refrain.library.UserDataRepository
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -15,6 +18,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.LocalDateTime
+import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -142,5 +147,33 @@ class StatsDaoTest {
         assertEquals(2, artist.plays)
         assertEquals(150_000L, artist.ms)
         assertEquals(40L, artist.artistId)
+    }
+
+    @Test fun observeStampUpdatesWhenExtendPlayGrowsDuration() = runBlocking {
+        val repo = UserDataRepository(db)
+        assertEquals(PlayStamp(0, 0L), stats.observeStamp().first())
+        val row = repo.recordPlay(1, 31_000)
+        assertEquals(PlayStamp(1, 31_000L), stats.observeStamp().first())
+        repo.extendPlay(row, 120_000)
+        assertEquals(PlayStamp(1, 120_000L), stats.observeStamp().first())
+    }
+
+    @Test fun playYearsSkipsGapYearsAndRespectsLocalTimeZone() = runBlocking {
+        val zone = ZoneOffset.ofHours(-5)
+        fun epoch(y: Int, m: Int, d: Int, h: Int) =
+            LocalDateTime.of(y, m, d, h, 0).atZone(zone).toInstant().toEpochMilli()
+
+        // 2023-06-15 in UTC-5, and 2025-12-31 23:00 UTC-5 (= 2026-01-01 04:00 UTC!).
+        db.userData().insertPlays(
+            listOf(
+                play(1, epoch(2023, 6, 15, 12), 45_000),
+                play(1, epoch(2025, 12, 31, 23), 45_000),
+            ),
+        )
+        val listening = ListeningStats(db)
+        assertEquals(listOf(2025, 2023), listening.playYears(zone))
+        assertEquals(listOf(2026, 2023), listening.playYears(ZoneOffset.UTC))
+        assertEquals(1L, listening.minutes(StatsRange.year(2023, zone)))
+        assertEquals(0L, listening.minutes(StatsRange.year(2024, zone)))
     }
 }
