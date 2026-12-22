@@ -135,6 +135,12 @@ class PlaybackService : MediaLibraryService() {
     /** The session equalizers were told about, to close the same one. */
     private var announcedSession = C.AUDIO_SESSION_ID_UNSET
 
+    /** True while applying a saved repeatMode from DataStore, so onRepeatModeChanged doesn't echo it back. */
+    private var applyingRepeatFromSettings = false
+
+    /** In-flight DataStore repeatMode writes from this service, so stale echoes can't revert rapid taps. */
+    private var pendingRepeatWrites = 0
+
     private lateinit var crossfader: Crossfader
 
     override fun onCreate() {
@@ -162,7 +168,17 @@ class PlaybackService : MediaLibraryService() {
         updateMediaButtons()
         announceAudioSession()
 
-        scope.launch { player.repeatMode = settings.repeatMode.first() }
+        scope.launch {
+            settings.repeatMode.collect { mode ->
+                if (pendingRepeatWrites > 0 || player.repeatMode == mode) return@collect
+                applyingRepeatFromSettings = true
+                try {
+                    player.repeatMode = mode
+                } finally {
+                    applyingRepeatFromSettings = false
+                }
+            }
+        }
         scope.launch {
             userData.likedIds.collect { ids ->
                 val currentId = player.currentMediaItem?.mediaId?.toLongOrNull()
@@ -300,6 +316,7 @@ class PlaybackService : MediaLibraryService() {
 
     private suspend fun playContext(context: PlayContext, startSongId: Long?, shuffle: Boolean) {
         val generation = ++queueGeneration
+        loudness.load()
         val queue = queues.build(context)
         if (queue.items.isEmpty() || generation != queueGeneration) return
         val start = when {
@@ -388,15 +405,19 @@ class PlaybackService : MediaLibraryService() {
      */
     private suspend fun enqueue(items: List<MediaItem>, next: Boolean, context: PlayContext) {
         if (player.mediaItemCount == 0) {
-            queueGeneration++
-            pendingShuffle = false
-            pendingOrder = null
-            player.setMediaItems(items)
-            player.playlistMetadata = queues.metadata(context)
-            player.shuffleModeEnabled = false
-            player.prepare()
-            player.play()
-            return
+            loudness.load()
+            val metadata = queues.metadata(context)
+            if (player.mediaItemCount == 0) {
+                queueGeneration++
+                pendingShuffle = false
+                pendingOrder = null
+                player.setMediaItems(items)
+                player.playlistMetadata = metadata
+                player.shuffleModeEnabled = false
+                player.prepare()
+                player.play()
+                return
+            }
         }
         player.addInPlayOrder(items, next)
     }
@@ -538,7 +559,15 @@ class PlaybackService : MediaLibraryService() {
         override fun onRepeatModeChanged(repeatMode: Int) {
             updateMediaButtons()
             updateWidget()
-            scope.launch { settings.setRepeatMode(repeatMode) }
+            if (applyingRepeatFromSettings) return
+            pendingRepeatWrites++
+            scope.launch {
+                try {
+                    settings.setRepeatMode(repeatMode)
+                } finally {
+                    pendingRepeatWrites--
+                }
+            }
         }
 
         override fun onPlaylistMetadataChanged(mediaMetadata: MediaMetadata) {
@@ -791,10 +820,7 @@ class PlaybackService : MediaLibraryService() {
             if (!browser.mayUseLibrary(this@PlaybackService)) return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
             val items = if (parentId == RECENT_ROOT) {
                 player.currentMediaItem?.let { listOf(it) } ?: run {
-                    val last = settings.lastSession.first()
-                    val context = last?.let { PlayContext.of(it.contextKind, it.contextId) }
-                    context?.let { queues.build(it).items.firstOrNull { item -> item.mediaId == last.songId.toString() } }
-                        ?.let { listOf(it) }.orEmpty()
+                    settings.lastSession.first()?.let { queues.songs(listOf(it.songId)) }.orEmpty()
                 }
             } else car.children(parentId, page, pageSize)
             val shown = if (browser.isCar(this@PlaybackService)) items.map(car::forCar) else items
@@ -825,20 +851,25 @@ class PlaybackService : MediaLibraryService() {
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
             // Other apps keep the standard controls (play, pause, skip), but may not load songs.
             if (!controller.mayUseLibrary(this@PlaybackService)) throw SecurityException("Not allowed to set the queue")
-            queueGeneration++
+            val generation = ++queueGeneration
+            loudness.load()
             val request = mediaItems.singleOrNull() ?: error("One item at a time")
-            val query = request.requestMetadata.searchQuery
+            val query = request.requestMetadata.searchQuery.orEmpty()
+            val extras = request.requestMetadata.extras
             val play = when {
                 request.mediaId.isNotEmpty() -> CarIds.play(request.mediaId)
-                query.isNullOrBlank() -> null
-                else -> car.search(query, request.requestMetadata.extras)
+                query.isBlank() && !CarLibrary.hasVoiceExtras(extras) -> null
+                else -> car.search(query, extras)
             }
             if (play == null) {
                 // "Play music on Refrain" with nothing named, or nothing found: pick up where you left off.
-                return@future lastSession()?.apply() ?: error("Nothing to play")
+                val restored = lastSession() ?: error("Nothing to play")
+                if (generation != queueGeneration) error("Superseded by newer playback")
+                return@future restored.apply()
             }
             val queue = queues.build(play.context)
             if (queue.items.isEmpty()) error("Nothing to play")
+            if (generation != queueGeneration) error("Superseded by newer playback")
             val start = when {
                 play.startSongId != null -> queue.items.indexOfFirst { it.mediaId == play.startSongId.toString() }.coerceAtLeast(0)
                 play.shuffle -> Random.nextInt(queue.items.size)

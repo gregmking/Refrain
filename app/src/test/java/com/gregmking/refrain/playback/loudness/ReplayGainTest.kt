@@ -55,4 +55,11 @@ class ReplayGainTest {
         assertEquals(0.0, ReplayGain(trackGain = 1.0).gainDb(album = false)!!, 1e-9)
         assertEquals(-4.0, ReplayGain(trackGain = -6.0).gainDb(album = false)!!, 1e-9)
     }
+
+    @Test
+    fun gain_trackModeFallingBackToAlbumGain_usesAlbumPeak() {
+        // albumPeak 0.5 has ~5.02 dB of headroom below -1 dBFS; +3 dB + 2 dB target shift = +5 dB fits.
+        val expected = (-1.0 - 20 * kotlin.math.log10(0.5)).coerceAtMost(5.0)
+        assertEquals(expected, ReplayGain(albumGain = 3.0, albumPeak = 0.5).gainDb(album = false)!!, 1e-9)
+    }
 }

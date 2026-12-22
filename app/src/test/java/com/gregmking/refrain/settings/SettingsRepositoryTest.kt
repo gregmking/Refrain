@@ -4,6 +4,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.gregmking.refrain.core.design.ThemeMode
@@ -66,5 +67,26 @@ class SettingsRepositoryTest {
         assertEquals(false, repo.onboarded.first())
         assertNull(repo.lastSession.first())
         assertEquals(ThemeMode.Light, repo.themeMode.first())
+    }
+
+    @Test
+    fun outOfRangeStoredValues_areClampedOrResetOnRead() = runTest {
+        val settings = PreferenceDataStoreFactory.create(scope = scope) { file("settings-bounds") }
+        val device = PreferenceDataStoreFactory.create(scope = scope) { file("device-bounds") }
+        settings.edit {
+            it[intPreferencesKey("repeat_mode")] = 99
+            it[intPreferencesKey("crossfade_seconds")] = 99
+        }
+        val repo = SettingsRepository(settings, device)
+
+        assertEquals(0, repo.repeatMode.first())
+        assertEquals(MAX_CROSSFADE_SECONDS, repo.crossfadeSeconds.first())
+
+        settings.edit {
+            it[intPreferencesKey("repeat_mode")] = -1
+            it[intPreferencesKey("crossfade_seconds")] = -5
+        }
+        assertEquals(0, repo.repeatMode.first())
+        assertEquals(0, repo.crossfadeSeconds.first())
     }
 }

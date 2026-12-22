@@ -1,10 +1,16 @@
 package com.gregmking.refrain.playback
 
 import android.content.Context
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
+import androidx.media3.exoplayer.source.ClippingMediaSource
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.test.utils.FakeClock
 import androidx.media3.test.utils.FakeMediaSourceFactory
 import androidx.media3.test.utils.TestExoPlayerBuilder
@@ -42,8 +48,20 @@ class CrossfaderTest {
     // however the runner schedules the players' threads.
     private val clock = FakeClock(/* isAutoAdvancing= */ true)
 
+    private val baseFactory = FakeMediaSourceFactory()
+    private val mediaSourceFactory = object : MediaSource.Factory {
+        override fun setDrmSessionManagerProvider(drmSessionManagerProvider: DrmSessionManagerProvider) = this
+        override fun setLoadErrorHandlingPolicy(loadErrorHandlingPolicy: LoadErrorHandlingPolicy) = this
+        override fun getSupportedTypes(): IntArray = baseFactory.supportedTypes
+        override fun createMediaSource(mediaItem: MediaItem): MediaSource {
+            val base = baseFactory.createMediaSource(mediaItem)
+            val endUs = mediaItem.clippingConfiguration.endPositionUs
+            return if (endUs != C.TIME_END_OF_SOURCE) ClippingMediaSource.Builder(base).setEndPositionUs(endUs).build() else base
+        }
+    }
+
     private fun player(): ExoPlayer =
-        TestExoPlayerBuilder(context).setClock(clock).setMediaSourceFactory(FakeMediaSourceFactory()).build().also { made += it }
+        TestExoPlayerBuilder(context).setClock(clock).setMediaSourceFactory(mediaSourceFactory).build().also { made += it }
 
     private fun item(id: String) = MediaItem.Builder().setMediaId(id).setUri("fake://$id").build()
 
@@ -200,6 +218,48 @@ class CrossfaderTest {
         first.repeatMode = Player.REPEAT_MODE_OFF
         first.seekTo(2, 8_500)
         TestPlayerRunHelper.run(first).untilPendingCommandsAreFullyHandled()
+        crossfader.tick()
+        assertEquals(Crossfader.State.Idle, crossfader.state)
+        assertEquals(1, made.size)
+    }
+
+    @Test
+    fun shortIncomingTrack_cancelsFadeAndDoesNotReprepare() {
+        val shortItem = MediaItem.Builder()
+            .setMediaId("short")
+            .setUri("fake://short")
+            .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setEndPositionMs(2_000).build())
+            .build()
+        first.replaceMediaItem(1, shortItem)
+        at(8_100)
+        crossfader.tick()
+        assertEquals(Crossfader.State.Ready, crossfader.state)
+        val incoming = made.last()
+        TestPlayerRunHelper.run(incoming).untilState(Player.STATE_READY)
+        assertEquals(2_000L, incoming.duration)
+
+        // Incoming track (2 s) is shorter than fadeMs * 3 (6 s): cancel instead of fading.
+        crossfader.tick()
+        assertEquals(Crossfader.State.Idle, crossfader.state)
+        assertSame(first, crossfader.main)
+        assertTrue(incoming.isReleased)
+        val playersAfterCancel = made.size
+
+        // Subsequent ticks must not spin up another player for the same short track.
+        crossfader.tick()
+        assertEquals(Crossfader.State.Idle, crossfader.state)
+        assertEquals(playersAfterCancel, made.size)
+    }
+
+    @Test
+    fun shortIncomingTrackWithMetadataDuration_neverPreparesSecondPlayer() {
+        val shortTagged = MediaItem.Builder()
+            .setMediaId("short-tagged")
+            .setUri("fake://short-tagged")
+            .setMediaMetadata(MediaMetadata.Builder().setDurationMs(2_000).build())
+            .build()
+        first.replaceMediaItem(1, shortTagged)
+        at(8_100)
         crossfader.tick()
         assertEquals(Crossfader.State.Idle, crossfader.state)
         assertEquals(1, made.size)

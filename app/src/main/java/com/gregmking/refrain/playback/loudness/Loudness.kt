@@ -192,8 +192,9 @@ class LoudnessStore @Inject constructor(@ApplicationContext context: Context) {
     /** Whether a song's tags haven't been read yet (or were read from a file of a different size). */
     fun needsTags(mediaId: String, fileSize: Long) = tags[mediaId]?.first != fileSize
 
-    /** Whether a song has a ReplayGain gain to use, so needn't be measured. */
-    fun hasTagGain(mediaId: String) = tags[mediaId]?.second?.isEmpty == false
+    /** Whether a song has a ReplayGain gain for [fileSize], so it needn't be measured. */
+    fun hasTagGain(mediaId: String, fileSize: Long) =
+        tags[mediaId]?.let { it.first == fileSize && !it.second.isEmpty } == true
 
     @Synchronized
     fun putTags(mediaId: String, fileSize: Long, rg: ReplayGain) {

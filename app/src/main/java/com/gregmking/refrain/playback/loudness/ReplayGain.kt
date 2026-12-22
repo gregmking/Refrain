@@ -44,7 +44,11 @@ data class ReplayGain(
      * the track's own peak stands in when the album's is missing.
      */
     fun gainDb(album: Boolean): Double? {
-        val (gain, peak) = if (album && albumGain != null) albumGain to (albumPeak ?: trackPeak) else (trackGain ?: albumGain) to trackPeak
+        val (gain, peak) = when {
+            album && albumGain != null -> albumGain to (albumPeak ?: trackPeak)
+            trackGain != null -> trackGain to trackPeak
+            else -> albumGain to (albumPeak ?: trackPeak)
+        }
         if (gain == null) return null
         val toTarget = gain + (Loudness.TARGET_LUFS - REFERENCE_LUFS)
         val room = peak?.takeIf { it > 0 }?.let { Loudness.PEAK_CEILING_DB - 20 * log10(it) } ?: 0.0

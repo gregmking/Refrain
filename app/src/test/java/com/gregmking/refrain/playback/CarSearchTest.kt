@@ -1,6 +1,8 @@
 package com.gregmking.refrain.playback
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.Resources
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -45,8 +47,23 @@ class CarSearchTest {
             PreferenceDataStoreFactory.create { File(context.filesDir, "car-search-test.preferences_pb") },
             PreferenceDataStoreFactory.create { File(context.filesDir, "car-search-test-device.preferences_pb") },
         )
+        @Suppress("DEPRECATION")
+        val stubResources = object : Resources(
+            context.assets,
+            context.resources.displayMetrics,
+            context.resources.configuration,
+        ) {
+            override fun getText(id: Int): CharSequence = "str:$id"
+            override fun getString(id: Int): String = "str:$id"
+            override fun getString(id: Int, vararg formatArgs: Any?): String = "str:$id"
+            override fun getQuantityString(id: Int, quantity: Int): String = "$quantity"
+            override fun getQuantityString(id: Int, quantity: Int, vararg formatArgs: Any?): String = "$quantity"
+        }
+        val carContext = object : ContextWrapper(context) {
+            override fun getResources(): Resources = stubResources
+        }
         val userData = UserDataRepository(db)
-        car = CarLibrary(context, db, userData, QueueBuilder(context, db, artwork, settings, userData), artwork)
+        car = CarLibrary(carContext, db, userData, QueueBuilder(carContext, db, artwork, settings, userData), artwork)
 
         db.artists().upsertAll(listOf(juniper, velvet))
         db.albums().upsertAll(
@@ -118,5 +135,45 @@ class CarSearchTest {
     fun nothingLikeIt_findsNothing() {
         assertNull(search("bohemian rhapsody"))
         assertNull(search("   "))
+    }
+
+    @Test
+    fun missedTitleWithKnownArtist_fallsBackToArtist() {
+        val play = search(
+            "nonexistent song by juniper vale",
+            MediaStore.EXTRA_MEDIA_TITLE to "Nonexistent Song",
+            MediaStore.EXTRA_MEDIA_ARTIST to "Juniper Vale",
+        )
+        assertEquals(CarIds.Play(PlayContext.Artist(1), null, shuffle = true), play)
+    }
+
+    @Test
+    fun blankQueryWithVoiceExtras_stillFindsArtistAndIsDetected() {
+        val extras = Bundle().apply { putString(MediaStore.EXTRA_MEDIA_ARTIST, "Velvet Arcade") }
+        assertEquals(true, CarLibrary.hasVoiceExtras(extras))
+        assertEquals(false, CarLibrary.hasVoiceExtras(Bundle()))
+        assertEquals(CarIds.Play(PlayContext.Artist(2), null, shuffle = true), runBlocking { car.search("", extras) })
+    }
+
+    @Test
+    fun item_preservesCarMediaId_andSupportsNonSongNodes() = runBlocking {
+        val songCarId = CarIds.song(100, PlayContext.Album(10))
+        val songItem = car.item(songCarId)
+        assertEquals(songCarId, songItem?.mediaId)
+
+        val shuffleItem = car.item(CarIds.SHUFFLE_ALL)
+        assertEquals(CarIds.SHUFFLE_ALL, shuffleItem?.mediaId)
+        assertEquals(true, shuffleItem?.mediaMetadata?.isPlayable)
+
+        val albumItem = car.item(CarIds.album(10))
+        assertEquals(CarIds.album(10), albumItem?.mediaId)
+        assertEquals(true, albumItem?.mediaMetadata?.isBrowsable)
+
+        val artistItem = car.item(CarIds.artist(1))
+        assertEquals(CarIds.artist(1), artistItem?.mediaId)
+        assertEquals(true, artistItem?.mediaMetadata?.isBrowsable)
+
+        val tabItem = car.item(CarIds.TAB_SONGS)
+        assertEquals(CarIds.TAB_SONGS, tabItem?.mediaId)
     }
 }
