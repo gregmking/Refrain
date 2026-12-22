@@ -20,7 +20,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -96,11 +96,13 @@ fun OutputChip(modifier: Modifier = Modifier) {
                 val placeable = measurable.measure(constraints.copy(minWidth = minOf(constraints.minWidth, most), maxWidth = most))
                 layout(placeable.width, placeable.height) { placeable.place(0, 0) }
             }
-            .height(40.dp)
+            // A minimum, not a fixed height: it grows with large text, and Surface can give it a
+            // full-size touch target.
+            .heightIn(min = 40.dp)
             .animateContentSize(Motion.component()),
     ) {
         Row(
-            Modifier.padding(PaddingValues(start = 12.dp, end = 16.dp)),
+            Modifier.padding(PaddingValues(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

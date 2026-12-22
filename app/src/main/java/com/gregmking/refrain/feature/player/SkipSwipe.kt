@@ -106,7 +106,11 @@ class SkipSwipe internal constructor(
             // Leave in the swipe direction, then skip; the new song enters from the other side.
             offset.animateTo(dir * width, tween(EXIT_MS))
             expect(-dir)
+            val left = player.currentMediaItem?.mediaId
             if (dir < 0f) player.seekToNextMediaItem() else player.seekToPreviousMediaItem()
+            // The same song again (queued twice in a row, or alone on repeat): its id doesn't
+            // change, so nothing else would bring it in.
+            if (player.currentMediaItem?.mediaId == left) mediaChanged()
             // If the song somehow doesn't change, bring the old one back rather than leave a gap.
             scope.launch {
                 delay(1_000)

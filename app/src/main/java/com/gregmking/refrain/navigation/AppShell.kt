@@ -297,7 +297,7 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
             }
         }
     }
-    // While a finger is on the seek bar the sheet is locked in place.
+    // While a finger is on the seek bar or the volume slider the sheet is locked in place.
     var scrubbing by remember { mutableStateOf(false) }
     // Now Playing is a sheet over the whole app, moved by one offset: opening, closing
     // and dragging all drive the same value. It follows the finger 1:1 as Android's own sheets

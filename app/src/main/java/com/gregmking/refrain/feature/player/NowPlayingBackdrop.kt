@@ -108,10 +108,11 @@ private fun StaticCardBlur(image: ImageBitmap) {
     Spacer(
         Modifier.fillMaxSize().graphicsLayer { blurBy(CARD_BLUR) }.drawBehind {
             val s = minOf(image.width, image.height)
-            val side = size.height.roundToInt()
+            // Square, and as large as the longer side, so it covers wide windows too.
+            val side = maxOf(size.width, size.height).roundToInt()
             drawImage(
                 image, IntOffset((image.width - s) / 2, (image.height - s) / 2), IntSize(s, s),
-                IntOffset(((size.width - side) / 2).roundToInt(), 0), IntSize(side, side),
+                IntOffset(((size.width - side) / 2).roundToInt(), ((size.height - side) / 2).roundToInt()), IntSize(side, side),
                 colorFilter = CARD_SATURATION,
             )
         },

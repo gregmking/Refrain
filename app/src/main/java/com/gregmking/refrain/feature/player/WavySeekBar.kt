@@ -48,6 +48,24 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /**
+ * Reports a finger on this from the moment it lands until it lifts, without taking the touch, so
+ * Now Playing can hold still for the whole scrub. [onTouch] is kept from the first composition.
+ */
+internal fun Modifier.reportTouch(onTouch: (Boolean) -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        onTouch(true)
+        try {
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+            } while (event.changes.any { it.pressed })
+        } finally {
+            onTouch(false)
+        }
+    }
+}
+
+/**
  * Seek bar: a wavy played part that flattens when paused, a tall thin
  * handle, then a flat track. Drag or tap to seek; [onSeek] fires once, on release.
  * [progress] is read while drawing, so playback ticks redraw the bar without recomposing it.
@@ -111,21 +129,7 @@ fun WavySeekBar(
                 progressBarRangeInfo = ProgressBarRangeInfo(shown(), 0f..1f)
                 setProgress { seek(it.coerceIn(0f, 1f)); true }
             }
-            .pointerInput(Unit) {
-                // Reports a finger on the bar from the moment it lands until it lifts, without
-                // taking the touch, so Now Playing can hold still for the whole scrub.
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    touch(true)
-                    try {
-                        do {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                        } while (event.changes.any { it.pressed })
-                    } finally {
-                        touch(false)
-                    }
-                }
-            }
+            .reportTouch { touch(it) }
             .pointerInput(Unit) {
                 detectTapGestures { haptics.press(); seek((it.x / size.width).coerceIn(0f, 1f)) }
             }
