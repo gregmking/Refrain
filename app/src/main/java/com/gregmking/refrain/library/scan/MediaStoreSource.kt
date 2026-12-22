@@ -59,10 +59,11 @@ class MediaStoreSource @Inject constructor(private val resolver: ContentResolver
         cursor.use { c ->
             fun s(i: Int) = if (c.isNull(i)) null else c.getString(i)
             val volumeIdx = c.getColumnIndex(MediaStore.Audio.Media.VOLUME_NAME)
+            val volumeBases = HashMap<String, Uri>(2)
             while (c.moveToNext()) {
                 val id = c.getLong(0)
                 val volume = if (volumeIdx >= 0 && !c.isNull(volumeIdx)) c.getString(volumeIdx)?.takeIf { it.isNotBlank() } else null
-                val base = if (volume != null) MediaStore.Audio.Media.getContentUri(volume) else collection
+                val base = if (volume != null) volumeBases.getOrPut(volume) { MediaStore.Audio.Media.getContentUri(volume) } else collection
                 rows += AudioRow(
                     id = id,
                     uri = ContentUris.withAppendedId(base, id),

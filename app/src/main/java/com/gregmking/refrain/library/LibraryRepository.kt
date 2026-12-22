@@ -180,7 +180,7 @@ class LibraryRepository @Inject constructor(
                     }
                     .onFailure {
                         Log.e("LibraryRepository", "Scan failed", it)
-                        if (_setupScanStarted.value && !settings.onboarded.first()) _setupScanFailed.value = true
+                        if (ready && _setupScanStarted.value && !settings.onboarded.first()) _setupScanFailed.value = true
                     }
             }
         }

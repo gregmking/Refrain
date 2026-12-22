@@ -68,6 +68,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -362,7 +363,7 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     // Long-press actions: one sheet for the whole app, opened from any song, album or artist.
     var actionTarget by remember { mutableStateOf<ActionTarget?>(null) }
     val snackbars = remember { SnackbarHostState() }
-    val resources = LocalResources.current
+    val resources by rememberUpdatedState(LocalResources.current)
     LaunchedEffect(backup) {
         // "120 likes · 4 playlists · 3,402 listens", leaving out what there's none of.
         fun parts(likes: Int, playlists: Int, plays: Int) = listOf(

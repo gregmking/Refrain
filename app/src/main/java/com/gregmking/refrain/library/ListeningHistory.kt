@@ -134,8 +134,9 @@ internal class SongMatcher(songs: List<SongEntity>) {
     operator fun invoke(path: String?, title: String?, artist: String?, album: String?): Long {
         val normPath = path?.takeIf { it.isNotBlank() }?.lowercase(Locale.ROOT)
         normPath?.let(byPath::get)?.let { return it }
+        val hasNames = !title.isNullOrBlank() || !artist.isNullOrBlank() || !album.isNullOrBlank()
         val names = names(title.orEmpty(), artist.orEmpty(), album.orEmpty())
-        byNames[names]?.let { return it }
+        if (hasNames) byNames[names]?.let { return it }
         val key = if (normPath != null) "path:$normPath" else "names:$names"
         return -(TagNormalizer.stableId(key) and Long.MAX_VALUE) - 1
     }

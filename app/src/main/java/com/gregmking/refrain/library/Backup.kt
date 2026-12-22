@@ -348,7 +348,10 @@ class Backup @Inject constructor(
                 val normPath = s.path?.takeIf { it.isNotBlank() }?.lowercase(Locale.ROOT)
                 if (found >= 0 || normPath == null) return found
                 known[normPath]?.let { return it }
-                keys.getOrPut(found) { keyOf(found, s, normPath) }
+                val existing = keys[found]
+                if (existing == null || (existing.tagKey.isEmpty() && s.title != null)) {
+                    keys[found] = keyOf(found, s, normPath)
+                }
                 return found
             }
 
