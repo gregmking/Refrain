@@ -34,8 +34,8 @@ class MediaStoreSourceTest {
         ): Cursor {
             val cols = projection ?: emptyArray()
             val cursor = MatrixCursor(cols)
-            fun row(id: Long, volume: String) = cols.map { col ->
-                when (col) {
+            fun row(id: Long, volume: String): Array<Any?> = Array(cols.size) { i ->
+                when (cols[i]) {
                     MediaStore.Audio.Media._ID -> id
                     MediaStore.Audio.Media.RELATIVE_PATH -> "Music/Band/"
                     MediaStore.Audio.Media.DISPLAY_NAME -> "$id.flac"
@@ -46,7 +46,7 @@ class MediaStoreSourceTest {
                     MediaStore.Audio.Media.VOLUME_NAME -> volume
                     else -> null
                 }
-            }.toTypedArray()
+            }
             cursor.addRow(row(7L, "1a2b-3c4d"))
             cursor.addRow(row(8L, "external_primary"))
             return cursor
