@@ -131,10 +131,10 @@ class LyricsRepository @Inject constructor(
                             is BinaryFrame -> if (entry.id == "USLT") uslt(entry.data) else null
                             is TextInformationFrame -> when {
                                 entry.id == "USLT" -> entry.values.firstOrNull()
-                                entry.id == "TXXX" && entry.description?.uppercase() in LYRIC_KEYS -> entry.values.firstOrNull()
+                                entry.id == "TXXX" && entry.description?.uppercase(java.util.Locale.ROOT) in LYRIC_KEYS -> entry.values.firstOrNull()
                                 else -> null
                             }
-                            is VorbisComment -> if (entry.key.uppercase() in LYRIC_KEYS) entry.value else null
+                            is VorbisComment -> if (entry.key.uppercase(java.util.Locale.ROOT) in LYRIC_KEYS) entry.value else null
                             else -> null
                         }
                         // Prefer text with timestamps if a file carries both kinds.
@@ -233,7 +233,7 @@ class LyricsRepository @Inject constructor(
 
     private fun key(song: LyricsRequest): String {
         val id = listOf(song.artist, song.title, song.album.orEmpty(), (song.durationMs / 1000).toString())
-            .joinToString("\u0001") { it.trim().lowercase() }
+            .joinToString("\u0001") { it.trim().lowercase(java.util.Locale.ROOT) }
         return MessageDigest.getInstance("SHA-1").digest(id.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 

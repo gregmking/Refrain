@@ -121,4 +121,26 @@ class StatsDaoTest {
         assertEquals(1, stats.newArtists(500, 2_000))
         assertEquals(2, stats.newArtists(0, 2_000))
     }
+
+    @Test fun topAlbumsAndTopArtists_doNotMultiplyPlaysWhenDuplicateLibraryRowsShareNames() = runBlocking {
+        // Two album rows sharing (title, artistName) (e.g. CD1/CD2 folders without albumArtistTag)
+        // and two artist rows sharing case-insensitive name.
+        db.albums().upsertAll(
+            listOf(AlbumEntity(30, "Paper Lanterns", "paper lanterns", 4, "Juniper Vale", 2024, 5, 0, "pl2", 0x112233)),
+        )
+        db.artists().upsertAll(
+            listOf(ArtistEntity(40, "juniper vale", "juniper vale", 1, 5, "jv2")),
+        )
+        db.userData().insertPlays(listOf(play(1, 100, 60_000), play(1, 200, 90_000)))
+
+        val album = stats.topAlbums(0, Long.MAX_VALUE, 5).single()
+        assertEquals(2, album.plays)
+        assertEquals(150_000L, album.ms)
+        assertEquals(30L, album.albumId)
+
+        val artist = stats.topArtists(0, Long.MAX_VALUE, 5).single()
+        assertEquals(2, artist.plays)
+        assertEquals(150_000L, artist.ms)
+        assertEquals(40L, artist.artistId)
+    }
 }

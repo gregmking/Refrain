@@ -5,7 +5,9 @@ import android.net.Uri
 import android.util.JsonReader
 import android.util.JsonToken
 import android.util.JsonWriter
+import android.util.Log
 import androidx.room.withTransaction
+import com.gregmking.refrain.di.ApplicationScope
 import com.gregmking.refrain.library.db.BackupSongRow
 import com.gregmking.refrain.library.db.LikedEntity
 import com.gregmking.refrain.library.db.PlaylistEntity
@@ -15,10 +17,19 @@ import com.gregmking.refrain.library.db.SongKeyEntity
 import com.gregmking.refrain.library.model.SongKeys
 import com.gregmking.refrain.settings.SettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -334,9 +345,13 @@ class Backup @Inject constructor(
             val keys = HashMap<Long, SongKeyEntity>()
             fun idOf(s: SongRef): Long {
                 val found = match(s.path, s.title, s.artist, s.album)
-                if (found >= 0 || s.path == null) return found
-                known[s.path]?.let { return it }
-                keys.getOrPut(found) { keyOf(found, s) }
+                val normPath = s.path?.takeIf { it.isNotBlank() }?.lowercase(Locale.ROOT)
+                if (found >= 0 || normPath == null) return found
+                known[normPath]?.let { return it }
+                val existing = keys[found]
+                if (existing == null || (existing.tagKey.isEmpty() && s.title != null)) {
+                    keys[found] = keyOf(found, s, normPath)
+                }
                 return found
             }
 
@@ -344,11 +359,11 @@ class Backup @Inject constructor(
             val likes = b.likes.map { LikedEntity(idOf(it.song), it.likedAt) }.filter { liked.add(it.songId) }
             dao.likeIfNew(likes)
 
-            val here = dao.allPlaylists().map { it.name.trim().lowercase() to dao.playlistSongIds(it.id) }.toHashSet()
+            val here = dao.allPlaylists().map { it.name.trim().lowercase(Locale.ROOT) to dao.playlistSongIds(it.id) }.toHashSet()
             var playlists = 0
             for (p in b.playlists) {
                 val ids = p.songs.map(::idOf)
-                if (!here.add(p.name.trim().lowercase() to ids)) continue
+                if (!here.add(p.name.trim().lowercase(Locale.ROOT) to ids)) continue
                 val now = System.currentTimeMillis()
                 val created = p.createdAt.takeIf { it > 0 } ?: now
                 val id = dao.insertPlaylist(PlaylistEntity(name = p.name, createdAt = created, updatedAt = p.updatedAt.takeIf { it > 0 } ?: created))
@@ -356,8 +371,9 @@ class Backup @Inject constructor(
                 playlists++
             }
 
-            val plays = history.add(b.plays)
-            for (e in b.plays) idOf(SongRef(e.path, e.title, e.artist, e.album, e.durationMs))
+            val plays = history.add(b.plays) { e ->
+                idOf(SongRef(e.path, e.title, e.artist, e.album, e.durationMs))
+            }
 
             dao.addKeys(keys.values.toList())
             val folders = db.folders().getAll().associate { it.path to it.enabled }
@@ -371,11 +387,76 @@ class Backup @Inject constructor(
     }
 
     /** How the next scan recognises a song that isn't here yet: its path, and its names in that folder. */
-    private fun keyOf(id: Long, s: SongRef): SongKeyEntity {
-        val path = s.path.orEmpty()
+    private fun keyOf(id: Long, s: SongRef, path: String): SongKeyEntity {
         val folder = path.substringBeforeLast('/', "")
         val tags = if (s.title == null) "" else
             SongKeys.tags(folder, s.title, s.artist.orEmpty(), s.album.orEmpty(), s.durationMs ?: 0)
         return SongKeyEntity(id, path, tags)
+    }
+}
+
+/** Which backup operation is currently running, if any. */
+enum class BackupActivity { BackingUp, Restoring }
+
+/** Completed backup or restore result, delivered to the shell snackbar host. */
+sealed interface BackupOutcome {
+    data class BackedUp(val contents: BackupContents?) : BackupOutcome
+    data class Restored(val result: RestoreResult?) : BackupOutcome
+}
+
+/**
+ * Runs backup and restore on [@ApplicationScope] with a single-flight busy guard so navigating
+ * away from Settings or rotating never aborts a write/restore mid-flight or drops its confirmation.
+ */
+@Singleton
+class BackupCoordinator @Inject constructor(
+    @ApplicationScope private val appScope: CoroutineScope,
+    private val backup: Backup,
+    private val library: LibraryRepository,
+) {
+    private val _activity = MutableStateFlow<BackupActivity?>(null)
+    val activity: StateFlow<BackupActivity?> = _activity.asStateFlow()
+
+    private val _outcomes = Channel<BackupOutcome>(Channel.BUFFERED)
+    val outcomes: Flow<BackupOutcome> = _outcomes.receiveAsFlow()
+
+    /** Starts a backup to [uri] if idle; returns false if another backup/restore is already running. */
+    fun backUp(uri: Uri): Boolean {
+        if (!_activity.compareAndSet(null, BackupActivity.BackingUp)) return false
+        appScope.launch {
+            val result = try {
+                backup.export(uri)
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("BackupCoordinator", "Backup failed", e)
+                null
+            } finally {
+                _activity.value = null
+            }
+            _outcomes.trySend(BackupOutcome.BackedUp(result))
+        }
+        return true
+    }
+
+    /** Starts a restore from [uri] if idle; returns false if another backup/restore is already running. */
+    fun restore(uri: Uri): Boolean {
+        if (!_activity.compareAndSet(null, BackupActivity.Restoring)) return false
+        appScope.launch {
+            val result = try {
+                backup.import(uri)?.also { imported ->
+                    imported.folderChanges.forEach { library.setFolderEnabled(it.path, it.enabled) }
+                }
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("BackupCoordinator", "Restore failed", e)
+                null
+            } finally {
+                _activity.value = null
+            }
+            _outcomes.trySend(BackupOutcome.Restored(result))
+        }
+        return true
     }
 }

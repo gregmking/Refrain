@@ -78,11 +78,11 @@ class ArtworkStore @Inject constructor(
         }
     }
 
-    private fun Bitmap.scaledTo(maxPx: Int): Bitmap {
+    internal fun Bitmap.scaledTo(maxPx: Int): Bitmap {
         val longest = maxOf(width, height)
         if (longest <= maxPx) return this
         val scale = maxPx.toFloat() / longest
-        return scale((width * scale).toInt(), (height * scale).toInt())
+        return scale(maxOf(1, (width * scale).toInt()), maxOf(1, (height * scale).toInt()))
     }
 
     /** Encodes, then frees a scaled copy (never the original, which the caller recycles). */

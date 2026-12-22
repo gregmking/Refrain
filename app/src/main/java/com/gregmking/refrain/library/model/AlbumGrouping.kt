@@ -1,5 +1,7 @@
 package com.gregmking.refrain.library.model
 
+import java.util.Locale
+
 /** The tag fields grouping needs, for one song. */
 data class GroupingInput(
     val songId: Long,
@@ -33,7 +35,7 @@ object AlbumGrouping {
             val key = if (s.albumArtistTag != null) {
                 "aa:" + TagNormalizer.identity(s.albumArtistTag) + "\u0000" + TagNormalizer.identity(s.album)
             } else {
-                "dir:" + s.folder.lowercase() + "\u0000" + TagNormalizer.identity(s.album)
+                "dir:" + s.folder.lowercase(Locale.ROOT) + "\u0000" + TagNormalizer.identity(s.album)
             }
             buckets.getOrPut(key) { mutableListOf() }.add(s)
         }

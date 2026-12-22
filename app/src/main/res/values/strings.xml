@@ -306,6 +306,8 @@
     <string name="building_library">Building your library</string>
     <string name="finding_songs">Finding your songs…</string>
     <string name="building_library_note">Your library opens as soon as your songs are read. Album art keeps loading in the background.</string>
+    <string name="scan_failed_title">Couldn\'t read your music</string>
+    <string name="scan_failed_body">Android\'s media service didn\'t respond. Try again, or go back to change your folders.</string>
 
     <!-- Settings -->
     <string name="settings_library">Library</string>
@@ -471,4 +473,6 @@
     <string name="restore_nothing_new">Everything in that backup is already here</string>
     <string name="back_up_failed">Couldn\'t save the backup</string>
     <string name="restore_failed">Couldn\'t read that file. Pick a backup Refrain made.</string>
+    <string name="backing_up">Backing up…</string>
+    <string name="restoring">Restoring…</string>
 </resources>

@@ -121,11 +121,20 @@ class LibraryRepository @Inject constructor(
     val onboarded: Flow<Boolean> = settings.onboarded
     private val _setupScanStarted = MutableStateFlow(false)
     val setupScanStarted: StateFlow<Boolean> = _setupScanStarted.asStateFlow()
+    private val _setupScanFailed = MutableStateFlow(false)
+    val setupScanFailed: StateFlow<Boolean> = _setupScanFailed.asStateFlow()
 
     /** Called from the first-run folder step: index the chosen folders. */
     fun finishFolderSetup() {
+        _setupScanFailed.value = false
         _setupScanStarted.value = true
         requests.trySend(Unit)
+    }
+
+    /** Return from a failed initial scan to the folder selection step. */
+    fun cancelFolderSetup() {
+        _setupScanFailed.value = false
+        _setupScanStarted.value = false
     }
 
     private val _hasPermission = MutableStateFlow(checkPermission())
@@ -155,6 +164,7 @@ class LibraryRepository @Inject constructor(
                 if (!checkPermission()) continue
                 val full = fullPending.getAndSet(false)
                 val ready = settings.onboarded.first() || _setupScanStarted.value
+                if (ready) _setupScanFailed.value = false
                 runCatching {
                     if (ready) {
                         scanner.scan(full, onIndexed = { if (!settings.onboarded.first()) settings.setOnboarded() })
@@ -162,8 +172,16 @@ class LibraryRepository @Inject constructor(
                         scanner.discoverFolders() // first run: just list folders for the user to choose
                     }
                 }
-                    .onSuccess { if (ready) settings.setLastSyncedAt(System.currentTimeMillis()) }
-                    .onFailure { Log.e("LibraryRepository", "Scan failed", it) }
+                    .onSuccess {
+                        if (ready) {
+                            _setupScanFailed.value = false
+                            settings.setLastSyncedAt(System.currentTimeMillis())
+                        }
+                    }
+                    .onFailure {
+                        Log.e("LibraryRepository", "Scan failed", it)
+                        if (ready && _setupScanStarted.value && !settings.onboarded.first()) _setupScanFailed.value = true
+                    }
             }
         }
         scope.launch {

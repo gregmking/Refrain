@@ -91,4 +91,14 @@ class BrowseTest {
         val songs = listOf(song(1, "Music/live/", track = 1), song(2, "Music/Live/", track = 1))
         assertEquals(listOf(2L, 1L), Folders.songsUnder(songs, "Music/").map { it.id })
     }
+
+    @Test
+    fun list_rootSlashRelativePath_staysAtRootWithoutBlankSubfolder() {
+        val songs = listOf(song(1, "/", track = 1), song(2, "Music/", track = 1))
+        val root = Folders.list(songs, "")
+        assertEquals(listOf("Music/"), root.folders.map { it.path })
+        assertEquals(listOf(1L), root.songs.map { it.id })
+        assertEquals(listOf(1L, 2L), Folders.songsUnder(songs, "").map { it.id })
+        assertEquals("", Folders.top(songs))
+    }
 }

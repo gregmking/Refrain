@@ -27,7 +27,7 @@ interface FolderDao {
 
 @Dao
 interface SongDao {
-    @Query("SELECT id, dateModified, size, dateAdded, genre, relativePath, fileName FROM song")
+    @Query("SELECT id, uri, dateModified, size, dateAdded, genre, durationMs, relativePath, fileName FROM song")
     suspend fun fingerprints(): List<SongFingerprint>
 
     @Query("SELECT * FROM song")
@@ -41,8 +41,8 @@ interface SongDao {
     @Query("SELECT * FROM song ORDER BY sortTitle")
     fun observeAll(): Flow<List<SongEntity>>
 
-    @Query("UPDATE song SET dateAdded = :dateAdded, genre = :genre WHERE id = :id")
-    suspend fun setDateAddedAndGenre(id: Long, dateAdded: Long, genre: String?)
+    @Query("UPDATE song SET dateAdded = :dateAdded, genre = :genre, uri = :uri WHERE id = :id")
+    suspend fun setStoreFields(id: Long, dateAdded: Long, genre: String?, uri: String)
 
     @Query("SELECT * FROM song WHERE id IN (:ids)")
     suspend fun byIds(ids: List<Long>): List<SongEntity>

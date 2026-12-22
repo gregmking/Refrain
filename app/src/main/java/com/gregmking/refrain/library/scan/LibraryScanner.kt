@@ -66,13 +66,16 @@ class LibraryScanner @Inject constructor(
             val toRead = if (full) wanted else wanted.filter { row ->
                 val old = stored[row.id]
                 old == null || old.dateModified != row.dateModified || old.size != row.size ||
+                    old.durationMs != row.durationMs ||
                     // Moved or renamed: the id stays, but the path, folder and file-name title change.
                     old.relativePath != row.relativePath || old.fileName != row.fileName
             }
-            // Songs stored before dates added and genres were kept (or whose values changed) just get those.
+            // Songs stored before dates added, genres or volume-specific URIs were kept just get those.
             val readIds = toRead.mapTo(HashSet()) { it.id }
-            val newDates = wanted.filter { row ->
-                row.id !in readIds && stored[row.id]?.let { it.dateAdded != row.dateAdded || it.genre != row.genre } == true
+            val newStoreFields = wanted.filter { row ->
+                row.id !in readIds && stored[row.id]?.let {
+                    it.dateAdded != row.dateAdded || it.genre != row.genre || it.uri != row.uri.toString()
+                } == true
             }
             val wantedIds = wanted.mapTo(HashSet()) { it.id }
             val removed = stored.keys.filter { it !in wantedIds }
@@ -86,16 +89,17 @@ class LibraryScanner @Inject constructor(
             // 4. Regroup in memory, then write only the rows that differ from what's stored, so a
             //    scan that changes one song doesn't rewrite (and wake every screen observing) the
             //    whole library.
+            var touchedAlbums: Set<Long> = emptySet()
             db.withTransaction {
-                newDates.forEach { db.songs().setDateAddedAndGenre(it.id, it.dateAdded, it.genre) }
-                if (read.isNotEmpty() || removed.isNotEmpty()) applyChanges(read, removed)
+                newStoreFields.forEach { db.songs().setStoreFields(it.id, it.dateAdded, it.genre, it.uri.toString()) }
+                if (read.isNotEmpty() || removed.isNotEmpty()) touchedAlbums = applyChanges(read, removed)
             }
 
             val t2 = System.currentTimeMillis()
             // Songs, albums and artists are browsable now; artwork fills in from here.
             onIndexed()
             // 5. Artwork for albums that need it.
-            extractArtwork(full)
+            extractArtwork(full, touchedAlbums)
             Log.i(TAG, "Timing: query+diff=${t0 - started}ms tags=${t1 - t0}ms db=${t2 - t1}ms art=${System.currentTimeMillis() - t2}ms")
 
             ScanResult(added, toRead.size - added, removed.size, wanted.size, System.currentTimeMillis() - started)
@@ -193,7 +197,7 @@ class LibraryScanner @Inject constructor(
      * and search entries that come out different from the stored ones are written or deleted.
      * Runs inside the caller's transaction.
      */
-    internal suspend fun applyChanges(read: List<SongEntity>, removed: List<Long>) {
+    internal suspend fun applyChanges(read: List<SongEntity>, removed: List<Long>): Set<Long> {
         val storedSongs = db.songs().getAll().associateBy { it.id }
         val gone = removed.toHashSet().apply { read.forEach { add(it.id) } }
         // In song id order, as grouping takes an album's title and artist name from its first song:
@@ -230,6 +234,13 @@ class LibraryScanner @Inject constructor(
         var row = (storedSearch.maxOfOrNull { it.rowId } ?: 0) + 1
         val fresh = aggregates.search.filter { (it.kind to it.refId) !in kept }.map { it.copy(rowId = row++) }
         fresh.chunked(500).forEach { db.search().insertAll(it) }
+
+        val readIds = read.mapTo(HashSet()) { it.id }
+        return buildSet {
+            removed.forEach { id -> storedSongs[id]?.albumId?.let(::add) }
+            read.forEach { s -> storedSongs[s.id]?.albumId?.let(::add) }
+            aggregates.songs.forEach { s -> if (s.id in readIds) add(s.albumId) }
+        }
     }
 
     /** Deletes stored rows that are no longer wanted and writes wanted rows that differ from storage. */
@@ -246,9 +257,22 @@ class LibraryScanner @Inject constructor(
         wanted.filter { storedById[id(it)] != it }.chunked(500).forEach { upsert(it) }
     }
 
-    private suspend fun extractArtwork(refreshAll: Boolean) = coroutineScope {
+    internal suspend fun extractArtwork(refreshAll: Boolean, touchedAlbums: Set<Long> = emptySet()) = coroutineScope {
+        if (refreshAll) {
+            coverlessAlbums.clear()
+            greyCovers.clear()
+        } else if (touchedAlbums.isNotEmpty()) {
+            coverlessAlbums.removeAll(touchedAlbums)
+        }
         val albums = db.albums().getAll()
-        val pending = if (refreshAll) albums else albums.filter { it.artKey == null }
+        if (touchedAlbums.isNotEmpty()) {
+            val liveIds = albums.mapTo(HashSet()) { it.id }
+            coverlessAlbums.retainAll(liveIds)
+        }
+        val pending = if (refreshAll) albums else albums.filter {
+            (it.artKey == null && it.id !in coverlessAlbums) || it.id in touchedAlbums
+        }
+        var anyArtChanged = false
         if (pending.isNotEmpty()) {
             val songsByAlbum = db.songs().getAll().groupBy { it.albumId }
             val done = AtomicInteger(0)
@@ -257,15 +281,18 @@ class LibraryScanner @Inject constructor(
             pending.chunked(48).forEach { batch ->
                 val results = batch.map { album ->
                     async(artDispatcher) {
-                        val first = songsByAlbum[album.id]
-                            ?.minWithOrNull(compareBy({ it.discNo ?: 0 }, { it.trackNo ?: 0 }))
-                        val key = first?.let { art.extract(it.uri.toUri()) }
+                        val tracks = songsByAlbum[album.id]
+                            ?.sortedWith(compareBy({ it.discNo ?: 0 }, { it.trackNo ?: 0 }, { it.id }))
+                            .orEmpty()
+                        val key = tracks.firstNotNullOfOrNull { art.extract(it.uri.toUri()) }
+                        if (key == null) coverlessAlbums.add(album.id) else coverlessAlbums.remove(album.id)
                         _state.value = ScanState.Artwork(done.incrementAndGet(), pending.size)
                         album to key
                     }
                 }.awaitAll()
                 val changed = results.filter { (album, key) -> key != album.artKey }
                 if (changed.isNotEmpty()) {
+                    anyArtChanged = true
                     db.withTransaction {
                         changed.forEach { (album, key) -> db.albums().setArt(album.id, key) }
                         db.artists().refreshArt()
@@ -273,8 +300,12 @@ class LibraryScanner @Inject constructor(
                 }
             }
         }
-        art.prune(db.albums().getAll().mapNotNull { it.artKey }.toSet())
-        computeSeeds()
+        if (refreshAll || anyArtChanged || touchedAlbums.isNotEmpty()) {
+            art.prune(db.albums().getAll().mapNotNull { it.artKey }.toSet())
+        }
+        if (refreshAll || anyArtChanged || albums.any { it.artKey != null && it.seedColor == null && it.artKey !in greyCovers }) {
+            computeSeeds()
+        }
     }
 
     /**
@@ -294,6 +325,9 @@ class LibraryScanner @Inject constructor(
         }
         Log.i(TAG, "Seed colors: ${seeds.size} covers in ${System.currentTimeMillis() - started}ms")
     }
+
+    /** Albums confirmed to have no cover art, so unchanged foreground scans don't re-probe them. */
+    private val coverlessAlbums = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
 
     /** Covers with no usable color, so they aren't re-read on every scan of this process. */
     private val greyCovers = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()

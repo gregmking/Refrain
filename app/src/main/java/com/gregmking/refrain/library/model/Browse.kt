@@ -1,6 +1,7 @@
 package com.gregmking.refrain.library.model
 
 import com.gregmking.refrain.library.db.SongEntity
+import java.util.Locale
 
 data class Genre(val id: Long, val name: String, val songs: List<SongEntity>)
 
@@ -19,16 +20,16 @@ object Genres {
         .split(';', '\u0000', '|')
         .map { it.replace(numeric, "").trim().replace(Regex("\\s+"), " ") }
         .filter { it.isNotEmpty() && it.any(Char::isLetter) }
-        .distinctBy { it.lowercase() }
+        .distinctBy { it.lowercase(Locale.ROOT) }
 
-    fun id(name: String): Long = TagNormalizer.stableId("genre:" + name.lowercase())
+    fun id(name: String): Long = TagNormalizer.stableId("genre:" + name.lowercase(Locale.ROOT))
 
     /** Every genre, by name, each with its songs by artist, album and track. */
     fun all(songs: List<SongEntity>): List<Genre> {
         val names = HashMap<String, String>()
         val members = HashMap<String, MutableList<SongEntity>>()
         for (s in songs) for (g in split(s.genre)) {
-            val key = g.lowercase()
+            val key = g.lowercase(Locale.ROOT)
             names.putIfAbsent(key, g)
             members.getOrPut(key) { ArrayList() } += s
         }
@@ -51,7 +52,7 @@ object Genres {
             { it.albumId }, { it.discNo ?: 1 }, { it.trackNo ?: Int.MAX_VALUE }, { it.sortTitle },
         )
         for (s in songs) for (g in split(s.genre)) {
-            val key = g.lowercase()
+            val key = g.lowercase(Locale.ROOT)
             names.putIfAbsent(key, g)
             counts[key] = (counts[key] ?: 0) + 1
             val first = firsts[key]
@@ -68,7 +69,7 @@ object Genres {
         for (s in songs) {
             var matched = false
             for (g in split(s.genre)) {
-                if (id(g.lowercase()) == id) {
+                if (id(g) == id) {
                     if (name == null) name = g
                     matched = true
                 }
@@ -81,14 +82,14 @@ object Genres {
 
     /** A genre's name as [one] gives it, without collecting or sorting its songs. */
     fun nameOf(songs: List<SongEntity>, id: Long): String? {
-        for (s in songs) for (g in split(s.genre)) if (id(g.lowercase()) == id) return g
+        for (s in songs) for (g in split(s.genre)) if (id(g) == id) return g
         return null
     }
 
     /** Number of distinct genres across raw genre tags, without building or sorting song lists. */
     fun count(rawGenres: Collection<String>): Int {
         val seen = HashSet<String>()
-        for (raw in rawGenres) for (g in split(raw)) seen += g.lowercase()
+        for (raw in rawGenres) for (g in split(raw)) seen += g.lowercase(Locale.ROOT)
         return seen.size
     }
 }
@@ -106,12 +107,14 @@ data class FolderListing(val folders: List<FolderEntry>, val songs: List<SongEnt
 object Folders {
     fun id(path: String): Long = TagNormalizer.stableId("folder:$path")
 
+    private fun normalize(relativePath: String): String = relativePath.trimStart('/')
+
     fun list(songs: List<SongEntity>, path: String): FolderListing {
         val counts = HashMap<String, Int>()
         val firsts = HashMap<String, SongEntity>()
         val here = ArrayList<SongEntity>()
         for (s in songs) {
-            val rel = s.relativePath
+            val rel = normalize(s.relativePath)
             if (rel == path) here += s
             else if (rel.startsWith(path)) {
                 val child = path + rel.substring(path.length).substringBefore('/') + "/"
@@ -125,9 +128,9 @@ object Folders {
 
     /** Every song in [path] and below, folder by folder. */
     fun songsUnder(songs: List<SongEntity>, path: String): List<SongEntity> =
-        songs.filter { it.relativePath.startsWith(path) }
-            .groupBy { it.relativePath }
-            .toSortedMap(compareBy<String> { it.lowercase() }.thenBy { it })
+        songs.filter { normalize(it.relativePath).startsWith(path) }
+            .groupBy { normalize(it.relativePath) }
+            .toSortedMap(compareBy<String> { it.lowercase(Locale.ROOT) }.thenBy { it })
             .values.flatMap(::sortedInFolder)
 
     /** The folder an [id] stands for, if any song is in it or below. */
@@ -135,7 +138,7 @@ object Folders {
         if (id == id("")) return ""
         val seen = HashSet<String>()
         for (s in songs) {
-            var p = s.relativePath
+            var p = normalize(s.relativePath)
             while (p.isNotEmpty() && seen.add(p)) {
                 if (id(p) == id) return p
                 p = p.dropLast(1).substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
@@ -160,10 +163,10 @@ object Folders {
     fun firstSong(songs: List<SongEntity>): SongEntity? = songs.minWithOrNull(playOrder)
 
     /** [songsUnder]'s order without grouping: folder by folder, then as [sortedInFolder]. */
-    private val playOrder = compareBy<SongEntity>({ it.relativePath.lowercase() }, { it.relativePath })
-        .thenBy { it.discNo ?: 1 }.thenBy { it.trackNo ?: Int.MAX_VALUE }.thenBy { it.fileName.lowercase() }
+    private val playOrder = compareBy<SongEntity>({ normalize(it.relativePath).lowercase(Locale.ROOT) }, { normalize(it.relativePath) })
+        .thenBy { it.discNo ?: 1 }.thenBy { it.trackNo ?: Int.MAX_VALUE }.thenBy { it.fileName.lowercase(Locale.ROOT) }
 
     /** Track order where the tags have it, then file name, as a file manager would list them. */
     private fun sortedInFolder(list: List<SongEntity>) =
-        list.sortedWith(compareBy<SongEntity>({ it.discNo ?: 1 }, { it.trackNo ?: Int.MAX_VALUE }, { it.fileName.lowercase() }))
+        list.sortedWith(compareBy<SongEntity>({ it.discNo ?: 1 }, { it.trackNo ?: Int.MAX_VALUE }, { it.fileName.lowercase(Locale.ROOT) }))
 }
