@@ -50,6 +50,7 @@ import com.gregmking.refrain.core.ui.MediaRow
 import com.gregmking.refrain.core.ui.MenuAction
 import com.gregmking.refrain.core.ui.count
 import com.gregmking.refrain.feature.actions.LocalSnackbars
+import com.gregmking.refrain.feature.library.GridScroll
 import com.gregmking.refrain.feature.library.LibraryScaffold
 import com.gregmking.refrain.feature.library.LibraryViewModel
 import com.gregmking.refrain.feature.stats.ListeningRowViewModel
@@ -67,6 +68,7 @@ fun PlaylistsTab(
     library: LibraryViewModel,
     vm: PlaylistsViewModel,
     padding: PaddingValues,
+    scroll: GridScroll,
     onSettings: () -> Unit,
     onPlaylist: (Long) -> Unit,
     onGenres: () -> Unit,
@@ -112,6 +114,7 @@ fun PlaylistsTab(
         scan = scan,
         emptyMessage = "",
         contentPadding = padding,
+        scroll = scroll,
         onSettings = onSettings,
         onShuffle = null,
     ) {

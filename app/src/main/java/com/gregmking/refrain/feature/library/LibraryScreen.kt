@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -34,6 +35,11 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -55,6 +61,19 @@ import com.gregmking.refrain.core.ui.formatNumber
 import com.gregmking.refrain.library.scan.ScanState
 
 /**
+ * How far down a tab is scrolled, kept outside its page: beside a detail page (SplitPane) each
+ * selection shows a new copy of the tab, which must start where the last one was. A position
+ * rather than one shared LazyGridState, as both copies are on screen while the pages change over.
+ */
+class GridScroll(var index: Int = 0, var offset: Int = 0) {
+    fun reset() { index = 0; offset = 0 }
+
+    companion object {
+        val Saver: Saver<GridScroll, Any> = listSaver(save = { listOf(it.index, it.offset) }, restore = { GridScroll(it[0], it[1]) })
+    }
+}
+
+/**
  * Shared frame for the library tabs: pinned search pill, then a scrolling big title (plus
  * Shuffle on Artists / Albums / Songs), then the tab's content. One adaptive lazy grid (at
  * least 2 columns on phones, more on landscape/tablets), so the Albums grid and full-width
@@ -69,6 +88,7 @@ fun LibraryScaffold(
     scan: ScanState,
     emptyMessage: String,
     contentPadding: PaddingValues,
+    scroll: GridScroll,
     onSettings: () -> Unit,
     /** Shuffles the whole library. Null hides the button (Playlists, where it would read as shuffling a playlist). */
     onShuffle: (() -> Unit)?,
@@ -97,7 +117,14 @@ fun LibraryScaffold(
             label = "library-body",
         ) { empty ->
           val haptics = rememberHaptics()
-    val gridState = rememberLazyGridState()
+          // Only the tab's content scrolls; the empty and loading pages must not move its position.
+          val gridState = if (empty == false) remember(scroll) { LazyGridState(scroll.index, scroll.offset) } else rememberLazyGridState()
+          if (empty == false) LaunchedEffect(gridState, scroll) {
+              snapshotFlow { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }.collect { (index, offset) ->
+                  scroll.index = index
+                  scroll.offset = offset
+              }
+          }
           Box(Modifier.fillMaxSize()) {
             LazyVerticalGrid(
                 columns = ALBUM_GRID_COLUMNS,

@@ -45,3 +45,9 @@ enum class Tab(
     Songs(SongsRoute, R.string.songs, AppIcons.MusicNote, AppIcons.MusicNoteFilled),
     Playlists(PlaylistsRoute, R.string.library, AppIcons.Queue, AppIcons.QueueFilled),
 }
+
+/**
+ * The back stack with [tab] showing. Like Google's own apps: Artists is the start destination, so
+ * back from another tab returns to Artists before leaving the app.
+ */
+internal fun tabStack(tab: Tab): List<NavKey> = if (tab == Tab.Artists) listOf(ArtistsRoute) else listOf(ArtistsRoute, tab.route)

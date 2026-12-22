@@ -18,6 +18,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
@@ -729,11 +730,11 @@ class PlaybackService : MediaLibraryService() {
                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             Commands.TOGGLE_PLAY_PAUSE -> scope.future {
-                if (player.playWhenReady) {
+                // Play also after the queue has ended or stopped on an error, where the widget shows Play.
+                if (!Util.shouldShowPlayButton(player)) {
                     player.pause()
                 } else if (player.mediaItemCount > 0) {
-                    if (player.playbackState == Player.STATE_IDLE) player.prepare()
-                    player.play()
+                    Util.handlePlayButtonAction(player)
                     // Hold the widget's controller briefly on cold start until Media3 promotes to foreground.
                     delay(WIDGET_PROMOTE_DELAY_MS)
                 }

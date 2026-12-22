@@ -46,12 +46,14 @@ object AppShortcuts {
     ): ShortcutInfo = ShortcutInfo.Builder(context, id)
         .setShortLabel(context.getString(label))
         .setIcon(adaptiveShortcutIcon(context, iconRes))
-        .setIntent(
-            Intent(context, MainActivity::class.java)
-                .setAction(action)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-        )
+        .setIntent(intent(context, action))
         .build()
+
+    /** Reuses the app if it's open (MainActivity.onNewIntent) rather than closing it and starting over. */
+    internal fun intent(context: Context, action: String): Intent =
+        Intent(context, MainActivity::class.java)
+            .setAction(action)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
     /** Renders a Material You tinted adaptive shortcut icon matching Pixel's first-party apps. */
     private fun adaptiveShortcutIcon(context: Context, @DrawableRes iconRes: Int): Icon {

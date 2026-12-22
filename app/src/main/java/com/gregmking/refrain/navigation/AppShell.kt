@@ -65,6 +65,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -129,6 +130,7 @@ import com.gregmking.refrain.feature.detail.ArtistLikedScreen
 import com.gregmking.refrain.feature.detail.ArtistScreen
 import com.gregmking.refrain.feature.library.AlbumsTab
 import com.gregmking.refrain.feature.library.ArtistsTab
+import com.gregmking.refrain.feature.library.GridScroll
 import com.gregmking.refrain.feature.library.LibraryViewModel
 import com.gregmking.refrain.feature.library.SongsTab
 import com.gregmking.refrain.feature.onboarding.OnboardingFlow
@@ -224,9 +226,25 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     val searchVm: SearchViewModel = hiltViewModel()
     val searchState = rememberSearchBarState()
     val search = remember(searchState, searchVm) { LibrarySearch(searchState, searchVm.field) }
-    // Set when a page opens from search, so coming back to the tabs reopens it, as back from a
-    // page opened by any search does.
-    var reopenSearch by rememberSaveable { mutableStateOf(false) }
+    // How deep the back stack was when a page opened from search, so coming back to where search
+    // was reopens it, as back from a page opened by any search does. 0 with nothing to reopen.
+    var searchDepth by rememberSaveable { mutableIntStateOf(0) }
+    // Where each tab is scrolled to, for its page and its copy beside a detail page alike.
+    val tabScroll = Tab.entries.associateWith { rememberSaveable(saver = GridScroll.Saver) { GridScroll() } }
+    fun searchOpen() = searchState.currentValue == SearchBarValue.Expanded || searchState.targetValue == SearchBarValue.Expanded
+    // Going somewhere other than back to search: it doesn't reopen, and the next one starts afresh.
+    fun forgetSearch() {
+        searchDepth = 0
+        if (!searchOpen()) searchVm.field.clearText()
+    }
+    fun selectTab(tab: Tab) {
+        forgetSearch()
+        if (backStack.lastOrNull() == tab.route) return
+        // A tab left behind starts from its top next time. Artists stays underneath, as it was.
+        Tab.entries.forEach { if (it != tab && it != Tab.Artists) tabScroll.getValue(it).reset() }
+        backStack.clear()
+        backStack.addAll(tabStack(tab))
+    }
     val playerVm: PlayerViewModel = hiltViewModel()
     val player by playerVm.player.collectAsStateWithLifecycle()
     val seeds by playerVm.seeds.collectAsStateWithLifecycle()
@@ -241,6 +259,9 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
         if (openNowPlaying > 0) {
             launchChecked = true
             nowPlaying = true
+            // Search has a window of its own, over Now Playing.
+            forgetSearch()
+            if (searchOpen()) searchState.animateToCollapsed()
         }
     }
     // Launcher shortcuts that open a specific page (must not be covered by auto-open Now Playing).
@@ -248,22 +269,19 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
         val target = shortcut?.second ?: return@LaunchedEffect
         launchChecked = true
         nowPlaying = false
-        val route: NavKey = when (target) {
+        when (target) {
             AppShortcutTarget.Liked -> {
-                if (currentTab != Tab.Playlists) {
-                    backStack.remove(PlaylistsRoute)
-                    backStack.add(PlaylistsRoute)
-                }
-                PlaylistRoute(SmartList.Liked.id)
+                selectTab(Tab.Playlists)
+                backStack.add(PlaylistRoute(SmartList.Liked.id))
+                if (searchOpen()) searchState.animateToCollapsed()
             }
             AppShortcutTarget.Search -> {
+                forgetSearch()
                 // Search opens from a tab's search bar: back out to the tab, then expand it.
                 while (backStack.size > 1 && Tab.entries.none { it.route == backStack.last() }) backStack.removeAt(backStack.lastIndex)
                 searchState.animateToExpanded()
-                return@LaunchedEffect
             }
         }
-        if (backStack.lastOrNull() != route) backStack.add(route)
     }
     // While a finger is on the seek bar the sheet is locked in place.
     var scrubbing by remember { mutableStateOf(false) }
@@ -297,6 +315,10 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
             nowPlaying = true
         }
     }
+    // Closed, it waits just below the screen, also after the window changes size (unfolding).
+    LaunchedEffect(screenHeight, sheetShown) {
+        if (!nowPlaying && !sheetShown) sheetOffset.snapTo(screenHeight)
+    }
     LaunchedEffect(nowPlaying) {
         if (nowPlaying) {
             sheetShown = true
@@ -328,33 +350,31 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val fastEffects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
 
-    // Like Google's own apps: Artists is the start destination, so back from another
-    // tab returns to Artists before leaving the app.
-    fun selectTab(tab: Tab) {
-        reopenSearch = false
-        if (backStack.lastOrNull() == tab.route) return
-        backStack.clear()
-        backStack.add(ArtistsRoute)
-        if (tab != Tab.Artists) backStack.add(tab.route)
-    }
     fun push(route: NavKey) {
         // A page opened from search (a result, or an action on one): search steps aside for it.
-        if (searchState.currentValue == SearchBarValue.Expanded || searchState.targetValue == SearchBarValue.Expanded) {
-            reopenSearch = true
+        // Not again while it does: a double tap would count the page just opened as where search was.
+        if (searchState.targetValue == SearchBarValue.Expanded) {
+            searchDepth = backStack.size
             scope.launch { searchState.animateToCollapsed() }
         }
         backStack.add(route)
     }
-    // Back on a tab after a page opened from search: search again, as it was.
-    LaunchedEffect(current) {
-        if (reopenSearch && Tab.entries.any { it.route == current }) {
-            reopenSearch = false
+    // Another item picked in the list beside a detail page takes the page's place.
+    fun replace(old: NavKey, new: NavKey) {
+        if (backStack.lastOrNull() != old || old == new) return
+        forgetSearch()
+        backStack[backStack.lastIndex] = new
+    }
+    // Back where search was after a page opened from it: search again, as it was.
+    LaunchedEffect(current, backStack.size) {
+        if (searchDepth > 0 && backStack.size <= searchDepth) {
+            searchDepth = 0
             searchState.animateToExpanded()
         }
     }
     // Leaving search (rather than opening a page from it) starts the next one afresh.
     LaunchedEffect(searchState) {
-        snapshotFlow { searchState.currentValue }.collect { if (it == SearchBarValue.Collapsed && !reopenSearch) searchVm.field.clearText() }
+        snapshotFlow { searchState.currentValue }.collect { if (it == SearchBarValue.Collapsed && searchDepth == 0) searchVm.field.clearText() }
     }
     // Never the last page: a second tap on a back arrow, landing before the first has finished,
     // would otherwise empty the stack, which navigation can't show.
@@ -477,8 +497,9 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     ) {
     // Mostly on screen: Now Playing's colors, not the page's, sit under the status and nav bars,
     // and the library underneath is hidden from TalkBack, which would otherwise wander into it.
-    // Derived, so dragging the sheet doesn't recompose the shell every frame.
-    val sheetCovers by remember(screenHeight) { derivedStateOf { nowPlaying && sheetOffset.value < screenHeight / 2 } }
+    // Derived, so dragging the sheet doesn't recompose the shell every frame. Until the player
+    // connects there's no sheet to see, so the library stays readable.
+    val sheetCovers by remember(screenHeight) { derivedStateOf { nowPlaying && player != null && sheetOffset.value < screenHeight / 2 } }
     Box(Modifier.fillMaxSize()) {
     Row(Modifier.fillMaxSize().semantics { if (sheetCovers) hideFromAccessibility() }) {
     AnimatedVisibility(
@@ -511,7 +532,7 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
         // The rail already keeps clear of the side the system bars or cutout are on.
         modifier = if (wide && showNav) Modifier.consumeWindowInsets(barInsets.only(WindowInsetsSides.Start)) else Modifier,
         // While Now Playing is open its own host shows them, above the sheet (see below).
-        snackbarHost = { if (!nowPlaying) RefrainSnackbarHost(snackbars) },
+        snackbarHost = { if (!nowPlaying || player == null) RefrainSnackbarHost(snackbars) },
         bottomBar = {
             AnimatedVisibility(
                 visible = showNav,
@@ -577,12 +598,12 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
             ),
             modifier = Modifier,
             entryProvider = entryProvider {
-                entry<ArtistsRoute> { ArtistsTab(library, padding, { push(SettingsRoute) }, { push(ArtistRoute(it)) }) }
-                entry<AlbumsRoute> { AlbumsTab(library, padding, { push(SettingsRoute) }, { push(AlbumRoute(it)) }) }
-                entry<SongsRoute> { SongsTab(library, padding, { push(SettingsRoute) }) }
+                entry<ArtistsRoute> { ArtistsTab(library, padding, tabScroll.getValue(Tab.Artists), { push(SettingsRoute) }, { push(ArtistRoute(it)) }) }
+                entry<AlbumsRoute> { AlbumsTab(library, padding, tabScroll.getValue(Tab.Albums), { push(SettingsRoute) }, { push(AlbumRoute(it)) }) }
+                entry<SongsRoute> { SongsTab(library, padding, tabScroll.getValue(Tab.Songs), { push(SettingsRoute) }) }
                 entry<PlaylistsRoute> {
                     PlaylistsTab(
-                        library, playlistsVm, padding, { push(SettingsRoute) }, { push(PlaylistRoute(it)) },
+                        library, playlistsVm, padding, tabScroll.getValue(Tab.Playlists), { push(SettingsRoute) }, { push(PlaylistRoute(it)) },
                         onGenres = { push(GenresRoute) },
                         onFolders = { push(FolderRoute("")) },
                         onStats = { push(StatsRoute) },
@@ -613,10 +634,8 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
                         padding = padding,
                         list = { listPadding ->
                             PlaylistsTab(
-                                library, playlistsVm, listPadding, { push(SettingsRoute) },
-                                onPlaylist = { id ->
-                                    if (backStack.lastOrNull() == key && key.id != id) backStack[backStack.lastIndex] = PlaylistRoute(id)
-                                },
+                                library, playlistsVm, listPadding, tabScroll.getValue(Tab.Playlists), { push(SettingsRoute) },
+                                onPlaylist = { replace(key, PlaylistRoute(it)) },
                                 onGenres = { push(GenresRoute) },
                                 onFolders = { push(FolderRoute("")) },
                                 onStats = { push(StatsRoute) },
@@ -637,9 +656,7 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
                         enabled = fromTab,
                         padding = padding,
                         list = { listPadding ->
-                            ArtistsTab(library, listPadding, { push(SettingsRoute) }) { id ->
-                                if (backStack.lastOrNull() == key && key.id != id) backStack[backStack.lastIndex] = ArtistRoute(id)
-                            }
+                            ArtistsTab(library, listPadding, tabScroll.getValue(Tab.Artists), { push(SettingsRoute) }) { replace(key, ArtistRoute(it)) }
                         },
                         detail = { detailPadding ->
                             ArtistScreen(key.id, detailPadding, onBack = ::pop, onAlbum = { push(AlbumRoute(it)) }, onLiked = { push(ArtistLikedRoute(key.id)) }, onAllAlbums = { push(ArtistAlbumsRoute(key.id)) })
@@ -657,9 +674,7 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
                         enabled = fromTab,
                         padding = padding,
                         list = { listPadding ->
-                            AlbumsTab(library, listPadding, { push(SettingsRoute) }) { id ->
-                                if (backStack.lastOrNull() == key && key.id != id) backStack[backStack.lastIndex] = AlbumRoute(id)
-                            }
+                            AlbumsTab(library, listPadding, tabScroll.getValue(Tab.Albums), { push(SettingsRoute) }) { replace(key, AlbumRoute(it)) }
                         },
                         detail = { detailPadding -> AlbumScreen(key.id, detailPadding, onBack = ::pop, onArtist = { push(ArtistRoute(it)) }) },
                     )
@@ -739,7 +754,7 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
         )
     }
     // Snackbars raised from Now Playing ("Added to playlist") would otherwise sit under it, unseen.
-    if (nowPlaying) {
+    if (nowPlaying && player != null) {
         RefrainSnackbarHost(
             snackbars,
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
