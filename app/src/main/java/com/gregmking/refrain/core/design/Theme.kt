@@ -8,7 +8,7 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -33,15 +33,16 @@ fun RefrainTheme(
     }
     val context = LocalContext.current
     val colors = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    // System bar icons follow the app's theme, which can differ from the phone's.
+    // System bar icons follow the app's theme, which can differ from the phone's. Only when it
+    // changes: Now Playing sets its own while it's open, which every recomposition would undo.
     val view = LocalView.current
     if (!view.isInEditMode) {
-        SideEffect {
-            val window = (view.context as? Activity)?.window ?: return@SideEffect
-            WindowCompat.getInsetsController(window, view).run {
+        DisposableEffect(view, dark) {
+            (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view) }?.run {
                 isAppearanceLightStatusBars = !dark
                 isAppearanceLightNavigationBars = !dark
             }
+            onDispose { }
         }
     }
 
