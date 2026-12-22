@@ -21,7 +21,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -29,6 +31,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -218,26 +221,83 @@ internal fun RecapPager(
                     )
                 },
         ) { page ->
-            Box(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp), contentAlignment = Alignment.Center) {
+            CardFrame { room ->
                 when (cards[page]) {
-                    RecapCard.Intro -> IntroCard(year)
-                    RecapCard.Minutes -> MinutesCard(s)
-                    RecapCard.TopArtist -> TopArtistCard(s, art, onArtist)
+                    RecapCard.Intro -> IntroCard(room, year)
+                    RecapCard.Minutes -> MinutesCard(room, s)
+                    RecapCard.TopArtist -> TopArtistCard(room, s, art, onArtist)
                     RecapCard.TopArtists -> RankedCard(
+                        room,
                         stringResource(R.string.top_artists),
                         s.topArtists.map { it.name to pluralStringResource(R.plurals.recap_minutes_short, minutes(it.ms), formatNumber(minutes(it.ms))) },
                     )
-                    RecapCard.TopSong -> TopSongCard(s, art, onPlay)
+                    RecapCard.TopSong -> TopSongCard(room, s, art, onPlay)
                     RecapCard.TopSongs -> RankedCard(
+                        room,
                         stringResource(R.string.top_songs),
                         s.topSongs.map { it.title to listOfNotNull(it.artist, pluralStringResource(R.plurals.play_count, it.plays, formatNumber(it.plays))).joinToString(" · ") },
                     )
-                    RecapCard.TopAlbum -> TopAlbumCard(s, art, onAlbum)
-                    RecapCard.Clock -> ClockCard(s)
-                    RecapCard.Months -> MonthsCard(s)
+                    RecapCard.TopAlbum -> TopAlbumCard(room, s, art, onAlbum)
+                    RecapCard.Clock -> ClockCard(room, s)
+                    RecapCard.Months -> MonthsCard(room, s)
                     RecapCard.Summary -> SummaryCard(year, s)
                 }
             }
+        }
+    }
+}
+
+/** The space a card has. [short] is a phone on its side: too low to stack a card, and wide enough not to. */
+private class Room(val width: Dp, val height: Dp) {
+    val short = height < SHORT_CARD && width >= WIDE_CARD
+}
+
+/** Centers a card in its page, and lets it scroll when it's taller, as with large text. */
+@Composable
+private fun CardFrame(card: @Composable (Room) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp)) {
+        val room = Room(maxWidth, maxHeight)
+        Box(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight),
+            contentAlignment = Alignment.Center,
+        ) { card(room) }
+    }
+}
+
+/**
+ * A card around one [picture], up to [size]: the heading above it and the words below, or where
+ * the page is [Room.short], both beside it, so nothing falls off the bottom. There, a heading that
+ * the picture finishes ("You listened for" 300 minutes) comes before it with [headingFirst].
+ */
+@Composable
+private fun PictureCard(
+    room: Room,
+    heading: String?,
+    size: Dp,
+    spacing: Dp,
+    picture: @Composable (Dp) -> Unit,
+    headingFirst: Boolean = false,
+    words: @Composable ColumnScope.() -> Unit,
+) {
+    if (room.short) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+            if (headingFirst && heading != null) Box(Modifier.weight(1f, fill = false)) { Eyebrow(heading) }
+            picture(minOf(size, room.height, room.width * 0.4f))
+            Column(
+                Modifier.weight(1f, fill = false),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                if (!headingFirst && heading != null) Eyebrow(heading)
+                words()
+            }
+        }
+    } else {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(spacing)) {
+            heading?.let { Eyebrow(it) }
+            // Smaller on a low page, such as half of a split screen, to leave the words some of it.
+            picture(minOf(size, room.height * 0.6f))
+            words()
         }
     }
 }
@@ -304,9 +364,9 @@ private fun Eyebrow(text: String) {
 }
 
 @Composable
-private fun IntroCard(year: Int) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        TurningShape(MaterialShapes.Cookie12Sided.toShape(), 300.dp)
+private fun IntroCard(room: Room, year: Int) {
+    Box(contentAlignment = Alignment.Center) {
+        TurningShape(MaterialShapes.Cookie12Sided.toShape(), minOf(300.dp, room.height))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 year.toString(),
@@ -324,25 +384,32 @@ private fun IntroCard(year: Int) {
 }
 
 @Composable
-private fun MinutesCard(s: ListeningSummary) {
+private fun MinutesCard(room: Room, s: ListeningSummary) {
     val minutes = minutes(s.totals.ms)
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Eyebrow(stringResource(R.string.recap_you_listened_for))
-        Box(Modifier.size(300.dp), contentAlignment = Alignment.Center) {
-            TurningShape(MaterialShapes.Flower.toShape(), 300.dp)
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    formatNumber(minutes),
-                    style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-                Text(
-                    pluralStringResource(R.plurals.recap_minutes, minutes),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
+    PictureCard(
+        room,
+        heading = stringResource(R.string.recap_you_listened_for),
+        size = 300.dp,
+        spacing = 16.dp,
+        picture = { size ->
+            Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+                TurningShape(MaterialShapes.Flower.toShape(), size)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        formatNumber(minutes),
+                        style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    Text(
+                        pluralStringResource(R.plurals.recap_minutes, minutes),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
             }
-        }
+        },
+        headingFirst = true,
+    ) {
         val days = minutes / (24 * 60)
         val hours = minutes / 60
         val equivalent = when {
@@ -356,19 +423,31 @@ private fun MinutesCard(s: ListeningSummary) {
     }
 }
 
+/** A cover on a [PictureCard], with a little more room around it when it's in the column. */
 @Composable
-private fun TopArtistCard(s: ListeningSummary, art: RecapArt, onArtist: (Long) -> Unit) {
+private fun CardCover(room: Room, file: File?, shape: Shape, size: Dp, onClick: (() -> Unit)? = null) {
+    CoverArt(
+        file,
+        shape,
+        size,
+        modifier = Modifier
+            .padding(vertical = if (room.short) 0.dp else 12.dp)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+    )
+}
+
+@Composable
+private fun TopArtistCard(room: Room, s: ListeningSummary, art: RecapArt, onArtist: (Long) -> Unit) {
     val top = s.topArtists.first()
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Eyebrow(stringResource(R.string.recap_top_artist))
-        CoverArt(
-            art.large(top.artKey),
-            MaterialShapes.Cookie9Sided.toShape(),
-            240.dp,
-            modifier = Modifier.padding(vertical = 12.dp).then(
-                if (top.artistId != null) Modifier.clickable { onArtist(top.artistId) } else Modifier,
-            ),
-        )
+    PictureCard(
+        room,
+        heading = stringResource(R.string.recap_top_artist),
+        size = 240.dp,
+        spacing = 12.dp,
+        picture = { size ->
+            CardCover(room, art.large(top.artKey), MaterialShapes.Cookie9Sided.toShape(), size, top.artistId?.let { id -> { onArtist(id) } })
+        },
+    ) {
         BigName(top.name)
         Text(
             listOf(
@@ -382,11 +461,15 @@ private fun TopArtistCard(s: ListeningSummary, art: RecapArt, onArtist: (Long) -
 }
 
 @Composable
-private fun TopSongCard(s: ListeningSummary, art: RecapArt, onPlay: (TopSong) -> Unit) {
+private fun TopSongCard(room: Room, s: ListeningSummary, art: RecapArt, onPlay: (TopSong) -> Unit) {
     val top = s.topSongs.first()
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Eyebrow(stringResource(R.string.recap_top_song))
-        CoverArt(art.covers[top.albumId], RoundedCornerShape(28.dp), 240.dp, modifier = Modifier.padding(vertical = 12.dp))
+    PictureCard(
+        room,
+        heading = stringResource(R.string.recap_top_song),
+        size = 240.dp,
+        spacing = 12.dp,
+        picture = { size -> CardCover(room, art.covers[top.albumId], RoundedCornerShape(28.dp), size) },
+    ) {
         BigName(top.title)
         top.artist?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         Text(
@@ -405,39 +488,57 @@ private fun TopSongCard(s: ListeningSummary, art: RecapArt, onPlay: (TopSong) ->
 }
 
 @Composable
-private fun TopAlbumCard(s: ListeningSummary, art: RecapArt, onAlbum: (Long) -> Unit) {
+private fun TopAlbumCard(room: Room, s: ListeningSummary, art: RecapArt, onAlbum: (Long) -> Unit) {
     val top = s.topAlbums.first()
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Eyebrow(stringResource(R.string.recap_top_album))
-        CoverArt(
-            art.large(top.artKey),
-            RoundedCornerShape(28.dp),
-            280.dp,
-            modifier = Modifier.padding(vertical = 12.dp).then(
-                if (top.albumId != null) Modifier.clickable { onAlbum(top.albumId) } else Modifier,
-            ),
-        )
+    PictureCard(
+        room,
+        heading = stringResource(R.string.recap_top_album),
+        size = 280.dp,
+        spacing = 12.dp,
+        picture = { size ->
+            CardCover(room, art.large(top.artKey), RoundedCornerShape(28.dp), size, top.albumId?.let { id -> { onAlbum(id) } })
+        },
+    ) {
         BigName(top.title)
         top.artist?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
-/** A top-five list, big. */
+/** A top-five list, big. Where the page is [Room.short] the heading goes beside it, so all five fit. */
 @Composable
-private fun RankedCard(title: String, rows: List<Pair<String, String>>) {
-    Column(Modifier.fillMaxWidth().widthIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        Eyebrow(title)
+private fun RankedCard(room: Room, title: String, rows: List<Pair<String, String>>) {
+    if (room.short) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(32.dp),
+        ) {
+            Eyebrow(title)
+            RankedRows(rows, small = true, modifier = Modifier.weight(1f))
+        }
+    } else {
+        Column(Modifier.fillMaxWidth().widthIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Eyebrow(title)
+            RankedRows(rows, small = false)
+        }
+    }
+}
+
+@Composable
+private fun RankedRows(rows: List<Pair<String, String>>, small: Boolean, modifier: Modifier = Modifier) {
+    val type = MaterialTheme.typography
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (small) 4.dp else 20.dp)) {
         rows.forEachIndexed { i, (name, detail) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     formatNumber(i + 1),
-                    style = MaterialTheme.typography.displaySmall,
+                    style = if (small) type.headlineMedium else type.displaySmall,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.widthIn(min = 48.dp),
                 )
                 Column(Modifier.weight(1f)) {
-                    Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(name, style = if (small) type.titleMedium else type.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(detail, style = if (small) type.bodySmall else type.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -445,7 +546,7 @@ private fun RankedCard(title: String, rows: List<Pair<String, String>>) {
 }
 
 @Composable
-private fun ClockCard(s: ListeningSummary) {
+private fun ClockCard(room: Room, s: ListeningSummary) {
     val context = LocalContext.current
     val peak = s.patterns.peakHour ?: return
     val persona = when (peak) {
@@ -454,11 +555,18 @@ private fun ClockCard(s: ListeningSummary) {
         in 18..22 -> R.string.recap_clock_evening
         else -> R.string.recap_clock_night
     }
-    Column(Modifier.fillMaxWidth().widthIn(max = 480.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Box(Modifier.size(160.dp), contentAlignment = Alignment.Center) {
-            TurningShape(MaterialShapes.Sunny.toShape(), 160.dp)
-            Icon(painterResource(AppIcons.Headphones), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(56.dp))
-        }
+    PictureCard(
+        room,
+        heading = null,
+        size = 160.dp,
+        spacing = 16.dp,
+        picture = { size ->
+            Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+                TurningShape(MaterialShapes.Sunny.toShape(), size)
+                Icon(painterResource(AppIcons.Headphones), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(56.dp))
+            }
+        },
+    ) {
         BigName(stringResource(persona))
         val locale = LocalLocale.current.platformLocale
         val peakText = stringResource(R.string.stats_peak_hour, hourLabel(context, peak, locale))
@@ -475,7 +583,7 @@ private fun ClockCard(s: ListeningSummary) {
 }
 
 @Composable
-private fun MonthsCard(s: ListeningSummary) {
+private fun MonthsCard(room: Room, s: ListeningSummary) {
     val p = s.patterns
     val peak = p.peakMonth ?: return
     Column(Modifier.fillMaxWidth().widthIn(max = 480.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -487,7 +595,7 @@ private fun MonthsCard(s: ListeningSummary) {
             highlight = peak - 1,
             labels = remember(locale) { monthAxis(locale) },
             description = heading,
-            height = 160.dp,
+            height = if (room.short) 96.dp else 160.dp,
         )
         if (p.longestStreak > 1) {
             Text(
@@ -510,7 +618,6 @@ private fun SummaryCard(year: Int, s: ListeningSummary) {
     val title = stringResource(R.string.recap_share_title, year)
     var sharing by remember { mutableStateOf(false) }
     Column(
-        Modifier.verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
@@ -595,6 +702,14 @@ private fun BigName(text: String) {
 private fun minutes(ms: Long): Int = playedMinutes(ms).toInt()
 
 private const val RECAP_TAG = "Recap"
+
+/** The narrowest page where a card's words have room beside its picture without cutting off a headline. */
+private val WIDE_CARD = 560.dp
+/**
+ * Below this height, on a page at least [WIDE_CARD] across, a card puts its words beside its picture: the
+ * tallest card, the top song with a two-line title, needs this much to stack them.
+ */
+private val SHORT_CARD = 540.dp
 
 /** Saves what [layer] last drew as a PNG in the shared cache folder and opens the share sheet with it. */
 private suspend fun shareImage(context: Context, layer: GraphicsLayer, name: String, title: String) {
