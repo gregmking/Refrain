@@ -247,9 +247,9 @@ internal fun RecapPager(
     }
 }
 
-/** The space a card has. [short] is a phone on its side or half of a split screen. */
+/** The space a card has. [short] is a phone on its side: too low to stack a card, and wide enough not to. */
 private class Room(val width: Dp, val height: Dp) {
-    val short = height < SHORT_CARD && width > height
+    val short = height < SHORT_CARD && width >= WIDE_CARD
 }
 
 /** Centers a card in its page, and lets it scroll when it's taller, as with large text. */
@@ -266,7 +266,8 @@ private fun CardFrame(card: @Composable (Room) -> Unit) {
 
 /**
  * A card around one [picture], up to [size]: the heading above it and the words below, or where
- * the page is [Room.short], both beside it, so nothing falls off the bottom.
+ * the page is [Room.short], both beside it, so nothing falls off the bottom. There, a heading that
+ * the picture finishes ("You listened for" 300 minutes) comes before it with [headingFirst].
  */
 @Composable
 private fun PictureCard(
@@ -275,24 +276,27 @@ private fun PictureCard(
     size: Dp,
     spacing: Dp,
     picture: @Composable (Dp) -> Unit,
+    headingFirst: Boolean = false,
     words: @Composable ColumnScope.() -> Unit,
 ) {
     if (room.short) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+            if (headingFirst && heading != null) Box(Modifier.weight(1f, fill = false)) { Eyebrow(heading) }
             picture(minOf(size, room.height, room.width * 0.4f))
             Column(
                 Modifier.weight(1f, fill = false),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(spacing),
             ) {
-                heading?.let { Eyebrow(it) }
+                if (!headingFirst && heading != null) Eyebrow(heading)
                 words()
             }
         }
     } else {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(spacing)) {
             heading?.let { Eyebrow(it) }
-            picture(size)
+            // Smaller on a low page, such as half of a split screen, to leave the words some of it.
+            picture(minOf(size, room.height * 0.6f))
             words()
         }
     }
@@ -404,6 +408,7 @@ private fun MinutesCard(room: Room, s: ListeningSummary) {
                 }
             }
         },
+        headingFirst = true,
     ) {
         val days = minutes / (24 * 60)
         val hours = minutes / 60
@@ -509,30 +514,31 @@ private fun RankedCard(room: Room, title: String, rows: List<Pair<String, String
             horizontalArrangement = Arrangement.spacedBy(32.dp),
         ) {
             Eyebrow(title)
-            RankedRows(rows, spacing = 4.dp, modifier = Modifier.weight(1f))
+            RankedRows(rows, small = true, modifier = Modifier.weight(1f))
         }
     } else {
         Column(Modifier.fillMaxWidth().widthIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Eyebrow(title)
-            RankedRows(rows, spacing = 20.dp)
+            RankedRows(rows, small = false)
         }
     }
 }
 
 @Composable
-private fun RankedRows(rows: List<Pair<String, String>>, spacing: Dp, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(spacing)) {
+private fun RankedRows(rows: List<Pair<String, String>>, small: Boolean, modifier: Modifier = Modifier) {
+    val type = MaterialTheme.typography
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (small) 4.dp else 20.dp)) {
         rows.forEachIndexed { i, (name, detail) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     formatNumber(i + 1),
-                    style = MaterialTheme.typography.displaySmall,
+                    style = if (small) type.headlineMedium else type.displaySmall,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.widthIn(min = 48.dp),
                 )
                 Column(Modifier.weight(1f)) {
-                    Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(name, style = if (small) type.titleMedium else type.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(detail, style = if (small) type.bodySmall else type.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -697,8 +703,10 @@ private fun minutes(ms: Long): Int = playedMinutes(ms).toInt()
 
 private const val RECAP_TAG = "Recap"
 
+/** The narrowest page where a card's words have room beside its picture without cutting off a headline. */
+private val WIDE_CARD = 560.dp
 /**
- * Below this height, on a page wider than it's tall, a card puts its words beside its picture: the
+ * Below this height, on a page at least [WIDE_CARD] across, a card puts its words beside its picture: the
  * tallest card, the top song with a two-line title, needs this much to stack them.
  */
 private val SHORT_CARD = 540.dp
