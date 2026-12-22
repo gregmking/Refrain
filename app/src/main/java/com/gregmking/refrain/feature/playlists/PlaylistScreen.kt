@@ -1,5 +1,6 @@
 package com.gregmking.refrain.feature.playlists
 
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateDpAsState
@@ -93,6 +94,7 @@ fun PlaylistScreen(
 ) {
     val playlist by vm.playlist.collectAsStateWithLifecycle()
     val loaded by vm.tracks.collectAsStateWithLifecycle()
+    val editing by vm.editing.collectAsStateWithLifecycle()
     val covers by vm.covers.collectAsStateWithLifecycle()
     val librarySongs by vm.librarySongs.collectAsStateWithLifecycle()
     val actions = LocalMediaActions.current
@@ -112,17 +114,29 @@ fun PlaylistScreen(
     // Drags reorder this copy; the new order is saved when the finger lifts.
     var tracks by remember { mutableStateOf(loaded.orEmpty()) }
     var dragging by remember { mutableStateOf(false) }
-    // Blocks a second swipe or drag until Room emits the compacted positions from an in-flight removal.
-    var removing by remember { mutableStateOf(false) }
+    // Blocks overlapping drags, moves, swipes and sheet removes until Room emits compacted positions.
+    var busy by remember { mutableStateOf(false) }
+    val locked = busy || editing
     LaunchedEffect(loaded) {
         if (!dragging) {
             tracks = loaded.orEmpty()
-            removing = false
+            busy = false
         }
     }
-    fun save() = vm.setOrder(tracks.map { it.position })
+    fun save() {
+        val order = tracks.map { it.position }
+        val current = loaded.orEmpty().map { it.position }
+        if (order == current) return
+        busy = true
+        vm.setOrder(order) { changed ->
+            if (!changed) {
+                busy = false
+                tracks = loaded.orEmpty()
+            }
+        }
+    }
     fun move(from: Int, to: Int) {
-        if (removing || from == to || to !in tracks.indices) return
+        if (locked || dragging || from == to || to !in tracks.indices) return
         tracks = tracks.toMutableList().apply { add(to, removeAt(from)) }
         save()
     }
@@ -143,12 +157,12 @@ fun PlaylistScreen(
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     fun removeTrack(track: PlaylistTrack) {
-        if (dragging || removing) return
-        removing = true
+        if (dragging || locked) return
+        busy = true
         tracks = tracks.filterNot { it.position == track.position }
         vm.remove(track.position) { songId ->
             if (songId == null) {
-                removing = false
+                busy = false
                 tracks = loaded.orEmpty()
                 return@remove
             }
@@ -164,11 +178,12 @@ fun PlaylistScreen(
         }
     }
     val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) { uri ->
-        if (uri != null) vm.export(uri) { ok ->
+        if (uri != null) vm.export(uri) { ok, loadedName ->
+            val label = loadedName?.ifBlank { null } ?: title
             scope.launch {
                 snackbars.currentSnackbarData?.dismiss()
                 snackbars.showSnackbar(
-                    if (ok) resources.getString(R.string.exported_playlist, title) else resources.getString(R.string.export_failed),
+                    if (ok) resources.getString(R.string.exported_playlist, label) else resources.getString(R.string.export_failed),
                 )
             }
         }
@@ -191,8 +206,16 @@ fun PlaylistScreen(
         } else null,
         moreMenu = if (editable && playlist == null) null else listOf(
             listOfNotNull(
-                MenuAction(R.string.export_playlist, AppIcons.Download) { exportFile.launch(title.replace('/', '-') + ".m3u8") }
-                    .takeIf { tracks.isNotEmpty() },
+                MenuAction(R.string.export_playlist, AppIcons.Download) {
+                    try {
+                        exportFile.launch(title.replace('/', '-') + ".m3u8")
+                    } catch (_: ActivityNotFoundException) {
+                        scope.launch {
+                            snackbars.currentSnackbarData?.dismiss()
+                            snackbars.showSnackbar(resources.getString(R.string.export_failed))
+                        }
+                    }
+                }.takeIf { tracks.isNotEmpty() },
             ),
             if (editable) {
                 listOf(
@@ -277,7 +300,7 @@ fun PlaylistScreen(
                         shape = shape,
                         startAction = remove,
                         endAction = remove,
-                        enabled = !lifted && !removing,
+                        enabled = !lifted && !locked,
                         modifier = Modifier
                             .padding(horizontal = 12.dp)
                             .semantics {
@@ -291,7 +314,7 @@ fun PlaylistScreen(
                         TrackRow(
                             t, i, tracks.size, art, now.isCurrent(s.id), now.playing, showLiked && s.id in likedIds,
                             onClick = { vm.playSong(s.id) },
-                            onLongClick = { actions(target) },
+                            onLongClick = { if (!locked && !dragging) actions(target) },
                             shape = shape,
                             modifier = Modifier
                                 .graphicsLayer {
@@ -307,7 +330,7 @@ fun PlaylistScreen(
                                         // count as a long press on the row, which opens the actions sheet.
                                         .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() } }
                                         .draggableHandle(
-                                            enabled = !removing,
+                                            enabled = !locked,
                                             onDragStarted = {
                                                 dragging = true
                                                 stack.reorderingIndex = tracks.indexOfFirst { it.position == t.position }

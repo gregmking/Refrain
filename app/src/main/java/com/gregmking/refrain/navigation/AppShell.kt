@@ -409,13 +409,16 @@ private fun LibraryShell(openNowPlaying: Int, shortcut: Pair<Int, AppShortcutTar
     var songInfoId by remember { mutableStateOf<Long?>(null) }
     var addTarget by remember { mutableStateOf<ActionTarget?>(null) }
     val playlistsVm: PlaylistsViewModel = hiltViewModel()
-    val deleteSong = rememberSongDelete { id ->
-        songTools.deleted(id)
-        scope.launch {
-            snackbars.currentSnackbarData?.dismiss()
-            snackbars.showSnackbar(songDeleted)
-        }
-    }
+    val deleteSong = rememberSongDelete(
+        onDeleted = { id ->
+            songTools.deleted(id)
+            scope.launch {
+                snackbars.currentSnackbarData?.dismiss()
+                snackbars.showSnackbar(songDeleted)
+            }
+        },
+        onFailed = { songTools.refreshLibrary() },
+    )
     fun act(target: ActionTarget, action: MediaAction) {
         when (action) {
             MediaAction.ToggleLike -> (target as? ActionTarget.Song)?.let { song ->

@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
@@ -75,7 +76,9 @@ import com.gregmking.refrain.feature.search.queryWords
 import com.gregmking.refrain.library.Covers
 import com.gregmking.refrain.library.db.SongEntity
 import com.gregmking.refrain.library.model.TagNormalizer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Multi-select song picker opened from inside a user playlist: filters library songs not yet in
@@ -105,13 +108,21 @@ fun AddSongsSheet(
     var adding by remember { mutableStateOf(false) }
     val selectedSet = remember(selected.size) { selected.toHashSet() }
     val available = remember(songs, existingIds) { songs.filterNot { it.id in existingIds } }
-    val indexed = remember(available) {
-        available.map { it to TagNormalizer.searchKey("${it.title} ${it.artist} ${it.album}") }
+    val indexed by produceState<List<Pair<SongEntity, String>>?>(null, available) {
+        value = withContext(Dispatchers.Default) {
+            available.map { it to TagNormalizer.searchKey("${it.title} ${it.artist} ${it.album}") }
+        }
     }
     val words = remember(query) { queryWords(query) }
-    val filtered = remember(indexed, words) {
-        if (words.isEmpty()) available
-        else indexed.mapNotNull { (song, key) -> song.takeIf { words.all { w -> w in key } } }
+    val filtered by produceState(available, available, indexed, words) {
+        val table = indexed
+        value = when {
+            words.isEmpty() -> available
+            table == null -> withContext(Dispatchers.Default) { filterSongsForPlaylist(available, words) }
+            else -> withContext(Dispatchers.Default) {
+                table.mapNotNull { (song, key) -> song.takeIf { words.all { w -> w in key } } }
+            }
+        }
     }
     val c = MaterialTheme.colorScheme
 

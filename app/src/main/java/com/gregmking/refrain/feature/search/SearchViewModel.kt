@@ -18,12 +18,15 @@ import com.gregmking.refrain.playback.PlayerConnection
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -61,29 +64,46 @@ class SearchViewModel @Inject constructor(
 
     val field = TextFieldState()
 
-    val ui: StateFlow<SearchUi> = snapshotFlow { field.text.toString().trim() }
-        .distinctUntilChanged()
-        .debounce { if (it.isEmpty()) 0 else 120 } // results update as you type, without querying every keystroke
-        .onStart {
-            // Start grouping genres when search opens, so it's done before the first query.
-            genres
-            playlists
-        }
-        .mapLatest { q ->
-            if (q.isEmpty()) return@mapLatest SearchUi("", SearchResults.Empty)
-            val words = TagNormalizer.searchWords(q)
-            fun matches(name: String) = words.isNotEmpty() && TagNormalizer.searchKey(name).let { key -> words.all { it in key } }
-            SearchUi(
-                q,
-                library.search(q),
-                genres = genres.filterNotNull().first().filter { matches(it.name) },
-                playlists = playlists.filterNotNull().first().filter { matches(it.playlist.name) },
-            )
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUi("", SearchResults.Empty))
+    val ui: StateFlow<SearchUi> = liveSearchUi(
+        queries = snapshotFlow { field.text.toString().trim() }
+            .distinctUntilChanged()
+            .debounce { if (it.isEmpty()) 0 else 120 } // results update as you type, without querying every keystroke
+            .onStart {
+                // Start grouping genres when search opens, so it's done before the first query.
+                genres
+                playlists
+            },
+        songs = library.songs,
+        genres = genres.filterNotNull(),
+        playlists = playlists.filterNotNull(),
+        search = library::search,
+    ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchUi("", SearchResults.Empty))
 
     /** Shared album covers by album id, ready on the first frame. */
     val covers: StateFlow<Covers> = library.covers
 
     fun smallArt(key: String?): File? = library.smallArt(key)
+}
+
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+internal fun liveSearchUi(
+    queries: Flow<String>,
+    songs: Flow<List<SongEntity>>,
+    genres: Flow<List<GenreSummary>>,
+    playlists: Flow<List<PlaylistSummary>>,
+    search: suspend (String) -> SearchResults,
+): Flow<SearchUi> = queries.flatMapLatest { q ->
+    if (q.isEmpty()) return@flatMapLatest flowOf(SearchUi("", SearchResults.Empty))
+    val words = TagNormalizer.searchWords(q)
+    fun matches(name: String) = words.isNotEmpty() && TagNormalizer.searchKey(name).let { key -> words.all { it in key } }
+    // Re-run FTS when the library changes; re-filter genres and playlists live as they update.
+    val dbResults = songs.mapLatest { search(q) }
+    combine(dbResults, genres, playlists) { results, allGenres, allPlaylists ->
+        SearchUi(
+            q,
+            results,
+            genres = allGenres.filter { matches(it.name) },
+            playlists = allPlaylists.filter { matches(it.playlist.name) },
+        )
+    }
 }
