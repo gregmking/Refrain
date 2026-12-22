@@ -23,7 +23,11 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,7 +113,10 @@ fun MediaActionsSheet(
     val likedIds = LocalLikedIds.current
     val liked = target is ActionTarget.Song && target.id in likedIds
     val scope = rememberCoroutineScope()
+    var picked by remember { mutableStateOf(false) }
     fun pick(action: MediaAction) {
+        if (picked) return
+        picked = true
         scope.launch { state.hide() }.invokeOnCompletion {
             onDismiss()
             onAction(action)

@@ -103,14 +103,18 @@ class SongToolsViewModel @Inject constructor(
         }
         library.refresh()
     }
+
+    /** Re-syncs the library when an already-removed file causes MediaStore.createDeleteRequest to fail. */
+    fun refreshLibrary() = library.refresh()
 }
 
 /**
  * Deleting goes through Android's own confirmation ("Allow Refrain to delete this audio file?"),
- * so there's no dialog of ours. [onDeleted] runs once the user agrees.
+ * so there's no dialog of ours. [onDeleted] runs once the user agrees; [onFailed] runs when
+ * MediaStore can't start the request (e.g. the file is already gone).
  */
 @Composable
-fun rememberSongDelete(onDeleted: (Long) -> Unit): (Long) -> Unit {
+fun rememberSongDelete(onDeleted: (Long) -> Unit, onFailed: (Long) -> Unit = {}): (Long) -> Unit {
     val context = LocalContext.current
     // Survives the activity being recreated (rotation) while Android's dialog is up.
     var pending by rememberSaveable { mutableLongStateOf(-1L) }
@@ -119,13 +123,16 @@ fun rememberSongDelete(onDeleted: (Long) -> Unit): (Long) -> Unit {
         pending = -1L
     }
     return { id ->
-        // Throws when the file is already gone from MediaStore: then there's nothing to delete.
+        // Throws when the file is already gone from MediaStore: refresh so stale rows clear out.
         runCatching { MediaStore.createDeleteRequest(context.contentResolver, listOf(songUri(id))) }
             .onSuccess { request ->
                 pending = id
                 launcher.launch(IntentSenderRequest.Builder(request.intentSender).build())
             }
-            .onFailure { Log.w("SongTools", "Couldn't ask to delete a song", it) }
+            .onFailure {
+                Log.w("SongTools", "Couldn't ask to delete a song", it)
+                onFailed(id)
+            }
     }
 }
 

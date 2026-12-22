@@ -18,6 +18,7 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -48,6 +49,7 @@ fun AddToPlaylistSheet(target: ActionTarget, onDismiss: () -> Unit, onDone: (Str
     val state = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     val scope = rememberCoroutineScope()
     var naming by rememberSaveable { mutableStateOf(false) }
+    var picked by remember { mutableStateOf(false) }
     val addedTo = stringResource(R.string.added_to_playlist)
     val alreadyIn = stringResource(R.string.already_in_playlist)
     fun close(message: String) {
@@ -72,7 +74,7 @@ fun AddToPlaylistSheet(target: ActionTarget, onDismiss: () -> Unit, onDone: (Str
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable(role = Role.Button) { naming = true }
+                    .clickable(enabled = !picked, role = Role.Button) { if (!picked) naming = true }
                     .heightIn(min = 64.dp)
                     .padding(horizontal = 24.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -85,7 +87,9 @@ fun AddToPlaylistSheet(target: ActionTarget, onDismiss: () -> Unit, onDone: (Str
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clickable(role = Role.Button) {
+                        .clickable(enabled = !picked, role = Role.Button) {
+                            if (picked) return@clickable
+                            picked = true
                             vm.add(target, p.playlist.id) { added ->
                                 close((if (added > 0) addedTo else alreadyIn).format(p.playlist.name))
                             }
@@ -112,7 +116,12 @@ fun AddToPlaylistSheet(target: ActionTarget, onDismiss: () -> Unit, onDone: (Str
         PlaylistNameDialog(
             title = R.string.new_playlist,
             confirm = R.string.create,
-            onConfirm = { name -> vm.createWith(name, target) { close(addedTo.format(name)) } },
+            onConfirm = { name ->
+                if (!picked) {
+                    picked = true
+                    vm.createWith(name, target) { close(addedTo.format(name)) }
+                }
+            },
             onDismiss = { naming = false },
         )
     }

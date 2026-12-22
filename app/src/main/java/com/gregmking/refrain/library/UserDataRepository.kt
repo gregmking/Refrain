@@ -10,8 +10,12 @@ import com.gregmking.refrain.library.db.PlaylistTrack
 import com.gregmking.refrain.library.db.RefrainDatabase
 import com.gregmking.refrain.library.db.SongEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -31,6 +35,9 @@ class UserDataRepository @Inject constructor(private val db: RefrainDatabase) {
 
     val likedIds: Flow<Set<Long>> = dao.observeLikedIds().map { it.toSet() }
     val playlists: Flow<List<PlaylistSummary>> = dao.observePlaylists()
+    private val _editingPlaylists = MutableStateFlow<Set<Long>>(emptySet())
+    /** Playlists with an in-flight position mutation (reorder/remove), so overlapping edits don't collide. */
+    val editingPlaylists: StateFlow<Set<Long>> = _editingPlaylists.asStateFlow()
 
     suspend fun setLiked(songId: Long, liked: Boolean) {
         if (liked) dao.like(LikedEntity(songId, System.currentTimeMillis())) else dao.unlike(songId)
@@ -97,21 +104,40 @@ class UserDataRepository @Inject constructor(private val db: RefrainDatabase) {
      * Puts the entries at stored [order] positions in that order, after a drag. The playlist
      * screen only shows songs that are in the library, so [order] may name fewer entries than
      * are stored: the rest (deleted files, folders switched off) keep their places.
+     * Returns whether the stored order changed.
      */
-    suspend fun reorderPlaylist(playlistId: Long, order: List<Int>) = db.withTransaction {
-        val ids = dao.playlistSongIds(playlistId)
-        val reordered = reorderedSlots(ids, order) ?: return@withTransaction
-        if (reordered != ids) setPlaylistSongs(playlistId, reordered)
+    suspend fun reorderPlaylist(playlistId: Long, order: List<Int>): Boolean = withPlaylistEdit(playlistId, onBusy = { false }) {
+        db.withTransaction {
+            val ids = dao.playlistSongIds(playlistId)
+            val reordered = reorderedSlots(ids, order) ?: return@withTransaction false
+            if (reordered == ids) return@withTransaction false
+            setPlaylistSongs(playlistId, reordered)
+            true
+        }
     }
 
-    /** Removes the entry at stored [position] (a [PlaylistTrack.position], not a row index). */
-    /** Removes the song at [position]; returns its id, or null if there was none there. */
-    suspend fun removeFromPlaylist(playlistId: Long, position: Int): Long? = db.withTransaction {
-        val ids = dao.playlistSongIds(playlistId).toMutableList()
-        if (position !in ids.indices) return@withTransaction null
-        val removed = ids.removeAt(position)
-        setPlaylistSongs(playlistId, ids)
-        removed
+    /** Removes the entry at stored [position] (a [PlaylistTrack.position], not a row index); returns its id, or null if missing/busy. */
+    suspend fun removeFromPlaylist(playlistId: Long, position: Int): Long? = withPlaylistEdit(playlistId, onBusy = { null }) {
+        db.withTransaction {
+            val ids = dao.playlistSongIds(playlistId).toMutableList()
+            if (position !in ids.indices) return@withTransaction null
+            val removed = ids.removeAt(position)
+            setPlaylistSongs(playlistId, ids)
+            removed
+        }
+    }
+
+    private inline fun <T> withPlaylistEdit(playlistId: Long, onBusy: () -> T, block: () -> T): T {
+        while (true) {
+            val current = _editingPlaylists.value
+            if (playlistId in current) return onBusy()
+            if (_editingPlaylists.compareAndSet(current, current + playlistId)) break
+        }
+        return try {
+            block()
+        } finally {
+            _editingPlaylists.update { it - playlistId }
+        }
     }
 
     /** Undoes [removeFromPlaylist]: puts [songId] back at [position], or at the end if the list has since shrunk. */

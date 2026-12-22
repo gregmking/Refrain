@@ -13,9 +13,22 @@ object TagNormalizer {
     const val UNKNOWN_ALBUM = "Unknown album"
     const val VARIOUS_ARTISTS = "Various Artists"
 
+    private val whitespace = Regex("\\s+")
+    private val leadingDigits = Regex("^(\\d{1,4})")
+    private val leadingYear = Regex("^(\\d{4})")
+    private val bracketedYear = Regex("[(\\[](\\d{4})[)\\]]")
+    private val leadingTrackPrefix = Regex("^\\s*\\d{1,3}\\s*[-._)]\\s*")
+    private val trailingYear = Regex("\\s*[(\\[]\\d{4}[)\\]]\\s*$")
+    private val leadingArticle = Regex("^(the|a|an)\\s+", RegexOption.IGNORE_CASE)
+    private val leadingSymbols = Regex("^[^\\p{L}\\p{N}]+")
+    private val allMarks = Regex("\\p{M}+")
+    private val combiningMarks = Regex("\\p{Mn}+")
+    private val nonWordChars = Regex("[^\\p{L}\\p{M}\\p{N}]+")
+    private val nonAlphaNum = Regex("[^\\p{L}\\p{N}]+")
+
     /** Trims and collapses blank values (including "<unknown>", which MediaStore uses) to null. */
     fun clean(value: String?): String? {
-        val v = value?.trim()?.replace(Regex("\\s+"), " ") ?: return null
+        val v = value?.trim()?.replace(whitespace, " ") ?: return null
         if (v.isEmpty() || v.equals("<unknown>", ignoreCase = true)) return null
         return v
     }
@@ -23,27 +36,27 @@ object TagNormalizer {
     /** "3", "03", "3/12", " 3 / 12 " -> 3. Returns null for anything without a leading number. */
     fun parseNumber(value: String?): Int? {
         val v = clean(value) ?: return null
-        return Regex("^(\\d{1,4})").find(v)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }
+        return leadingDigits.find(v)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }
     }
 
     /** "1987", "1987-05-01", "19870501", "1987-05-01T00:00:00Z" -> 1987. */
     fun parseYear(value: String?): Int? {
         val v = clean(value) ?: return null
-        val year = Regex("^(\\d{4})").find(v)?.groupValues?.get(1)?.toIntOrNull() ?: return null
+        val year = leadingYear.find(v)?.groupValues?.get(1)?.toIntOrNull() ?: return null
         return year.takeIf { it in 1000..2999 }
     }
 
     /** A year written in a folder name, e.g. "A Momentary Lapse of Reason (1987)" -> 1987. */
     fun yearFromFolderName(folder: String?): Int? {
         val v = folder ?: return null
-        val match = Regex("[(\\[](\\d{4})[)\\]]").findAll(v).lastOrNull() ?: return null
+        val match = bracketedYear.findAll(v).lastOrNull() ?: return null
         return match.groupValues[1].toInt().takeIf { it in 1000..2999 }
     }
 
     /** "01 - Signs of Life.mp3" -> "Signs of Life"; "track.flac" -> "track". */
     fun titleFromFileName(fileName: String): String {
         val base = fileName.substringBeforeLast('.', fileName)
-        val stripped = base.replace(Regex("^\\s*\\d{1,3}\\s*[-._)]\\s*"), "")
+        val stripped = base.replace(leadingTrackPrefix, "")
         return clean(stripped) ?: clean(base) ?: fileName
     }
 
@@ -53,10 +66,7 @@ object TagNormalizer {
 
     /** Folder name without a trailing "(1977)"-style year, for use as an album fallback. */
     fun albumFromFolderName(folder: String): String =
-        clean(folder.replace(Regex("\\s*[(\\[]\\d{4}[)\\]]\\s*$"), "")) ?: folder
-
-    private val leadingArticle = Regex("^(the|a|an)\\s+", RegexOption.IGNORE_CASE)
-    private val leadingSymbols = Regex("^[^\\p{L}\\p{N}]+")
+        clean(folder.replace(trailingYear, "")) ?: folder
 
     /** Prefix that sorts after every letter in SQLite's binary collation (UTF-8 EF BF BF). */
     private const val AFTER_LETTERS = "\uFFFF"
@@ -72,7 +82,7 @@ object TagNormalizer {
         val noSymbols = trimmed.replace(leadingSymbols, "").ifBlank { trimmed }
         val noArticle = noSymbols.replace(leadingArticle, "").ifBlank { noSymbols }
         val decomposed = Normalizer.normalize(noArticle, Normalizer.Form.NFD)
-        val key = decomposed.replace(Regex("\\p{M}+"), "").lowercase(Locale.ROOT)
+        val key = decomposed.replace(allMarks, "").lowercase(Locale.ROOT)
         // Numbers and all-symbol names ("*#..") go in the "#" section after Z, like Google's and Apple's apps.
         return if (key.firstOrNull()?.isLetter() == true) key else AFTER_LETTERS + key
     }
@@ -99,9 +109,7 @@ object TagNormalizer {
      * that remain (the vowel signs of Hindi, Tamil and other scripts) belong to their word.
      */
     fun searchWords(query: String): List<String> =
-        searchKey(query).split(Regex("[^\\p{L}\\p{M}\\p{N}]+")).filter { it.isNotEmpty() }
-
-    private val combiningMarks = Regex("\\p{Mn}+")
+        searchKey(query).split(nonWordChars).filter { it.isNotEmpty() }
 
     /**
      * Case- and accent-insensitive identity used when grouping (not for display). Punctuation is
@@ -110,6 +118,6 @@ object TagNormalizer {
      */
     fun identity(name: String): String {
         val key = sortKey(name).removePrefix(AFTER_LETTERS)
-        return key.replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().ifEmpty { key.trim() }
+        return key.replace(nonAlphaNum, " ").trim().ifEmpty { key.trim() }
     }
 }

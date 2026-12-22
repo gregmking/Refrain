@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
@@ -75,7 +76,9 @@ import com.gregmking.refrain.feature.search.queryWords
 import com.gregmking.refrain.library.Covers
 import com.gregmking.refrain.library.db.SongEntity
 import com.gregmking.refrain.library.model.TagNormalizer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Multi-select song picker opened from inside a user playlist: filters library songs not yet in
@@ -105,14 +108,24 @@ fun AddSongsSheet(
     var adding by remember { mutableStateOf(false) }
     val selectedSet = remember(selected.size) { selected.toHashSet() }
     val available = remember(songs, existingIds) { songs.filterNot { it.id in existingIds } }
-    val indexed = remember(available) {
-        available.map { it to TagNormalizer.searchKey("${it.title} ${it.artist} ${it.album}") }
+    val indexed by produceState<Pair<List<SongEntity>, List<Pair<SongEntity, String>>>?>(null, available) {
+        value = available to withContext(Dispatchers.Default) {
+            available.map { it to TagNormalizer.searchKey("${it.title} ${it.artist} ${it.album}") }
+        }
     }
     val words = remember(query) { queryWords(query) }
-    val filtered = remember(indexed, words) {
-        if (words.isEmpty()) available
-        else indexed.mapNotNull { (song, key) -> song.takeIf { words.all { w -> w in key } } }
+    val filteredMatches by produceState(available, available, indexed, words) {
+        if (words.isEmpty()) return@produceState
+        val table = indexed?.takeIf { it.first === available }?.second
+        value = withContext(Dispatchers.Default) {
+            if (table != null) {
+                table.mapNotNull { (song, key) -> song.takeIf { words.all { w -> w in key } } }
+            } else {
+                filterSongsForPlaylist(available, words)
+            }
+        }
     }
+    val filtered = if (words.isEmpty()) available else filteredMatches
     val c = MaterialTheme.colorScheme
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {

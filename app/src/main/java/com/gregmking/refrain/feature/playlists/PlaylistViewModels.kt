@@ -3,6 +3,7 @@ package com.gregmking.refrain.feature.playlists
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gregmking.refrain.di.ApplicationScope
 import com.gregmking.refrain.feature.actions.ActionTarget
 import com.gregmking.refrain.feature.actions.PlaylistSlot
 import com.gregmking.refrain.library.Covers
@@ -22,6 +23,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -34,6 +36,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -91,6 +94,7 @@ class PlaylistsViewModel @Inject constructor(
 @HiltViewModel(assistedFactory = PlaylistViewModel.Factory::class)
 class PlaylistViewModel @AssistedInject constructor(
     @Assisted val id: Long,
+    @ApplicationScope private val appScope: CoroutineScope,
     private val library: LibraryRepository,
     private val userData: UserDataRepository,
     private val playback: PlayerConnection,
@@ -104,6 +108,7 @@ class PlaylistViewModel @AssistedInject constructor(
         smart?.let { list -> userData.songs(list).map { songs -> songs.mapIndexed { i, s -> PlaylistTrack(s, i) } } }
             ?: userData.tracks(id)
         ).state(null)
+    val editing: StateFlow<Boolean> = userData.editingPlaylists.map { id in it }.distinctUntilChanged().state(false)
     val covers: StateFlow<Covers> = library.covers
     /** All library songs, sorted by title, for the Add songs picker on editable playlists. */
     val librarySongs: StateFlow<List<SongEntity>> = (if (smart == null) library.songs else flowOf(emptyList())).state(emptyList())
@@ -112,25 +117,33 @@ class PlaylistViewModel @AssistedInject constructor(
     fun shuffle() = playback.play(context, shuffle = true)
     fun playSong(songId: Long) = playback.play(context, startSongId = songId)
 
-    fun addSongs(songIds: List<Long>, then: (Int) -> Unit) = viewModelScope.launch {
-        then(userData.addToPlaylist(id, songIds))
+    fun addSongs(songIds: List<Long>, then: (Int) -> Unit) = appScope.launch {
+        val added = userData.addToPlaylist(id, songIds)
+        withContext(Dispatchers.Main.immediate) { then(added) }
     }
 
-    fun rename(name: String) = viewModelScope.launch { userData.renamePlaylist(id, name) }
-    fun delete() = viewModelScope.launch { userData.deletePlaylist(id) }
-    /** Saves the songs shown, in their order, to the .m3u8 file the user created at [uri]. */
-    fun export(uri: Uri, then: (Boolean) -> Unit) = viewModelScope.launch {
-        then(files.export(uri, tracks.value.orEmpty().map { it.song }))
+    fun rename(name: String) = appScope.launch { userData.renamePlaylist(id, name) }
+    fun delete() = appScope.launch { userData.deletePlaylist(id) }
+    /** Saves the playlist's songs, in order, to the .m3u8 file the user created at [uri]. */
+    fun export(uri: Uri, then: (Boolean, String?) -> Unit) = appScope.launch {
+        val songs = smart?.let { userData.songs(it).first() } ?: userData.tracks(id).first().map { it.song }
+        val name = if (smart == null) userData.playlistName(id) else null
+        val ok = files.export(uri, songs)
+        withContext(Dispatchers.Main.immediate) { then(ok, name) }
     }
     /** Saves a drag: [positions] are the shown tracks' stored positions, in their new order. */
-    fun setOrder(positions: List<Int>) = viewModelScope.launch { userData.reorderPlaylist(id, positions) }
-
-    /** Removes the track at [position]; [then] receives the removed song id (or null) for [undoRemove]. */
-    fun remove(position: Int, then: (Long?) -> Unit) = viewModelScope.launch {
-        then(userData.removeFromPlaylist(id, position))
+    fun setOrder(positions: List<Int>, then: (Boolean) -> Unit = {}) = appScope.launch {
+        val changed = userData.reorderPlaylist(id, positions)
+        withContext(Dispatchers.Main.immediate) { then(changed) }
     }
 
-    fun undoRemove(position: Int, songId: Long) = viewModelScope.launch {
+    /** Removes the track at [position]; [then] receives the removed song id (or null) for [undoRemove]. */
+    fun remove(position: Int, then: (Long?) -> Unit) = appScope.launch {
+        val removed = userData.removeFromPlaylist(id, position)
+        withContext(Dispatchers.Main.immediate) { then(removed) }
+    }
+
+    fun undoRemove(position: Int, songId: Long) = appScope.launch {
         userData.insertIntoPlaylist(id, position, songId)
     }
 

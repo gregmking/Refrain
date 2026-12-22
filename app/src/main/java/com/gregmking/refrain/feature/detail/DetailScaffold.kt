@@ -77,13 +77,14 @@ fun DetailScaffold(
             }
             Spacer(Modifier.weight(1f))
             topActions?.invoke(this)
-            if (moreMenu != null) {
+            val nonEmptyMenu = moreMenu?.takeIf { groups -> groups.any { it.isNotEmpty() } }
+            if (nonEmptyMenu != null) {
                 Box {
                     var open by remember { mutableStateOf(false) }
                     IconButton(onClick = { open = true }, shapes = IconButtonDefaults.shapes()) {
                         Icon(painterResource(AppIcons.MoreVert), contentDescription = stringResource(R.string.more_options))
                     }
-                    GroupedMenu(expanded = open, onDismissRequest = { open = false }, groups = moreMenu)
+                    GroupedMenu(expanded = open, onDismissRequest = { open = false }, groups = nonEmptyMenu)
                 }
             } else if (onMore != null) {
                 IconButton(onClick = onMore, shapes = IconButtonDefaults.shapes()) {
