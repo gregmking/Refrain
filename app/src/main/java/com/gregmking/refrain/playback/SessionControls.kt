@@ -37,8 +37,9 @@ internal fun MediaSession.ControllerInfo.mayUseLibrary(context: Context) = isOur
 /** What [controller] may do with the session; see [isOurs] and [isCar]. */
 internal fun connectionResult(context: Context, session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
     if (!controller.isOurs(context)) {
+        val isCar = controller.isCar(context)
         // Auto shows the like, shuffle and repeat buttons (see mediaButtons) only if it may send them.
-        val commands = if (controller.isCar(context)) {
+        val commands = if (isCar) {
             MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
                 .add(SessionCommand(Commands.TOGGLE_LIKE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.TOGGLE_SHUFFLE, Bundle.EMPTY))
@@ -47,10 +48,14 @@ internal fun connectionResult(context: Context, session: MediaSession, controlle
         } else {
             MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
         }
+        // Standard playback controls only for untrusted apps: no queue replacement, removal or reordering.
+        val playerCommands = if (isCar) {
+            MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS
+        } else {
+            untrustedPlayerCommands()
+        }
         return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
-            // The standard playback controls (see isOurs), where Media3 would allow an app
-            // the user hasn't trusted only to read the player.
-            .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
+            .setAvailablePlayerCommands(playerCommands)
             .setAvailableSessionCommands(commands)
             .build()
     }
@@ -65,11 +70,22 @@ internal fun connectionResult(context: Context, session: MediaSession, controlle
         .add(SessionCommand(Commands.RESTORE, Bundle.EMPTY))
         .add(SessionCommand(Commands.SET_SLEEP_TIMER, Bundle.EMPTY))
         .add(SessionCommand(Commands.PLAY_URI, Bundle.EMPTY))
+        .add(SessionCommand(Commands.TOGGLE_PLAY_PAUSE, Bundle.EMPTY))
+        .add(SessionCommand(Commands.SKIP_NEXT, Bundle.EMPTY))
+        .add(SessionCommand(Commands.SKIP_PREVIOUS, Bundle.EMPTY))
         .build()
     return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
         .setAvailableSessionCommands(commands)
         .build()
 }
+
+/** Standard playback controls for untrusted third-party controllers, without queue mutation. */
+internal fun untrustedPlayerCommands(): Player.Commands =
+    MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+        .remove(Player.COMMAND_SET_MEDIA_ITEM)
+        .remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
+        .remove(Player.COMMAND_SET_PLAYLIST_METADATA)
+        .build()
 
 /**
  * Like, shuffle and repeat as custom buttons in the system media controls and Android Auto.

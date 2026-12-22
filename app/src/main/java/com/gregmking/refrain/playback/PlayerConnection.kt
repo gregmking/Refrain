@@ -79,6 +79,12 @@ class PlayerConnection @Inject constructor(
                             }
                         })
                         .buildAsync().await()
+                    if (!controller.isConnected) {
+                        controller.release()
+                        delay(wait)
+                        wait = (wait * 2).coerceAtMost(10_000)
+                        continue
+                    }
                     extras.value = controller.sessionExtras
                     if (controller.mediaItemCount == 0) {
                         controller.sendCustomCommand(SessionCommand(Commands.RESTORE, Bundle.EMPTY), Bundle.EMPTY)
