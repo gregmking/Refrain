@@ -7,9 +7,9 @@
 <p align="center">A clean, offline-first music player for the audio files on your phone.<br>No accounts, no ads, no streaming.</p>
 
 <p align="center">
-  <img alt="Android 13+" src="https://img.shields.io/badge/Android-13%2B-2E2470?style=flat">
-  <img alt="Version 1.9.1" src="https://img.shields.io/badge/version-1.9.1-2E2470?style=flat">
-  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-2E2470?style=flat"></a>
+  <img alt="Android 13+" src="https://img.shields.io/badge/Android-13%2B-6E1E63?style=flat">
+  <img alt="Version 1.9.1" src="https://img.shields.io/badge/version-1.9.1-6E1E63?style=flat">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-6E1E63?style=flat"></a>
 </p>
 
 <p align="center">

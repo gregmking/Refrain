@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The status bar and media notification icon (Media3 picks it up by this name): the app icon's
-     repeat sign, the same glyph and optical centre as the themed launcher icon, in place of
+     Harmonic Wave, the same glyph and optical centre as the themed launcher icon, in place of
      Media3's generic note. Only Media3's code names it, so lint sees no use; the shrinker keeps it. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     tools:ignore="UnusedResources"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="54"
-    android:viewportHeight="54">
+    android:viewportWidth="52"
+    android:viewportHeight="52">
     <group
-        android:translateX="-27"
-        android:translateY="-27">
+        android:translateX="-28"
+        android:translateY="-28">
         <path
             android:fillColor="#FFFFFFFF"
-            android:pathData="M51.78,33.58 H51.78 A3.11,3.11 0 0 1 54.89,36.68 V71.32 A3.11,3.11 0 0 1 51.78,74.42 H51.78 A3.11,3.11 0 0 1 48.67,71.32 V36.68 A3.11,3.11 0 0 1 51.78,33.58 Z M63.77,33.58 H69.39 A3.55,3.55 0 0 1 72.94,37.13 V70.87 A3.55,3.55 0 0 1 69.39,74.42 H63.77 A3.55,3.55 0 0 1 60.22,70.87 V37.13 A3.55,3.55 0 0 1 63.77,33.58 Z M31.58,46.01 A5.11,5.11 0 1 0 41.79,46.01 A5.11,5.11 0 1 0 31.58,46.01 Z M31.58,61.99 A5.11,5.11 0 1 0 41.79,61.99 A5.11,5.11 0 1 0 31.58,61.99 Z" />
+            android:pathData="M32.00,61.65 V49.50 A12.85,12.85 0 0 1 57.70,49.50 V58.50 A5.45,5.45 0 0 0 68.60,58.50 V46.35 H76.00 V58.50 A12.85,12.85 0 0 1 50.30,58.50 V49.50 A5.45,5.45 0 0 0 39.40,49.50 V61.65 Z" />
     </group>
 </vector>

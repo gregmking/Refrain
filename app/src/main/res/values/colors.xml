@@ -1,8 +1,9 @@
 <resources>
-    <!-- Brand colors, from the branding canvas (direction A, Repeat sign). -->
-    <color name="ic_launcher_background">#2E2470</color>
-    <color name="ic_launcher_mark">#F3EEFF</color>
-    <color name="ic_launcher_accent">#FFB560</color>
+    <!-- Brand colors: Swiss Editorial Harmonic Wave on warm alabaster paper. -->
+    <color name="ic_launcher_background">#F5F1E5</color>
+    <color name="ic_launcher_mark">#6E1E63</color>
+    <color name="ic_launcher_accent">#F05938</color>
+    <color name="ic_launcher_overlap">#680E1B</color>
 
     <!-- Material You home-screen widget fallback colors (light mode; dark overrides in values-night). -->
     <color name="widget_bg">@android:color/system_accent1_50</color>

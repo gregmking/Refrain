@@ -17,8 +17,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 FONT = os.path.join(REPO, "app", "src", "main", "res", "font", "google_sans_flex.ttf")
 IMAGES = os.path.join(REPO, "fastlane", "metadata", "android", "en-US", "images")
-BACKGROUND = "0x2E2470"
-CAPTION = "0xE9E4FF"
+BACKGROUND = "0x6E1E63"
+CAPTION = "0xF5F1E5"
 
 # (raw file, caption, output name)
 SHOTS = [
