@@ -10,9 +10,10 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface FolderDao {
     // Order must not depend on the switch, or rows jump under the finger when toggled.
-    @Query("SELECT * FROM folder ORDER BY audioCount DESC, path")
-    fun observeAll(): Flow<List<FolderEntity>>
+    @Query("SELECT * FROM folder WHERE audioCount > 0 ORDER BY audioCount DESC, path")
+    fun observePresent(): Flow<List<FolderEntity>>
 
+    /** Includes currently empty or unavailable folders, whose switches still belong to the user. */
     @Query("SELECT * FROM folder")
     suspend fun getAll(): List<FolderEntity>
 
@@ -20,9 +21,6 @@ interface FolderDao {
 
     @Query("UPDATE folder SET enabled = :enabled WHERE path = :path")
     suspend fun setEnabled(path: String, enabled: Boolean)
-
-    @Query("DELETE FROM folder WHERE path NOT IN (:paths)")
-    suspend fun deleteAllExcept(paths: List<String>)
 }
 
 @Dao
