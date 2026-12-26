@@ -141,9 +141,12 @@ class LibraryScanner @Inject constructor(
                 val on = known[path]?.enabled ?: pending[path]?.also { taken.add(path) } ?: FolderRules.enabledByDefault(path)
                 FolderEntity(path, on, count)
             }
-            // Only real changes, so Settings › Music folders isn't re-queried on every scan.
-            db.folders().upsertAll(folders.filter { known[it.path] != it })
-            if (known.keys.any { it !in counts }) db.folders().deleteAllExcept(folders.map { it.path })
+            // A folder with no currently indexed files may return later (for instance on an
+            // ejected SD card). Keep its switch, but set its count to zero so it is hidden in
+            // the folder picker until it returns. Only write rows that actually changed.
+            val absent = known.values.filter { it.path !in counts && it.audioCount != 0 }
+                .map { it.copy(audioCount = 0) }
+            db.folders().upsertAll(folders.filter { known[it.path] != it } + absent)
             folders.filter { it.enabled }.mapTo(HashSet()) { it.path }
         }
         if (taken.isNotEmpty()) pendingFolders.forgetPendingFolders(taken)

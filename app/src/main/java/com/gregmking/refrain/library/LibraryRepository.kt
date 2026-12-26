@@ -76,7 +76,7 @@ class LibraryRepository @Inject constructor(
     val stats: Flow<LibraryStats> = db.songs().observeLibraryStats()
     val albumDatesAdded: Flow<Map<Long, Long>> = db.songs().observeAlbumDatesAdded()
         .map { rows -> rows.associate { it.albumId to it.dateAdded } }
-    val folders: Flow<List<FolderEntity>> = db.folders().observeAll()
+    val folders: Flow<List<FolderEntity>> = db.folders().observePresent()
     val scanState: StateFlow<ScanState> = scanner.state
     val lastSyncedAt: Flow<Long?> = settings.lastSyncedAt
 

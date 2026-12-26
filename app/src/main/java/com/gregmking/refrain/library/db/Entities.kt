@@ -7,7 +7,7 @@ import androidx.room.FtsOptions
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-/** A top-level source folder the user can switch on or off (Settings › Music folders). */
+/** A source folder the user can switch on or off. A zero count retains the choice while files are absent. */
 @Entity(tableName = "folder")
 data class FolderEntity(
     @PrimaryKey val path: String,   // e.g. "Music", or a deeper path under Android/
