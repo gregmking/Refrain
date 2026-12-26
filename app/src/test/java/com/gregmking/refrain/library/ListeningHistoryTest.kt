@@ -24,14 +24,14 @@ class ListeningHistoryTest {
 
     @After fun tearDown() = db.close()
 
-    private fun song(id: Long, folder: String, file: String, title: String) = SongEntity(
+    private fun song(id: Long, folder: String, file: String, title: String, durationMs: Long = 200_000) = SongEntity(
         id = id, uri = "content://media/$id", folderKey = "Music", relativePath = folder, fileName = file,
         dateModified = 0, size = 0, mime = null, title = title, sortTitle = title.lowercase(), artist = "Juniper Vale",
-        album = "Paper Lanterns", albumArtistTag = null, trackNo = null, discNo = null, year = null, durationMs = 200_000,
+        album = "Paper Lanterns", albumArtistTag = null, trackNo = null, discNo = null, year = null, durationMs = durationMs,
     )
 
-    private fun entry(at: Long, title: String, path: String? = null) =
-        HistoryEntry(at, 60_000, title, "Juniper Vale", "Juniper Vale", "Paper Lanterns", 200_000, path)
+    private fun entry(at: Long, title: String, path: String? = null, durationMs: Long? = 200_000) =
+        HistoryEntry(at, 60_000, title, "Juniper Vale", "Juniper Vale", "Paper Lanterns", durationMs, path)
 
     @Test fun importMatchesByPathThenNamesAndSkipsWhatsHere() = runBlocking {
         // On the new phone the songs have new ids, one in a new folder.
@@ -56,6 +56,37 @@ class ListeningHistoryTest {
         assertTrue(gone.single() < 0)
         // Importing the same file again adds nothing.
         assertEquals(0, history.add(listOf(entry(2, "Lanternlight", "music/a.flac"))))
+    }
+
+    @Test fun historyImportUsesDurationToDistinguishMovedVersions() = runBlocking {
+        db.songs().upsertAll(listOf(
+            song(70, "Moved/", "short.flac", "Moth", 200_000),
+            song(80, "Moved/", "long.flac", "Moth", 240_000),
+        ))
+        history.add(listOf(
+            entry(1, "Moth", "music/long.flac", 240_500),
+            entry(2, "Moth", "music/short.flac", 200_000),
+        ))
+        assertEquals(listOf(80L, 70L), db.userData().allPlays().map { it.songId })
+    }
+
+    @Test fun pathWinsAndMetadataFallbackRequiresAUniqueCompatibleSong() {
+        val short = song(70, "Moved/", "short.flac", "Moth", 200_000)
+        val long = song(80, "Moved/", "long.flac", "Moth", 240_000)
+        val match = SongMatcher(listOf(short, long))
+        // Exact path is authoritative even if the tags or length have since changed.
+        assertEquals(70L, match(entry(1, "Different title", "moved/short.flac", 240_000)))
+        // A legacy history without a length can still match unique names, not duplicate ones.
+        assertTrue(match(entry(1, "Moth", "music/old.flac", null)) < 0)
+        assertEquals(70L, SongMatcher(listOf(short))(entry(1, "Moth", "music/old.flac", null)))
+        // A single candidate with a conflicting known length is another version, not a match.
+        assertTrue(SongMatcher(listOf(short))(entry(1, "Moth", "music/old.flac", 240_000)) < 0)
+
+        val backup = entry(1, "Moth", "music/old.flac", 240_000)
+        val duplicate = long.copy(id = 90, fileName = "another.flac", durationMs = 240_500)
+        val ambiguous = SongMatcher(listOf(short, long, duplicate))(backup)
+        assertTrue(ambiguous < 0)
+        assertEquals(ambiguous, SongMatcher(listOf(duplicate, long, short))(backup))
     }
 
     @Test fun distinctAbsentPathsWithSameTags_getDistinctNegativeIds() {

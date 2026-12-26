@@ -12,6 +12,7 @@ import com.gregmking.refrain.library.model.TagNormalizer
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 
 /** One listen as a history file holds it: the names copied in when it counted, and where the file was. */
 data class HistoryEntry(
@@ -82,8 +83,8 @@ class ListeningHistory @Inject constructor(
 
     /**
      * Adds the listens in [entries] that aren't here already; returns how many were added.
-     * Each is matched to a song in the library by where its file is, then by its names; a song
-     * that isn't here keeps its names, so it still counts in stats.
+     * Each is matched to a song in the library by where its file is, then by unambiguous
+     * names and length; a song that isn't here keeps its names, so it still counts in stats.
      */
     internal suspend fun add(
         entries: List<HistoryEntry>,
@@ -115,32 +116,44 @@ class ListeningHistory @Inject constructor(
 
 /**
  * Finds the library's song for a listen from a history file: by the file's path, then by title,
- * artist and album. A listen of a song that isn't here gets an id of its own below zero, so it's
- * still told apart from other songs in stats, and never mistaken for a MediaStore id.
+ * artist, album and length when known. A missing or ambiguous song gets an id of its own below
+ * zero, so it's still told apart from other songs in stats and never mistaken for a MediaStore id.
  */
 internal class SongMatcher(songs: List<SongEntity>) {
     private val byPath = songs.associateBy({ SongKeys.path(it.relativePath, it.fileName) }, { it.id })
-    private val byNames = HashMap<String, Long>().apply {
-        for (s in songs) putIfAbsent(names(s.title, s.artist, s.album), s.id)
-    }
+    private val byNames = songs.groupBy { names(it.title, it.artist, it.album) }
 
-    operator fun invoke(e: HistoryEntry): Long = invoke(e.path, e.title, e.artist, e.album)
+    operator fun invoke(e: HistoryEntry): Long = invoke(e.path, e.title, e.artist, e.album, e.durationMs)
 
     /**
-     * The song at [path] (SongKeys.path), else the one with these names. A song that isn't here
-     * gets a stable negative 64-bit id from its normalized path when known (so distinct files
-     * sharing tags stay separate), else from its names.
+     * The song at [path] (SongKeys.path), else an unambiguous match by names and [durationMs].
+     * A song that isn't here or cannot be distinguished from other versions gets a stable
+     * negative 64-bit id from its normalized path when known (so distinct files sharing tags
+     * stay separate), else from its names.
      */
-    operator fun invoke(path: String?, title: String?, artist: String?, album: String?): Long {
+    operator fun invoke(path: String?, title: String?, artist: String?, album: String?, durationMs: Long? = null): Long {
         val normPath = path?.takeIf { it.isNotBlank() }?.lowercase(Locale.ROOT)
         normPath?.let(byPath::get)?.let { return it }
         val hasNames = !title.isNullOrBlank() || !artist.isNullOrBlank() || !album.isNullOrBlank()
         val names = names(title.orEmpty(), artist.orEmpty(), album.orEmpty())
-        if (hasNames) byNames[names]?.let { return it }
+        if (hasNames) matchingVersion(byNames[names].orEmpty(), durationMs)?.let { return it.id }
         val key = if (normPath != null) "path:$normPath" else "names:$names"
         return -(TagNormalizer.stableId(key) and Long.MAX_VALUE) - 1
     }
 
+    private fun matchingVersion(candidates: List<SongEntity>, durationMs: Long?): SongEntity? {
+        // Old history/backup entries can lack a length. Names alone are safe only when unique.
+        if (durationMs == null || durationMs <= 0) return candidates.singleOrNull()
+        candidates.singleOrNull()?.takeIf { it.durationMs <= 0 }?.let { return it }
+        // The same recording may differ slightly in length due to container/metadata rounding.
+        // More than one compatible duration leaves the match ambiguous, regardless of ordering.
+        return candidates.singleOrNull { it.durationMs > 0 && abs(it.durationMs - durationMs) <= DURATION_TOLERANCE_MS }
+    }
+
     private fun names(title: String, artist: String, album: String) =
         listOf(title, artist, album).joinToString("\u001F") { TagNormalizer.searchKey(it) }
+
+    private companion object {
+        const val DURATION_TOLERANCE_MS = 1_000L
+    }
 }

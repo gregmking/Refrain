@@ -72,10 +72,10 @@ class BackupTest {
         }
     }
 
-    private fun song(id: Long, file: String, title: String, folder: String = "Music/Paper Lanterns/") = SongEntity(
+    private fun song(id: Long, file: String, title: String, folder: String = "Music/Paper Lanterns/", durationMs: Long = 200_000) = SongEntity(
         id = id, uri = "content://media/$id", folderKey = "Music", relativePath = folder, fileName = file,
         dateModified = 0, size = 0, mime = null, title = title, sortTitle = title.lowercase(), artist = "Juniper Vale",
-        album = "Paper Lanterns", albumArtistTag = null, trackNo = null, discNo = null, year = null, durationMs = 200_000,
+        album = "Paper Lanterns", albumArtistTag = null, trackNo = null, discNo = null, year = null, durationMs = durationMs,
     )
 
     private fun roundTrip(b: BackupContents): BackupContents {
@@ -133,6 +133,52 @@ class BackupTest {
 
         // Restoring the same file again adds nothing.
         assertEquals(RestoreResult(0, 0, 0, settings = true, folderChanges = emptyList()), new.backup.restore(file))
+    }
+
+    private fun backupFor(ref: SongRef): BackupContents = roundTrip(BackupContents(
+        createdAt = 1, settings = emptyMap(), folders = emptyList(),
+        likes = listOf(LikeEntry(100, ref)),
+        playlists = listOf(PlaylistBackup("Evening", 10, 20, listOf(ref))),
+        plays = listOf(HistoryEntry(50, 60_000, ref.title, ref.artist, ref.artist, ref.album, ref.durationMs, ref.path)),
+    ))
+
+    @Test fun restoringMovedEditUsesLengthForLikesPlaylistsAndHistory() = runBlocking {
+        val phone = Phone("moved-edit")
+        val file = backupFor(SongRef("music/paper lanterns/long.flac", "Moth", "Juniper Vale", "Paper Lanterns", 240_000))
+        phone.scan(
+            song(71, "short.flac", "Moth", "Moved/"),
+            song(72, "long.flac", "Moth", "Moved/", 240_500),
+        )
+        assertEquals(RestoreResult(1, 1, 1, false, emptyList()), phone.backup.restore(file))
+        val dao = phone.db.userData()
+        assertEquals(listOf(72L), dao.likedIds())
+        assertEquals(listOf(72L), dao.playlistSongIds(dao.allPlaylists().single().id))
+        assertEquals(listOf(72L), dao.allPlays().map { it.songId })
+        assertEquals(RestoreResult(0, 0, 0, false, emptyList()), phone.backup.restore(file))
+    }
+
+    @Test fun ambiguousMovedEditStaysUnresolvedUntilItsExactPathReturns() = runBlocking {
+        val phone = Phone("ambiguous-edit")
+        val file = backupFor(SongRef("music/paper lanterns/long.flac", "Moth", "Juniper Vale", "Paper Lanterns", 240_000))
+        phone.scan(
+            song(71, "copy1.flac", "Moth", "Moved/", 240_000),
+            song(72, "copy2.flac", "Moth", "Moved/", 240_500),
+        )
+        assertEquals(RestoreResult(1, 1, 1, false, emptyList()), phone.backup.restore(file))
+        val dao = phone.db.userData()
+        val playlist = dao.allPlaylists().single()
+        val unresolved = dao.likedIds().single()
+        assertTrue(unresolved < 0)
+        assertEquals(listOf(unresolved), dao.playlistSongIds(playlist.id))
+        assertEquals(listOf(unresolved), dao.allPlays().map { it.songId })
+        assertEquals(RestoreResult(0, 0, 0, false, emptyList()), phone.backup.restore(file))
+
+        // Only a later exact path match is strong enough to associate these records.
+        phone.scan(song(73, "long.flac", "Moth", durationMs = 240_000))
+        assertEquals(listOf(73L), dao.likedIds())
+        assertEquals(listOf(73L), dao.playlistSongIds(playlist.id))
+        assertEquals(listOf(73L), dao.allPlays().map { it.songId })
+        assertEquals(RestoreResult(0, 0, 0, false, emptyList()), phone.backup.restore(file))
     }
 
     @Test fun folderSwitchesThatDifferAreHandedBack() = runBlocking {

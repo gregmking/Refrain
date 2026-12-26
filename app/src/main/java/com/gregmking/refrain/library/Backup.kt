@@ -332,9 +332,9 @@ class Backup @Inject constructor(
      * here are skipped, and so is a playlist with the same name and songs as one here. Settings
      * take the file's values; folder switches that differ are returned, not applied.
      *
-     * Songs are found as a listening history import finds them: by path, then by names. One
-     * that isn't in the library yet keeps its place under an id of its own, with a key that lets
-     * the next scan move it to the song when its file turns up (see relinkSongs).
+     * Songs are found as a listening history import finds them: by path, then by unambiguous
+     * names and length. A missing or ambiguous song keeps its place under an id of its own,
+     * with a key that lets the next scan move it when its file turns up (see relinkSongs).
      */
     internal suspend fun restore(b: BackupContents): RestoreResult {
         val result = db.withTransaction {
@@ -344,7 +344,7 @@ class Backup @Inject constructor(
             val known = HashMap<String, Long>().apply { for (k in dao.allKeys()) putIfAbsent(k.pathKey, k.songId) }
             val keys = HashMap<Long, SongKeyEntity>()
             fun idOf(s: SongRef): Long {
-                val found = match(s.path, s.title, s.artist, s.album)
+                val found = match(s.path, s.title, s.artist, s.album, s.durationMs)
                 val normPath = s.path?.takeIf { it.isNotBlank() }?.lowercase(Locale.ROOT)
                 if (found >= 0 || normPath == null) return found
                 known[normPath]?.let { return it }
