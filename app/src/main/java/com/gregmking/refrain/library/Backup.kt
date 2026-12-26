@@ -332,22 +332,23 @@ class Backup @Inject constructor(
      * here are skipped, and so is a playlist with the same name and songs as one here. Settings
      * take the file's values; folder switches that differ are returned, not applied.
      *
-     * Songs are found as a listening history import finds them: by path, then by names. One
-     * that isn't in the library yet keeps its place under an id of its own, with a key that lets
-     * the next scan move it to the song when its file turns up (see relinkSongs).
+     * Songs are found as a listening history import finds them: by path, then by unambiguous
+     * names and length. A missing or ambiguous song keeps its place under an id of its own,
+     * with a key that lets the next scan move it when its file turns up (see relinkSongs).
      */
     internal suspend fun restore(b: BackupContents): RestoreResult {
         val result = db.withTransaction {
             val match = SongMatcher(db.songs().getAll())
-            // Songs that are gone for now but still known here (a folder switched off, a card
-            // out), so restoring on the phone that made the file finds them under their own ids.
-            val known = HashMap<String, Long>().apply { for (k in dao.allKeys()) putIfAbsent(k.pathKey, k.songId) }
+            // Keep an established but missing song's exact path under its own id until a
+            // scan can relink it. Re-importing when a names/length match becomes unique must
+            // not create a second like or playlist while the old reference remains orphaned.
+            val known = dao.orphanKeys().groupBy { it.pathKey }
             val keys = HashMap<Long, SongKeyEntity>()
             fun idOf(s: SongRef): Long {
-                val found = match(s.path, s.title, s.artist, s.album)
                 val normPath = s.path?.takeIf { it.isNotBlank() }?.lowercase(Locale.ROOT)
+                normPath?.let { known[it]?.singleOrNull() }?.let { return it.songId }
+                val found = match(s.path, s.title, s.artist, s.album, s.durationMs)
                 if (found >= 0 || normPath == null) return found
-                known[normPath]?.let { return it }
                 val existing = keys[found]
                 if (existing == null || (existing.tagKey.isEmpty() && s.title != null)) {
                     keys[found] = keyOf(found, s, normPath)
