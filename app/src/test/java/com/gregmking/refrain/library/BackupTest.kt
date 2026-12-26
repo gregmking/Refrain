@@ -173,7 +173,17 @@ class BackupTest {
         assertEquals(listOf(unresolved), dao.allPlays().map { it.songId })
         assertEquals(RestoreResult(0, 0, 0, false, emptyList()), phone.backup.restore(file))
 
-        // Only a later exact path match is strong enough to associate these records.
+        // One moved copy disappears. A mere tag/length match is now unique globally, but
+        // the scanner has not reliably identified the missing original in its old folder.
+        phone.db.songs().deleteByIds(listOf(72L))
+        relinkSongs(phone.db)
+        assertEquals(RestoreResult(0, 0, 0, false, emptyList()), phone.backup.restore(file))
+        assertEquals(listOf(unresolved), dao.likedIds())
+        assertEquals(playlist.id, dao.allPlaylists().single().id)
+        assertEquals(listOf(unresolved), dao.playlistSongIds(playlist.id))
+        assertEquals(listOf(unresolved), dao.allPlays().map { it.songId })
+
+        // A later exact path match is strong enough to associate these records.
         phone.scan(song(73, "long.flac", "Moth", durationMs = 240_000))
         assertEquals(listOf(73L), dao.likedIds())
         assertEquals(listOf(73L), dao.playlistSongIds(playlist.id))
